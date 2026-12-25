@@ -9,6 +9,9 @@ const ji = (v, a, z) => typeof v === 'string' && v === v.trim() && int([...v].le
 const YOMENAI = 'レジの出し入れの記録を読めません。';
 const itsu = (v) => !!v && typeof v === 'object' && isDate(v.date) && int(v.time, 0, 1439);
 const ikiru = (r) => r.torikeshi === undefined;
+// 開いた時の締め＝[数, 生きた数]。違えば、別のタブが締めたか取り消した（定め＝docs/regi-4c2d.md）
+export const kaiOf = (l) => [l.length, l.filter(ikiru).length];
+const kawatta = (st, a) => a.kai !== undefined && JSON.stringify(a.kai) !== JSON.stringify(kaiOf(st.shime)) && ng('ほかの画面で日締めが変わりました。閉じて、開き直してください。');
 // 食品の1%は 2027-04-01〜2029-03-31 の領収書だけ（国税庁）
 const ritsuYoi = (ritsu, date) => RITSU.includes(ritsu) && (ritsu !== 1 || (date >= '2027-04-01' && date <= '2029-03-31'));
 
@@ -44,6 +47,8 @@ export function tsukaiIre(st, a) {
   const l = tsukaiYomu(st);
   if (!l) return ng(YOMENAI);
   if (l.some((r) => r.id === a.id)) return { ok: true }; // 2度押し
+  const w = kawatta(st, a);
+  if (w) return w;
   const n = nakami(a);
   if (!n.ok) return n;
   l.push({ ...n.r, smn: st.shime.length, iretaDate: a.today, iretaTime: a.now });
@@ -56,6 +61,8 @@ export function tsukaiNaosu(st, a) {
   if (!l) return ng(YOMENAI);
   if (a.id === a.moto) return ng('開き直して確かめてください。'); // 新しい行には新しい id
   if (l.some((r) => r.id === a.id)) return { ok: true };
+  const w = kawatta(st, a);
+  if (w) return w;
   const m = ikiteru(l, a.moto);
   if (!m.ok) return m;
   const n = nakami(a);
@@ -67,13 +74,15 @@ export function tsukaiNaosu(st, a) {
 export function tsukaiYame(st, a) {
   const l = tsukaiYomu(st);
   if (!l) return ng(YOMENAI);
+  const w = kawatta(st, a);
+  if (w) return w;
   if (!isDate(a.today) || !int(a.now, 0, 1439)) return ng('この端末の時計を確かめてください。');
   const m = ikiteru(l, a.id);
   if (!m.ok) return m;
   m.r.torikeshi = { date: a.today, time: a.now };
   return { ok: true };
 }
-// 印が a〜z の、動いたお金。iri＝会計の今の払い方・kaeshi＝返した払い方（取り消してお金が戻った分は引く＝負も在る）・tsu/ire/dasu＝出し入れ・hi＝入れた日。会社の設定は見ない。kara＝初めての締めだけに渡す日で、入れた日がそれより前の物を除く
+// 印が a〜z の、動いたお金。iri＝会計の今の払い方・kaeshi＝返した払い方（取り消してお金が戻った分は引く＝負も在る）・tsu/ire/dasu＝出し入れ・hi＝入れた日・kinHi＝その内の会計と返金の日。会社の設定は見ない。kara＝初めての締めだけに渡す日で、入れた日がそれより前の物を除く
 export function ugoki(st, a, z, kara = '') {
   if (!Array.isArray(st.sales) || !st.sales.every(okSale)) return ng('読めない会計があります。');
   const wari = st.sales.map(henkinWari), l = tsukaiYomu(st);
@@ -81,9 +90,9 @@ export function ugoki(st, a, z, kara = '') {
   if (!l) return ng(YOMENAI);
   const naka = (v) => (v.smn ?? 0) >= a && (v.smn ?? 0) <= z, wa = (v, f) => v.reduce((n, x) => n + f(x), 0), goto = (f) => Object.fromEntries(PAYS.map((k) => [k, f(k)]));
   const modo = st.sales.flatMap(henkinModori), kaeri = modo.filter((x) => naka(x.h.torikeshi) && x.h.torikeshi.date >= kara);
-  const uri = st.sales.filter((s) => naka(s) && s.date >= kara), kae = [...wari.flat(), ...modo].filter((x) => naka(x.h) && x.h.date >= kara), gyo = l.filter((r) => ikiru(r) && naka(r) && r.iretaDate >= kara), dake = (kind) => wa(gyo.filter((r) => r.kind === kind), (r) => r.yen);
+  const uri = st.sales.filter((s) => naka(s) && s.date >= kara), kae = [...wari.flat(), ...modo].filter((x) => naka(x.h) && x.h.date >= kara), gyo = l.filter((r) => ikiru(r) && naka(r) && r.iretaDate >= kara), kinHi = [...uri.map((s) => s.date), ...kae.map((x) => x.h.date), ...kaeri.map((x) => x.h.torikeshi.date)], narabe = (v) => [...new Set(v)].sort(), dake = (kind) => wa(gyo.filter((r) => r.kind === kind), (r) => r.yen);
   return { ok: true, iri: goto((k) => wa(uri, (s) => s.pays[k] ?? 0)), kaeshi: goto((k) => wa(kae, (x) => (x.h.kata === k ? x.yen : 0)) - wa(kaeri, (x) => (x.h.kata === k ? x.yen : 0))),
-    tsu: dake('tsukau'), ire: dake('ireru'), dasu: dake('dasu'), gyo, hi: [...new Set([...uri.map((s) => s.date), ...kae.map((x) => x.h.date), ...kaeri.map((x) => x.h.torikeshi.date), ...gyo.map((r) => r.iretaDate)])].sort() };
+    tsu: dake('tsukau'), ire: dake('ireru'), dasu: dake('dasu'), gyo, hi: narabe([...kinHi, ...gyo.map((r) => r.iretaDate)]), kinHi: narabe(kinHi) };
 }
 
 // ── 日締め。打った物だけを正とし、額は毎回数え直す ──
@@ -129,7 +138,7 @@ export function shimeKazu(st, ban, u) {
   const aru = moto === null || (tori.length && sumi === null) ? null : moto + genkin.iri - genkin.kaeshi - genkin.tsu + genkin.ire - genkin.dasu - (sumi ?? 0);
   const app = { card: g.iri.card - g.kaeshi.card, qr: g.iri.qr - g.kaeshi.qr }, tan = { card: u.tan?.card ?? null, qr: u.tan?.qr ?? null };
   return { ok: true, date: u.date, kara, moto, sumi, tori, genkin, aru, kazoe, asu, sa: hiku(kazoe, aru), gin: hiku(kazoe, asu), app, tan, tanSa: { card: hiku(tan.card, app.card), qr: hiku(tan.qr, app.qr) },
-    uri, tsuki, gyo: g.gyo, hoka: g.hi.filter((d) => d !== u.date), ...kizuki(st, l, p, ban, g.gyo, gins) };
+    uri, tsuki, gyo: g.gyo, hoka: g.kinHi.filter((d) => d !== u.date), ...kizuki(st, l, p, ban, g.gyo, gins) };
 }
 const kazuDake = (k) => { if (!k || typeof k !== 'object') return null; const { mae, niju, ...v } = k; return v; }; // 気づかせる一覧は、数が変わったかの比べに入れない
 const onaji = (a, b) => JSON.stringify(kazuDake(a)) === JSON.stringify(kazuDake(b));

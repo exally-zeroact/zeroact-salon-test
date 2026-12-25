@@ -1,13 +1,12 @@
 // 日締めを打つ画面の、画面の無い決め（定め＝docs/regi-4c2a.md 行き先・docs/regi-4c2h.md 下書き）。中身も下書きも書き換えない
 // ★下書き H は1つだけで、1つの日 H.hi の物。打った数は別の日へ移らない★
 import { addDays, isDate, num, raku } from './ops.js';
-import { YOMENAI_S, shimeKazu, shimeYomu, tsukihi, ugoki } from './shime.js';
+import { YOMENAI_S, kaiOf, shimeKazu, shimeYomu, tsukihi, ugoki } from './shime.js';
 const ikiru = (r) => r.torikeshi === undefined, hayai = (a, b) => (a < b ? a : b);
 // 触った欄の字と釦。kata＝もう動かしたお金の［出した］［足した］［まだ］・Fu＝［−］の印
 const JI = ['kara', 'moto', 'kazoe', 'asu', 'sumi', 'kata', 'card', 'qr', 'hito', 'hitoko'], FU = ['cardFu', 'qrFu'], KATA = ['', 'dashita', 'tashita', 'mada'];
 const okJi = (j) => !!j && typeof j === 'object' && !Array.isArray(j) && Object.entries(j).every(([k, v]) => (FU.includes(k) ? typeof v === 'boolean' : JI.includes(k) && typeof v === 'string' && (k !== 'kata' || KATA.includes(v))));
 const okH = (h) => !!h && typeof h === 'object' && typeof h.id === 'string' && !!h.id && isDate(h.hi) && isDate(h.tsukutta) && Array.isArray(h.kai) && h.kai.length === 2 && h.kai.every((n) => Number.isSafeInteger(n) && n >= 0) && (h.kara === null || (isDate(h.kara) && h.kara <= h.hi)) && okJi(h.ji);
-const kaiOf = (l) => [l.length, l.filter(ikiru).length];
 // 残した字 → 下書き。null＝無い。読めない字は、michi が①で捨てる物にする
 export const hodoku = (raw) => { if (raw === null) return null; try { return JSON.parse(raw) ?? 'x'; } catch { return 'x'; } };
 
