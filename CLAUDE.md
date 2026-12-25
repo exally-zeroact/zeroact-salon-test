@@ -11,7 +11,7 @@
 - `js/supa-config.js`＝名札。線ごとに1本・本番へ運ばない。`tests/namefuda.test.mjs` が縛る。
 
 ## 試験（2層検証・global-rules §11）
-① 決まりに期待値を当てる＝`tests/ops.test.mjs`・`tests/regi.test.mjs`
+① 決まりに期待値を当てる＝`tests/ops.test.mjs`・`tests/regi.test.mjs`・`tests/raiten.test.mjs`
 ② 実 UI（Playwright）で全部の画面・窓・釦を触り、保存された値・JS エラー 0・9つの幅の見切れ 0 を確かめる＝`scripts/e2e.mjs`（CI の chromium と webkit）
 - 手元の押す前は `node tests/run.mjs` と `node scripts/tests-registered.mjs`。WebKit は CI で数える。
 - 数が緑でも絵を開くまで OK を出さない（`node scripts/e2e.mjs chromium <絵の置き場>`）。

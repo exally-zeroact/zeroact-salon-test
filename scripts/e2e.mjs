@@ -253,9 +253,20 @@ try {
     await p.waitForTimeout(150); await p.goto(url + '#cal/day/2027-03-20'); await cell(p, await free(p)).click(); await tap(p, 'カット'); await tap(p, '新しいお客さま'); await p.fill('#f-nname', '試し 予約'); await p.fill('#f-ntel', t1); await tap(p, '予約を入れる'); is(N + '予約でも出る', await f.count() === 1);
     await utsu('#f-ntel', t2); await kieta('予約でも打ち直すと消える', '#f-ntel'); await tap(p, '予約を入れる'); is(N + '予約でも相手をもう一度知らせる', (await err(p)).includes(s0.customers[1].name) && await nin() === n0 + 1); await f.click(); await p.locator('.pn').waitFor({ state: 'detached' }); { const s = await st(p); is(N + '押せば人と予約が1つずつ', s.customers.length === n0 + 2 && s.bookings.length === s0.bookings.length + 1 && s.bookings.at(-1).custId === s.customers.at(-1).id); } await c.close();
   }
+  // 予約の無い人の会計も、来店に数える（定め＝docs/regi-2a4.md）
+  async function kaisu(w, h) {
+    const [p, c] = await mk(w, h), N = `${w} 来店の回数 `, atama = p.locator('#kj-atama'), matsu = () => p.waitForTimeout(850), ji = async (l) => (await l.innerText()).replace(/\s+/g, ' ');
+    const hami = async (n) => { const o = await p.evaluate(look); is(N + n + '・はみ出し', !o.length, o.join(' ／ ')); if (shots) await p.screenshot({ path: `${shots}/${w}_kaisu-${n}.png` }); };
+    await p.goto(url + '#reji'); await p.getByRole('button', { name: '会計する', exact: true }).click(); await atama.waitFor(); if (w < 1100) await p.locator('[data-a=kmise]').click(); await p.locator('.mb[data-v=ho]:visible').click(); if (w < 1100) await p.locator('[data-a=kmise]').click();
+    await atama.locator('[data-a=kshu]').click(); await tap(p, '青木'); await p.locator('.pf .k').click(); await p.locator('.pn').waitFor({ state: 'detached' }); await matsu(); await atama.locator('[data-a=kkyaku]').click(); await tap(p, '新しいお客さま'); await p.fill('#f-name', '試し 初めて'); await p.fill('#f-yomi', 'ためし はじめて'); await tap(p, '足して選ぶ'); await p.locator('.pn').waitFor({ state: 'detached' }); await matsu();
+    await p.locator('[data-a=kpay][data-v=card]').click(); await p.locator('#kj-fin').click(); await p.locator('.rz').waitFor(); const id = (await st(p)).customers.at(-1).id, r = p.locator(`.lr[data-id="${id}"]`); await matsu();
+    await p.goto(url + '#kar'); await r.waitFor(); { const v = await ji(r); is(N + '一覧に今日・1回・担当', w < 900 ? v.includes('前 今日') : /今日 1回 青木/.test(v), v); } await hami('一覧');
+    if (w >= 1100) { await p.getByRole('button', { name: 'しばらく来ていない' }).click(); await r.waitFor(); is(N + 'しばらく来ていないに出る', (await p.locator('.lr').evaluateAll((l) => l.map((e) => e.dataset.id))).includes(id)); }
+    await r.click(); const k = p.locator('.card .row', { has: p.getByText('来店', { exact: true }) }).first(); await k.waitFor(); { const v = await ji(k); is(N + 'カルテも1回', v === '来店 1回', v); } await hami('カルテ'); await c.close();
+  }
   // 同時に開く画面は6つまで。11〜16 では WebKit が釦を待つ間に時間切れになる
   const narabi = async (l) => { const it = l[Symbol.iterator](); await Promise.all(Array.from({ length: process.env.KUMI ? 3 : 6 }, async () => { for (const f of it) await f(); })); };
-  // KUMI=mae,haba,wake,nashi,kai1,kai2,atara1,atara2,sore で一部だけ走らせる（手元で分けて同時に回す時だけ）。一部だけの時は、数が足りないので必ず赤で終わる＝全部の緑の代わりにならない
+  // KUMI=mae,haba,wake,nashi,kai1,kai2,atara1,atara2,sore,kaisu で一部だけ走らせる（手元で分けて同時に回す時だけ）。一部だけの時は、数が足りないので必ず赤で終わる＝全部の緑の代わりにならない
   const KUMI = process.env.KUMI?.split(','), kumi = (n, ...f) => (!KUMI || KUMI.includes(n) ? f : []);
   await narabi([...kumi('mae', sawaru, reji), ...kumi('haba', ...[[280, 653], [320, 568], [375, 667], [390, 844], [440, 956], [667, 375], [820, 1180], [1180, 820], [1366, 1000]].map(([w, h]) => async () => {
     const [p, ctx] = await mk(w, h); const id = (await st(p)).bookings.find((x) => x.date === '2027-03-20').id;
@@ -273,7 +284,8 @@ try {
     ...kumi('kai2', ...[[820, 1180], [1366, 1000]].map((v) => () => kai(...v))),
     ...kumi('atara1', ...[[280, 653], [667, 375], [390, 844]].map((v) => () => atara(...v))),
     ...kumi('atara2', ...[[820, 1180], [1366, 1000]].map((v) => () => atara(...v))),
-    ...kumi('sore', ...[[280, 653], [390, 844], [1366, 1000]].map((v) => () => sore(...v)))]);
+    ...kumi('sore', ...[[280, 653], [390, 844], [1366, 1000]].map((v) => () => sore(...v))),
+    ...kumi('kaisu', ...[[280, 653], [390, 844], [1366, 1000]].map((v) => () => kaisu(...v)))]);
   { const [p, c] = await mk(1366, 1000); await p.goto(url + '#cal/day/2027-03-17'); await p.locator('.ev').first().waitFor(); is('今の線が出る', await p.locator('.now').count() === 3 && await p.locator('.nw').count() === 1); await c.close(); }
   { const [p, c] = await mk(390, 844); is('QRは最初は出ない', await p.locator('.qr').count() === 0); { const [x, y] = await Promise.all(['予約を入れる', 'QRを出す'].map((n) => p.getByRole('button', { name: n, exact: true }).boundingBox())); is('QRを出すは予約を入れるの右', Math.abs(x.y - y.y) < 2 && y.x >= x.x + x.width); } await p.getByRole('button', { name: 'QRを出す' }).click(); is('押すとQRが出る', await p.locator('.pn .qr').isVisible()); await p.locator('.pf .k').click(); await p.locator('.pn').waitFor({ state: 'detached' }); is('閉じるとQRは消える', await p.locator('.qr').count() === 0); await p.waitForTimeout(150); await p.getByRole('button', { name: 'QRを出す' }).click(); await p.goBack(); await p.locator('.pn').waitFor({ state: 'detached' }); is('戻るでも閉じる', await p.locator('.qr').count() === 0); await c.close(); }
   { const [p, c] = await mk(390, 844); await p.goto(url + '#kar'); const nm = () => p.locator('.lr').count(), ks = p.locator('.ks .b:visible'), all = await nm(); is('スマホは10の行だけ', await ks.count() === 10); await ks.first().click(); const a = await nm(); is('あ行で絞れる', a > 0 && a < all); await p.fill('#q', 'さき'); is('探す時は行の絞りを外す', /ささき/.test(await p.locator('.lr').first().innerText()) && await ks.count() === 0); is('当たった字に色', await p.locator('.lr mark').first().innerText() === 'さき'); is('人数が出る', await p.locator('.qn').innerText() === await nm() + '人');
@@ -282,4 +294,4 @@ try {
   { const [p, c] = await mk(390, 844); const f = p.locator('.now1 .rw').first(); is('まで は担当と同じ行', / まで$/.test((await f.locator('.g p').innerText()).trim())); const n = await f.locator('.g b').innerText(); await f.getByRole('button', { name: 'カルテ' }).click(); is('ホームからカルテへ', await p.getByRole('heading', { name: n }).isVisible()); await c.close(); }
   is('JSエラー0', !errs.length, errs.slice(0, 3).join(' | '));
 } catch (e) { bad++; console.log('✗ 途中で止まった ' + e.stack.split('\n').slice(0, 9).join('\n')); }
-await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 945 ? 1 : 0);
+await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 958 ? 1 : 0);

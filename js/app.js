@@ -3,6 +3,7 @@ import { store, clock } from './store.js';
 import { LINE as SEN } from './supa-config.js';
 import { paid } from './regi.js';
 import { makeReji } from './reji.js';
+import { raiten } from './raiten.js';
 
 const $ = (q) => document.querySelector(q), app = $('#app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -86,7 +87,6 @@ function month(d, f) {
   return `<div class="mon">${h}${'<span class="day" aria-hidden="true"></span>'.repeat((7 - n % 7) % 7)}</div>`;
 }
 const visits = (c) => S.bookings.filter((b) => b.custId === c.id);
-const lastOf = (c) => visits(c).filter((b) => b.status === 'kita' && b.date <= today).sort((a, b) => b.date.localeCompare(a.date) || b.start - a.start)[0];
 const nextOf = (c) => visits(c).filter((b) => b.status === 'yoyaku' && (b.date > today || (b.date === today && b.start + b.len > now))).sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start)[0];
 const find = (q) => { const k = norm(q), t = telKey(q); return custs().filter((c) => !k || norm(c.name).includes(k) || norm(c.yomi).includes(k) || (t.length > 1 && telKey(c.tel).includes(t))); };
 // 探した字の所に色を付ける。f は探す時と同じ揃え方（かな・全角・ハイフン）
@@ -94,13 +94,14 @@ const hit = (t, k, f) => { const c = [...String(t ?? '')], m = []; let s = ''; c
 const kanaBar = () => `<div class="ks">${['', ...'あかさたなはまやらわ'].map((r) => `<button type="button" class="b ${r ? '' : 'pc'} ${ui.row === r ? 'sel' : ''}" aria-pressed="${ui.row === r}" data-a="krow" data-v="${r}">${r || '全員'}</button>`).join('')}</div>`;
 function custList() {
   const q = norm(ui.q), tq = telKey(ui.q), hn = (t) => hit(t, q, norm), ht = (t) => hit(t, tq.length > 1 ? tq : '', telKey);
+  const rt = raiten(S, today), lastOf = (c) => rt(c.id).mae;
   let l = find(ui.q).filter((c) => q || !ui.row || rowOf(c.yomi) === ui.row); const yo = (a, b) => (a.yomi || 'ん').localeCompare(b.yomi || 'ん', 'ja');
   if (ui.sort === 'old') l = l.filter((c) => lastOf(c) && !nextOf(c)).sort((a, b) => lastOf(a).date.localeCompare(lastOf(b).date) || yo(a, b));
   else l.sort(ui.sort === 'yomi' ? yo : (a, b) => (lastOf(b)?.date ?? '').localeCompare(lastOf(a)?.date ?? '') || yo(a, b));
   const hd = q ? `<p class="mut qn">${l.length}人</p>` : kanaBar();
   if (!l.length) return hd + `<div class="card"><p>見つかりません。</p><p class="mut" style="margin-bottom:12px">名前・よみ・電話番号のどれかで探せます。</p>${btn('新しいお客さまを足す', 'cnew')}</div>`;
   let g = ''; const j = (d) => (d === today ? '今日' : md(d));
-  return hd + `<div class="lst"><div class="lh"><span>名前</span><span>電話</span><span>前に来た日</span><span>来店</span><span>担当</span><span>次の予約</span><span></span></div>${l.map((c) => { const r = rowOf(c.yomi), a = lastOf(c), n = nextOf(c); let x = ''; if (ui.sort === 'yomi' && r !== g) { g = r; x = `<div class="lg pc">${r}${r === 'ほか' ? '' : '行'}</div>`; } return x + `<button type="button" class="lr" data-a="cust" data-id="${c.id}"><span><b>${hn(c.name)} 様</b><span class="mut">${hn(c.yomi)}</span>${q ? `<span class="mut sp">${ht(c.tel)}</span>` : ''}</span><span class="pc">${ht(c.tel)}</span><span class="pc">${a ? j(a.date) : 'まだ'}</span><span class="pc">${visits(c).filter((b) => b.status === 'kita').length}回</span><span class="pc">${a ? esc(stName(a.staffId)) : ''}</span><span class="pc">${n ? `${j(n.date)} ${hm(n.start)}` : '<span class="mut">なし</span>'}</span><span class="mut sp">${n ? `次 ${j(n.date)} ${hm(n.start)}` : a ? `前 ${j(a.date)}` : ''}</span><span class="mut">›</span></button>`; }).join('')}</div>`;
+  return hd + `<div class="lst"><div class="lh"><span>名前</span><span>電話</span><span>前に来た日</span><span>来店</span><span>担当</span><span>次の予約</span><span></span></div>${l.map((c) => { const r = rowOf(c.yomi), a = lastOf(c), n = nextOf(c); let x = ''; if (ui.sort === 'yomi' && r !== g) { g = r; x = `<div class="lg pc">${r}${r === 'ほか' ? '' : '行'}</div>`; } return x + `<button type="button" class="lr" data-a="cust" data-id="${c.id}"><span><b>${hn(c.name)} 様</b><span class="mut">${hn(c.yomi)}</span>${q ? `<span class="mut sp">${ht(c.tel)}</span>` : ''}</span><span class="pc">${ht(c.tel)}</span><span class="pc">${a ? j(a.date) : 'まだ'}</span><span class="pc">${rt(c.id).kai}回</span><span class="pc">${a ? esc(a.staffName ?? stName(a.staffId)) : ''}</span><span class="pc">${n ? `${j(n.date)} ${hm(n.start)}` : '<span class="mut">なし</span>'}</span><span class="mut sp">${n ? `次 ${j(n.date)} ${hm(n.start)}` : a ? `前 ${j(a.date)}` : ''}</span><span class="mut">›</span></button>`; }).join('')}</div>`;
 }
 V.kar = () => {
   if (R.id) return karte();
@@ -109,7 +110,7 @@ V.kar = () => {
 function karte() {
   const c = S.customers.find((x) => x.id === R.id && !x.del); if (!c) return top_('お客さまが見つかりません', btn('一覧へ戻る', 'nav', { v: 'kar' }));
   const l = visits(c).sort((a, b) => b.date.localeCompare(a.date) || b.start - a.start), k = (a, b) => `<div class="row"><span class="mut" style="width:84px">${a}</span><span class="g">${b}</span></div>`, NM = { yoyaku: '予約中', kita: '', konai: '来なかった', torikeshi: '取り消し' };
-  return top_(esc(c.name) + ' 様', btn('‹ 一覧', 'nav', { v: 'kar' }) + btn('直す', 'cedit', { id: c.id }) + btn('予約を入れる', 'new', { d: today, c: c.id }, 'k')) + `<div class="two" style="grid-template-columns:${innerWidth < 900 ? '' : 'minmax(0,1fr) minmax(0,1.6fr)'}"><div class="stack"><section class="card"><h3>お客さま</h3>${k('よみ', esc(c.yomi) || '—')}${k('電話', c.tel ? `<a href="tel:${telKey(c.tel)}">${esc(c.tel)}</a>` : '—')}${k('来店', l.filter((b) => b.status === 'kita').length + '回')}${k('来なかった', l.filter((b) => b.status === 'konai').length + '回')}</section>
+  return top_(esc(c.name) + ' 様', btn('‹ 一覧', 'nav', { v: 'kar' }) + btn('直す', 'cedit', { id: c.id }) + btn('予約を入れる', 'new', { d: today, c: c.id }, 'k')) + `<div class="two" style="grid-template-columns:${innerWidth < 900 ? '' : 'minmax(0,1fr) minmax(0,1.6fr)'}"><div class="stack"><section class="card"><h3>お客さま</h3>${k('よみ', esc(c.yomi) || '—')}${k('電話', c.tel ? `<a href="tel:${telKey(c.tel)}">${esc(c.tel)}</a>` : '—')}${k('来店', raiten(S, today)(c.id).kai + '回')}${k('来なかった', l.filter((b) => b.status === 'konai').length + '回')}</section>
 ${c.note ? `<section class="note"><b>注意すること</b><p style="white-space:pre-wrap">${esc(c.note)}</p></section>` : ''}<section class="card"><h3>好み・メモ</h3><p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(c.memo) || '<span class="mut">まだありません。「直す」から書けます。</span>'}</p></section></div>
 <section class="card"><h3>来店と予約<small>${l.length}件</small></h3>${l.map((b) => `<button type="button" class="row" data-a="open" data-id="${b.id}"><div class="g"><b>${md(b.date)} ${hm(b.start)}</b><p>${esc(b.menuName)}・担当 ${esc(stName(b.staffId))}</p>${b.memo ? `<p>${esc(b.memo)}</p>` : ''}</div><span class="mut">${b.status === 'yoyaku' && isDone(b) ? '来店を確かめる' : NM[b.status]}</span><b>${yen(b.price)}</b></button>`).join('') || '<p class="mut">まだありません。</p>'}</section></div>`;
 }
