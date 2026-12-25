@@ -702,13 +702,31 @@ export function henkinWari(s) {
   });
 }
 // 返金する窓（定め＝docs/regi-3d2a.md）。m＝開いた時の写し・d＝選んだ物と打った額。書かない
-export function henHajime(st, id) {
+// 入れ直せる返金の番（定め＝docs/regi-3d2e.md）。取り消してあり、まだ入れ直しに使っていない物。今日より後の日付の物は入れ直さない
+export function ireNaoseru(s, today) {
+  const l = henkinKatachi(s) ?? [], sumi = new Set(l.map((h) => h.moto));
+  return l.flatMap((h, ban) => (!ikiru(h) && !sumi.has(ban) && h.date <= today ? [ban] : []));
+}
+// 入れ直しの初めの値。行と額は、今の割り振りが前の行ごとの額と全部同じ時だけ入れる＝違う担当の売上から引かない
+function ireHajime({ m, d }, ire, today) {
+  const { moto, kazu, nao } = m;
+  if (ire?.kazu !== kazu || ire.nao !== nao) return ng('ほかの画面で会計が変わっています。開き直して確かめてください。');
+  if (!ireNaoseru(moto, today).includes(ire.ban)) return ng('入れ直す返金を選び直してください。', 'moto');
+  const h = moto.henkin[ire.ban], bans = h.gyo.map((g) => g.ban), yen = h.gyo.reduce((n, g) => n + g.yen, 0), w = h.nao === nao ? henkinWake(moto, bans, yen) : null;
+  const onaji = !!w?.ok && w.gyo.length === h.gyo.length && w.gyo.every((g) => h.gyo.some((v) => v.ban === g.ban && v.yen === g.yen));
+  return {
+    ok: true, m: { ...m, ire: { ban: ire.ban, date: h.date, time: h.time, dare: h.dare, hi: h.hi, h: henRireki(moto)[ire.ban] } },
+    d: { ...d, bans: onaji ? bans : [], yen: onaji ? yen : '', kata: kaeseruKata(moto)[h.kata] > 0 ? h.kata : '', wake: h.wake, hito: m.hito.some(([id]) => id === h.hitoId) ? h.hitoId : '' },
+  };
+}
+export function henHajime(st, id, ire, today) { // ire＝入れ直す時だけ。押した釦を描いた時の { ban, kazu, nao }
   const y = henYomu(st, id);
   if (!y.ok) return y;
   const moto = structuredClone(y.s), ue = kaeseruKata(moto), hoka = PAYS.filter((k) => k !== 'genkin' && ue[k] > 0);
   if (!ue.genkin) return ng('返せる額はありません。');
   const kata = !hoka.length ? 'genkin' : PAYS.filter((k) => moto.pays[k]).length === 1 ? hoka[0] : '';
-  return { ok: true, m: { moto, kazu: henkinKazu(moto), nao: y.ato.length, hito: st.staff.filter((p) => !p.del).map((p) => [p.id, p.name]) }, d: { bans: [], yen: '', kata, wake: '', hito: '', tan: false } };
+  const r = { ok: true, m: { moto, kazu: henkinKazu(moto), nao: y.ato.length, hito: st.staff.filter((p) => !p.del).map((p) => [p.id, p.name]) }, d: { bans: [], yen: '', kata, wake: '', hito: '', tan: false } };
+  return ire === undefined ? r : ireHajime(r, ire, today);
 }
 export function henErabu(m, d, ban) { // 選ぶ・外す。額は選んだ行の返せる額の和
   const bans = kaeseru(m.moto).filter((g) => g.nokori && d.bans.includes(g.ban) !== (g.ban === ban)), l = bans.map((g) => g.ban);
@@ -717,8 +735,9 @@ export function henErabu(m, d, ban) { // 選ぶ・外す。額は選んだ行の
 export const henKata = (d, kata) => ({ ...d, kata, tan: false });
 export const henYen = (d, yen) => ({ ...d, yen, tan: false });
 // 窓に出す物を全部。会計は m.moto だけで計算し、st からは設定だけ取る（別のタブで会計が変わった断りは口に任せる）
-export function henMiru(st, m, d, today, now) {
-  const { moto } = m, na = gname(m, { gyo: moto.lines.map((l, i) => ({ ...l, i })) }), ue = kaeseruKata(moto), settei = henkinSettei(st.shop);
+export function henMiru(st, m, d, kyou, ima) {
+  const { date: today, time: now } = m.ire ?? { date: kyou, time: ima }; // 入れ直しは、日も設定も前の返金の物
+  const { moto } = m, na = gname(m, { gyo: moto.lines.map((l, i) => ({ ...l, i })) }), ue = kaeseruKata(moto), settei = m.ire ? { dare: m.ire.dare, hi: m.ire.hi } : henkinSettei(st.shop);
   const gyo = kaeseru(moto).map(({ ban, nokori }) => { const l = moto.lines[ban]; return { ban, na: na.get(ban), qty: l.qty, yen: l.price * l.qty, nokori }; });
   const w = henkinWake(moto, d.bans, d.yen), k = w.ok && d.kata && d.yen > ue[d.kata] ? kataKoe(d.kata, ue[d.kata]) : w;
   const wake = k.ok ? k.gyo.map((g) => ({ ...g, na: na.get(g.ban) })) : [];
@@ -728,7 +747,7 @@ export function henMiru(st, m, d, today, now) {
   };
 }
 // 押した時に henkinSuru へ渡す物（定め＝docs/regi-3d2m.md）。mieta＝最後に画面へ描いた mita。押した時に計算し直した物は渡さない
-export const henOsu = (r, m, d, mieta) => (r.msg ? ng(r.msg, r.f) : { ok: true, a: { id: m.moto.id, kazu: m.kazu, nao: m.nao, hitoId: d.hito, wake: d.wake, gyo: r.wake.map(({ ban, yen }) => ({ ban, yen })), kata: d.kata, tanmatsu: d.tan, shown: d.yen, mita: mieta ?? null } });
+export const henOsu = (r, m, d, mieta) => (r.msg ? ng(r.msg, r.f) : { ok: true, a: { id: m.moto.id, kazu: m.kazu, nao: m.nao, hitoId: d.hito, wake: d.wake, gyo: r.wake.map(({ ban, yen }) => ({ ban, yen })), kata: d.kata, tanmatsu: d.tan, shown: d.yen, mita: mieta ?? null, ...(m.ire && { moto: m.ire.ban }) } });
 function henAto(m, gyo, settei, today, now) { // 返した後の数。写しへ1件足して、保存した後と同じ henkinWari に当てる。訳・人・返し方は数を変えないので仮の値
   const { moto } = m, s = { ...moto, henkin: [...(moto.henkin ?? []), { nao: m.nao, date: today, time: now, hitoId: moto.staffId, hitoName: moto.staffName, wake: 'gaku', gyo, kata: 'genkin', ...settei }] };
   const h = henkinWari(s)?.at(-1);
