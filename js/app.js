@@ -201,11 +201,12 @@ async function run(op, args) {
   busyNow = true;
   try { const r = await store.run(op, args, today, now); if (r.ok) S = r.state; return r; } finally { busyNow = false; }
 }
-async function save(force) {
-  const d = P.d, isNew = P.isNew; let r, msg = '保存しました', to;
+async function save(osita) { // osita＝「それでも入れる」を押した。通すのは押した時に出ていた断りの文だけ（定め＝docs/soredemo-2.md）
+  if (osita) P.mitome = [...(P.mitome || []), P.err];
+  const d = P.d, isNew = P.isNew, force = P.mitome?.length ? P.mitome : false; let r, msg = '保存しました', to;
   if (P.k === 'bk') {
     if (d.start === null || !d.len) { P.err = d.kind === 'block' || d.menuId ? '始まりの時間を選んでください。' : 'メニューを選んでください。'; return draw(true); }
-    const nc = isNew && d.kind === 'cust' && d.mode === 'new' ? { id: d.cid, name: d.nname, yomi: d.nyomi, tel: d.ntel, force: force && P.sameId } : null;
+    const nc = isNew && d.kind === 'cust' && d.mode === 'new' ? { id: d.cid, name: d.nname, yomi: d.nyomi, tel: d.ntel, force } : null;
     r = await run('saveBooking', { ...d, src: d.kind === 'block' ? 'BLK' : d.src, isNew, newCust: nc, force });
     msg = isNew ? (d.kind === 'block' ? '予定を入れました' : '予約を入れました') : '変えました'; if (R.v === 'cal' && R.m === 'day') to = `cal/day/${d.date}`;
   } else if (P.k === 'cust') { r = await run('saveCustomer', { ...d, isNew, force }); to = isNew ? 'kar/' + d.id : null; }
@@ -214,6 +215,7 @@ async function save(force) {
   else if (P.k === 'shop') r = await run('saveShop', { ...d, closedDow: d.closedDow.map(Number) });
   else if (P.k === 'shift') r = await run('setShift', { date: d.date, staffId: d.staffId, val: d.t === 'off' ? { off: true } : d.t === 'on' ? { s: d.s, e: d.e } : null });
   after(r, msg, to);
+  if (osita && !r.ok && !r.busy) tomeru(800); // 次の断りの釦を、同じ所の2打目で押させない
 }
 function after(r, msg, to, undo) {
   if (r.busy) return;
@@ -246,7 +248,7 @@ const A = {
 Object.assign(A, reji.A);
 const twice = (f) => { if (P.ask2) return f(); P.ask2 = true; draw(true); };
 const shiftOf = (d, s) => { const o = S.shifts[d + '|' + s], p = S.staff.find((x) => x.id === s); return { t: o ? (o.off ? 'off' : 'on') : '', s: o?.s ?? p.start, e: o?.e ?? p.end }; };
-const clr = () => { P.err = ''; P.force = false; P.sameId = null; P.ask2 = false; P.leave = false; };
+const clr = () => { P.err = ''; P.force = false; P.mitome = []; P.sameId = null; P.ask2 = false; P.leave = false; };
 
 app.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && !reji.locked(b)) A[b.dataset.a]({ ...b.dataset }); });
 // お金の欄は、打つたびに ¥20,000 の形にする。かなの変換中は触らず、決まった時に直す。字の位置は、左に在る数字の数で戻す

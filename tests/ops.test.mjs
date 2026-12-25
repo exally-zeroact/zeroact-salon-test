@@ -44,6 +44,18 @@ t('新しいお客さまと予約は一緒に入るか、どちらも入らな�
   const r = apply(base(), 'saveBooking', bk({ newCust: nc, date: '2027-03-16' })); assert.equal(r.ok, false); assert.equal(r.state, undefined);
   assert.equal(no(base(), 'saveBooking', bk({ newCust: { ...nc, tel: '０９０００００２１５４' } }), /同じ電話/).sameId, 'c1');
 });
+t('断りが2つ在る時は、認めた文の断りだけ通す', () => {
+  const D = '同じ電話番号の 石川 美咲 様がいます。', H = '青木 の勤務（10:00〜20:00）からはみ出します。', nc = { id: 'n1', name: '新井 涼', yomi: '', tel: '090-0000-2154' };
+  const mae = base(), ya = (m, o = {}, s = mae) => apply(s, 'saveBooking', bk({ start: 1140, newCust: { ...nc, force: m }, force: m, ...o }));
+  const kotowari = (r, msg, can) => { assert.equal(r.ok, false); assert.equal(r.msg, msg); assert.equal(!!r.canForce, can); assert.equal(r.state, undefined); assert.equal(mae.customers.length, 1); assert.equal(mae.bookings.length, 0); };
+  const hairu = (r) => { assert.ok(r.ok, r.msg); assert.equal(r.state.customers.length, 2); assert.equal(r.state.bookings.length, 1); assert.equal(r.state.bookings[0].custId, 'n1'); };
+  for (const m of [false, undefined, [], '', D + H, {}]) kotowari(ya(m), D, true);
+  kotowari(ya([D]), H, true); kotowari(ya([H]), D, true); hairu(ya([D, H])); hairu(ya([H, D])); hairu(ya(true));
+  const kae = base(); kae.customers[0].name = '石川 花'; kotowari(ya([D, H], {}, kae), '同じ電話番号の 石川 花 様がいます。', true);
+  const kin = base(); kin.staff[0].end = 1140; kotowari(ya([D, H], {}, kin), '青木 の勤務（10:00〜19:00）からはみ出します。', true);
+  const kasa = run(base(), 'saveBooking', bk({ id: 'k0', start: 1080 })); const r = apply(kasa, 'saveBooking', bk({ start: 1140, force: [D, H] })); assert.equal(r.ok, false); assert.match(r.msg, /重なります/); assert.ok(!r.canForce);
+  assert.ok(apply(base(), 'saveCustomer', { ...nc, isNew: true, force: [D] }).ok); no(base(), 'saveCustomer', { ...nc, isNew: true, force: [H] }, /同じ電話/);
+});
 t('休みにする時・スタッフとお客さまを外す時は残った予約で止まる', () => {
   const s = run(base(), 'saveBooking', bk());
   no(s, 'setShift', { date: W, staffId: 'a', val: { off: true }, today: T }, /石川/); no(s, 'saveStaff', { ...s.staff[0], offDow: [3], today: T }, /石川/);
@@ -67,5 +79,5 @@ t('見本の予約に重なりも休みの日の予約も無い（7つの曜日�
     for (const a of live) for (const b of live) if (a.id < b.id && a.date === b.date && a.staffId === b.staffId) assert.ok(a.start + a.len <= b.start || b.start + b.len <= a.start, a.id + b.id);
   }
 });
-if (n < 14) process.exitCode = 1;
-console.log(`予約の決まり ${n}/14`);
+if (n < 15) process.exitCode = 1;
+console.log(`予約の決まり ${n}/15`);

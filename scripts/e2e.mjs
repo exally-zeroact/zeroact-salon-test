@@ -251,7 +251,17 @@ try {
     { const o = await p.evaluate(look); is(N + 'はみ出し', !o.length, o.join(' ／ ')); } await f.click(); await p.locator('.pn').waitFor({ state: 'detached' }); is(N + '押せば1人増える', await nin() === n0 + 1);
     // 予約の窓
     await p.waitForTimeout(150); await p.goto(url + '#cal/day/2027-03-20'); await cell(p, await free(p)).click(); await tap(p, 'カット'); await tap(p, '新しいお客さま'); await p.fill('#f-nname', '試し 予約'); await p.fill('#f-ntel', t1); await tap(p, '予約を入れる'); is(N + '予約でも出る', await f.count() === 1);
-    await utsu('#f-ntel', t2); await kieta('予約でも打ち直すと消える', '#f-ntel'); await tap(p, '予約を入れる'); is(N + '予約でも相手をもう一度知らせる', (await err(p)).includes(s0.customers[1].name) && await nin() === n0 + 1); await f.click(); await p.locator('.pn').waitFor({ state: 'detached' }); { const s = await st(p); is(N + '押せば人と予約が1つずつ', s.customers.length === n0 + 2 && s.bookings.length === s0.bookings.length + 1 && s.bookings.at(-1).custId === s.customers.at(-1).id); } await c.close();
+    await utsu('#f-ntel', t2); await kieta('予約でも打ち直すと消える', '#f-ntel'); await tap(p, '予約を入れる'); is(N + '予約でも相手をもう一度知らせる', (await err(p)).includes(s0.customers[1].name) && await nin() === n0 + 1); await f.click(); await p.locator('.pn').waitFor({ state: 'detached' }); { const s = await st(p); is(N + '押せば人と予約が1つずつ', s.customers.length === n0 + 2 && s.bookings.length === s0.bookings.length + 1 && s.bookings.at(-1).custId === s.customers.at(-1).id); }
+    // 断りが2つ（同じ電話・はみ出し）：1つずつ知らせてから入れる（定め＝docs/soredemo-2.md）
+    const HI = '2027-03-20', D = 'からはみ出します。', kazu = async () => { const s = await st(p); return [s.customers.length, s.bookings.length].join(); }, ire = () => tap(p, '予約を入れる');
+    await p.evaluate((d) => { const s = JSON.parse(localStorage.getItem('salon-touch-1')); s.bookings = s.bookings.filter((b) => b.date !== d); localStorage.setItem('salon-touch-1', JSON.stringify(s)); }, HI); await p.reload(); await p.goto(url + '#cal/day/' + HI);
+    const k0 = await kazu(), [kn, kb] = k0.split(',').map(Number); await cell(p, await free(p)).click(); await tap(p, 'カット'); await p.selectOption('#f-start', '1170'); await tap(p, '新しいお客さま'); await p.fill('#f-nname', '試し 二つ'); await p.fill('#f-ntel', t1);
+    await ire(); is(N + '二つ・先に電話', (await err(p)).includes(s0.customers[0].name) && await f.count() === 1);
+    const deta = await p.evaluate(async (D) => { const g = () => document.querySelector('.pf [data-a=force]'), ji = () => document.querySelector('.pf .err')?.textContent || ''; g().click(); for (let i = 0; i < 200 && !ji().endsWith(D); i++) await new Promise((r) => setTimeout(r, 5)); const ok = ji().endsWith(D); g()?.click(); return ok; }, D);
+    await p.waitForTimeout(100); is(N + '二つ・次にはみ出し・2打目では入らない', deta && await f.count() === 1 && (await err(p)).endsWith(D) && await kazu() === k0); { const o = await p.evaluate(look); is(N + '二つ・はみ出し', !o.length, o.join(' ／ ')); }
+    await p.waitForTimeout(850); await utsu('#f-ntel', t2); await kieta('二つ・電話を打ち直すと消える', '#f-ntel'); await ire(); is(N + '二つ・打ち直した電話から知らせ直す', (await err(p)).includes(s0.customers[1].name) && await kazu() === k0);
+    await f.click(); await p.locator('.err', { hasText: D }).waitFor(); await p.waitForTimeout(850); await ire(); is(N + '二つ・認めた電話は訊き直さない', (await err(p)).endsWith(D) && await kazu() === k0);
+    await f.click(); await p.locator('.pn').waitFor({ state: 'detached' }); is(N + '二つ・両方押せば人と予約が1つずつ', await kazu() === [kn + 1, kb + 1].join()); await c.close();
   }
   // 予約の無い人の会計も、来店に数える（定め＝docs/regi-2a4.md）
   async function kaisu(w, h) {
@@ -304,4 +314,4 @@ try {
   { const [p, c] = await mk(390, 844); const f = p.locator('.now1 .rw').first(); is('まで は担当と同じ行', / まで$/.test((await f.locator('.g p').innerText()).trim())); const n = await f.locator('.g b').innerText(); await f.getByRole('button', { name: 'カルテ' }).click(); is('ホームからカルテへ', await p.getByRole('heading', { name: n }).isVisible()); await c.close(); }
   is('JSエラー0', !errs.length, errs.slice(0, 3).join(' | '));
 } catch (e) { bad++; console.log('✗ 途中で止まった ' + e.stack.split('\n').slice(0, 9).join('\n')); }
-await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 982 ? 1 : 0);
+await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 1003 ? 1 : 0);

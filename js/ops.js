@@ -54,6 +54,8 @@ export const nameOf = (st, b) => (b.kind === 'block' ? b.title : b.custId ? (st.
 
 const ng = (msg, x) => ({ ok: false, msg, ...x });
 const text = (v, n) => String(v ?? '').trim().slice(0, n);
+// 断りは、画面に出して認めた文だけを通す。true は全部通す（定め＝docs/soredemo-2.md）
+const mita = (force, msg) => force === true || (Array.isArray(force) && force.includes(msg));
 function put(st, b, force) {
   const p = st.staff.find((x) => x.id === b.staffId);
   if (!p || p.del) return ng('担当を選んでください。');
@@ -63,7 +65,8 @@ function put(st, b, force) {
   if (!w) return ng(`${md(b.date)}は ${p.name} が休みです。`);
   const c = clash(st, b);
   if (c) return ng(`${hm(c.start)}〜${hm(c.start + c.len)} の ${nameOf(st, c)} と重なります。`);
-  if (!force && (b.start < w.s || b.start + b.len > w.e)) return ng(`${p.name} の勤務（${hm(w.s)}〜${hm(w.e)}）からはみ出します。`, { canForce: true });
+  const hami = `${p.name} の勤務（${hm(w.s)}〜${hm(w.e)}）からはみ出します。`;
+  if ((b.start < w.s || b.start + b.len > w.e) && !mita(force, hami)) return ng(hami, { canForce: true });
   return { ok: true };
 }
 const later = (st, today, f) => st.bookings.filter((b) => b.date >= today && b.status === 'yoyaku' && f(b)).sort((a, b) => (a.date + String(a.start).padStart(4, '0')).localeCompare(b.date + String(b.start).padStart(4, '0')));
@@ -143,7 +146,8 @@ export const OPS = {
     const k = telKey(c.tel);
     if (c.tel && (k.length < 9 || k.length > 11)) return ng('電話番号の数字を確かめてください。');
     const same = k && st.customers.find((x) => x.id !== c.id && !x.del && telKey(x.tel) === k);
-    if (same && !a.force) return ng(`同じ電話番号の ${same.name} 様がいます。`, { canForce: true, sameId: same.id });
+    const onaji = same && `同じ電話番号の ${same.name} 様がいます。`;
+    if (same && !mita(a.force, onaji)) return ng(onaji, { canForce: true, sameId: same.id });
     if (old) Object.assign(old, c); else st.customers.push(c);
     return { ok: true };
   },
