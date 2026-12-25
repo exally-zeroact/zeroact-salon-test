@@ -133,5 +133,5 @@ t('ポイントを使った時の領収書の額（定め＝docs/regi-2c3c.md）
   for (const v of ['', null, 'x', 1]) { no(base(), 'saveShop', { ...base().shop, name: 'y', today: T, henkinDare: v }, /^返金した分を、だれの売上から/); no(base(), 'saveShop', { ...base().shop, name: 'y', today: T, henkinHi: v }, /^返金を、どの日の売上から/); }
   for (const v of ['', null, 'x', 1]) no(base(), 'saveResi', R({ ryogaku: v }), /^ポイントを使った時の領収書の額を選んでください。$/);
 });
-if (n < 18) process.exitCode = 1;
-console.log(`予約の決まり ${n}/18`);
+if (n < 19) process.exitCode = 1;
+console.log(`予約の決まり ${n}/19`);

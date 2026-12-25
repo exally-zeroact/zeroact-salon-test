@@ -9,9 +9,9 @@ const b = await pw[kind].launch(process.env.KOTOBA ? { args: ['--lang=' + proces
 const mk = async (w, h, o = {}) => { const c = await b.newContext({ viewport: { width: w, height: h }, timezoneId: 'Asia/Tokyo', locale: 'ja-JP', ...o }); c.setDefaultTimeout(6000); const p = await c.newPage(); await p.clock.setFixedTime(new Date('2027-03-17T13:20:00+09:00')); p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => m.type() === 'error' && errs.push(m.text())); await p.goto(url); return [p, c]; };
 const st = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('salon-touch-1')));
 // 日付の欄の年0・月1・日2 が左から何番目かは、動く機械の言葉で違う（CI の Linux は月・日・年。手元で同じ並びにする時は KOTOBA=en-US）。1回だけ当ててから、そこへ1字ずつ打つ
-let hiJun = null; const hiUtsu = async (p, nani, s) => {
+let hiJun = null; const hiUtsu = async (p, nani, s, ran = '#f-date') => {
   if (!hiJun) { const q = await (await b.newContext({ locale: 'ja-JP' })).newPage(), M = ['2027', '03', '10'], l = []; await q.setContent('<input type="date" id="d">'); for (let i = 0; i < 3; i++) { await q.fill('#d', M.join('-')); await q.evaluate(() => document.activeElement.blur()); await q.focus('#d'); for (let k = 0; k < i; k++) await q.keyboard.press('ArrowRight'); await q.keyboard.press('ArrowUp'); const v = (await q.inputValue('#d')).split('-'); l.push(M.findIndex((x, k) => x !== v[k])); } await q.context().close(); if (l.slice().sort().join() !== '0,1,2') throw new Error('日付の欄の並びが読めない ' + l); hiJun = l; }
-  await p.evaluate(() => { document.activeElement.blur(); document.querySelector('#f-date').focus({ preventScroll: true }); }); for (let k = 0; k < hiJun.indexOf(nani); k++) await p.keyboard.press('ArrowRight'); for (const k of s) await p.keyboard.press(k);
+  await p.evaluate((q) => { document.activeElement.blur(); document.querySelector(q).focus({ preventScroll: true }); }, ran); for (let k = 0; k < hiJun.indexOf(nani); k++) await p.keyboard.press('ArrowRight'); for (const k of s) await p.keyboard.press(k);
 };
 const tap = (p, t) => p.locator('.pn').getByRole('button', { name: t, exact: true }).click();
 const free = (p) => p.evaluate(() => { const l = [...document.querySelectorAll('.cell')]; for (const c of l) { c.scrollIntoView({ block: 'center' }); const r = c.getBoundingClientRect(), y = r.top + r.height / 2, x = r.left + r.width / 2; if ([0, 1].every((i) => { const e = document.elementFromPoint(x, y + i * r.height); return e?.classList.contains('cell') && e.dataset.s === c.dataset.s; })) return { ...c.dataset }; } });
@@ -1220,6 +1220,15 @@ try {
     await a.aku(); await a.ire({ ...SEN, na: '牛乳' }); await p.evaluate(() => { const l = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { l.call(this, k, v); if (k === 'salon-touch-1') { Storage.prototype.setItem = l; throw new DOMException('x', 'QuotaExceededError'); } }; }); await a.osu(); const n1 = [await a.mado(), (await a.gyo()).length]; if (await a.mado()) await a.osu(); await ko('5 書けた後の押し直し', [n1, (await a.gyo()).length], [[1, 4], 4]); if (await a.mado()) { await tap(p, '閉じる'); await a.osu('保存しないで閉じる'); }
     await o.c.close();
   };
+  const dsNen = async (w, h) => { // 年が打ちかけ（定め＝docs/regi-nen.md）
+    const N = 'レジの年 ' + w + ' ', ko = async (n, x, y) => is(N + n, eq(x, y), JSON.stringify(x)), o = await utsuMae(w, h, GEN2, D14), a = dsO(o), p = o.p, SHI = async () => (await st(p)).shime.length, me = () => p.evaluate(() => document.activeElement.id);
+    await a.aku(); await a.ire({ ...SEN, date: '0002-12-26' }); await a.osu(); await ko('出し入れは断る', [await a.err(), await a.me(), (await a.iki()).length], ['日付の年を確かめてください。', 'f-date', 0]); { const l = await p.evaluate(look); is(N + '出し入れの断り・はみ出し', !l.length, l.join(' ／ ')); if (shots) await p.screenshot({ path: shots + '/nen-ds-' + w + '.png' }); }
+    await p.waitForTimeout(850); await a.ire({ date: D14 }); await a.osu(); await p.waitForTimeout(850); await ko('直すと入る', (await a.iki()).map((r) => r[1]), [D14]);
+    await o.utsu('moto', '50000'); await o.utsu('kazoe', '50000'); await o.osu('青木'); await o.utsu('kara', '0002-12-26'); await o.osu('今日を締める'); await ko('日締めは断る', [await o.j('msg'), await me(), await o.v('kazoe'), await SHI()], ['数え始めた日を確かめてください。', 'hj-kara', '¥50,000', 0]); { const l = await p.evaluate(look); is(N + '日締めの断り・はみ出し', !l.length, l.join(' ／ ')); if (shots) await p.screenshot({ path: shots + '/nen-hj-' + w + '.png' }); }
+    await p.waitForTimeout(850); await o.utsu('kara', D14);
+    if (kind === 'chromium') { await o.E('kara').evaluate((e) => e.scrollIntoView({ block: 'center' })); const y = await p.evaluate(() => scrollY), l = []; for (const n of [1, 4]) { await hiUtsu(p, 0, '2027'.slice(0, n), '#hj-kara'); l.push(await o.v('kara'), await p.evaluate(() => scrollY) === y); } await ko('年を1字ずつ打っても画面が動かない', l, ['0002-03-14', true, D14, true]); }
+    await o.osu('今日を締める'); await p.waitForTimeout(850); await ko('直すと締まる', [await SHI(), (await st(p)).shime[0]?.kara], [1, D14]); await o.c.close();
+  };
   const dsB = async (w, h) => { // 期待値 6〜8・10・11
     const N = '出し入れの窓 ' + w + ' '; const ko = async (n, x, y) => is(N + n, eq(x, y), JSON.stringify(x)); let o = await utsuMae(w, h, GEN2, '2027-04-01', '2027-04-02', '10:00'), a = dsO(o), p = o.p;
     await a.aku(); await a.ire({ ...SEN, ritsu: '1' }); await ko('6 4月1日は1%が在る', await a.rits(), ['10%', '8%', '税なし', '1%●']); await a.ire({ date: '2027-03-31' }); await ko('6 3月31日は無い', await a.rits(), ['10%', '8%', '税なし']); await a.osu(); await ko('6 外のまま保存', [await a.err(), (await a.gyo()).length], ['1%は、2027年4月1日から2029年3月31日までの領収書だけです。', 0]);
@@ -1270,6 +1279,7 @@ try {
     }
     await ctx.close();
   })),
+    ...kumi('reginen', ...habaE([[390, 844], [820, 1180], [1366, 1000]], dsNen)),
     ...kumi('dashi2', ...habaE([[280, 653], [320, 568], [390, 844], [440, 956], [568, 320], [820, 1180], [1100, 820], [1366, 1000]], dsE), ...habaE(FU2, dsA), ...habaE(FU2, dsB)),
     ...kumi('wake', ...[[280, 653], [375, 667], [390, 844], [820, 1180], [1366, 1000]].map((v) => () => wake(...v))),
     ...kumi('nashi', ...[[280, 653], [375, 667], [1366, 1000]].map((v) => () => nashi(...v))),
@@ -1305,4 +1315,4 @@ try {
   { const [p, c] = await mk(390, 844); const f = p.locator('.now1 .rw').first(); is('まで は担当と同じ行', / まで$/.test((await f.locator('.g p').innerText()).trim())); const n = await f.locator('.g b').innerText(); await f.getByRole('button', { name: 'カルテ' }).click(); is('ホームからカルテへ', await p.getByRole('heading', { name: n }).isVisible()); await c.close(); }
   is('JSエラー0', !errs.length, errs.slice(0, 3).join(' | '));
 } catch (e) { bad++; console.log('✗ 途中で止まった ' + e.stack.split('\n').slice(0, 9).join('\n')); }
-await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 5268 ? 1 : 0);
+await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 5286 ? 1 : 0);

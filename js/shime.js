@@ -7,6 +7,7 @@ const ng = (msg, f) => ({ ok: false, msg, ...(f && { f }) });
 const int = (v, a, z) => Number.isInteger(v) && v >= a && v <= z;
 const ji = (v, a, z) => typeof v === 'string' && v === v.trim() && int([...v].length, a, z); // 字の数。前後に空白の無い物だけ
 const YOMENAI = 'レジの出し入れの記録を読めません。';
+const uchikake = (d) => d < '2000'; // 年が打ちかけ（0002年など）。断るのは口だけ＝読む側へ足すと、前に残った1行で日締め全体が読めなくなる（定め＝docs/regi-nen.md）
 const itsu = (v) => !!v && typeof v === 'object' && isDate(v.date) && int(v.time, 0, 1439);
 const ikiru = (r) => r.torikeshi === undefined;
 // 開いた時の締め＝[数, 生きた数]。違えば、別のタブが締めたか取り消した（定め＝docs/regi-4c2d.md）
@@ -33,6 +34,7 @@ function nakami(a) {
   if (!isDate(a.today) || !int(a.now, 0, 1439)) return ng('この端末の時計を確かめてください。');
   if (typeof a.id !== 'string' || !a.id || !KIND.includes(a.kind)) return ng('使った・足した・抜いたを選んでください。', 'kind');
   if (!isDate(a.date)) return ng('日付を入れてください。', 'date');
+  if (uchikake(a.date)) return ng('日付の年を確かめてください。', 'date');
   if (a.date > a.today) return ng('今日より後の日付は入れられません。', 'date');
   const na = String(a.na ?? '').trim(), tsukau = a.kind === 'tsukau', mise = tsukau ? String(a.mise ?? '').trim() : '';
   if (!na) return ng('何のお金かを入れてください。', 'na');
@@ -164,6 +166,7 @@ export function shimeru(st, a) { // a.mita＝画面に出ていた shimeKazu の
   if (mae && mae.date >= a.date) return ng(`${tsukihi(mae.date)}を締めてあります。締め直す時は、先に締めを取り消してください。`, 'date');
   const k = shimeKazu(st, l.length, a);
   if (!k.ok) return k;
+  if (k.kara !== null && uchikake(k.kara)) return ng('数え始めた日を確かめてください。', 'kara');
   if (!onaji(k, a.mita)) return ng('数が変わりました。もう一度確かめてください。');
   const han = (f, na) => !gaku(a[f]) && ng(`${na}を、0円から9,999,999円までで入れてください。`, f);
   const dame = (!mae && han('moto', '開けた時のお釣り')) || (k.tori.length > 0 && k.sumi === null && ng('もう動かしたお金を入れてください。無い時は0です。', 'sumi')) || han('kazoe', '数えた額') || han('asu', '明日のお釣り');

@@ -201,6 +201,13 @@ await t('締め直しQ・S：試しの締めは数え始めた日より前なら
   const q = YAME(SM(base(), { date: '2027-03-01', kara: '2027-03-01', kazoe: 50000 }), 's0', '2027-03-02'), m = run(URI(q, 'u1', { genkin: 49500 }), 'tsukaiIre', T('t1', { yen: 2144 })); assert.deepEqual([NAOSHI(m, { kazoe: 97356 }), GIN(m)], [[97356, 0, 47356], []]);
   const s = URI(YAME(SM(MAE(), { date: D2, kara: D2 }), 's0'), 'u3', { genkin: 3300 }, D2); assert.deepEqual([NAOSHI(s, { date: D2, kara: D2, sumi: 0, kazoe: 53300 }), GIN(s, { date: D2, kara: D2 })], [[53300, 0, 3300], [47356]]);
 });
+await t('年が打ちかけの日付は、入れる・直す・締めるで断り、前に残った物は読める（定め＝docs/regi-nen.md）', () => {
+  const HD = '日付の年を確かめてください。', HK = '数え始めた日を確かめてください。', DAME = ['0002-12-26', '0020-12-26', '0202-12-26', '1999-12-31'], YOI = '2000-01-01', a = run(base(), 'tsukaiIre', T('t1'));
+  for (const date of DAME) { no(base(), 'tsukaiIre', T('t1', { date, na: '', ritsu: 1 }), HD, 'date'); no(a, 'tsukaiNaosu', T('t2', { moto: 't1', date }), HD, 'date'); no(MAE(), 'shimeru', UTSU(MAE(), { kara: date }), HK, 'kara'); no(MAE(), 'shimeru', { ...UTSU(MAE(), { kara: date }), mita: null }, HK, 'kara'); }
+  assert.equal(run(base(), 'tsukaiIre', T('t1', { date: YOI })).tsukai[0].date, YOI); assert.equal(SM(MAE(), { kara: YOI }).shime[0].kara, YOI);
+  const f = structuredClone(a); f.tsukai[0].date = DAME[0]; assert.equal(tsukaiYomu(f)?.length, 1); no(f, 'tsukaiNaosu', T('t2', { moto: 't1', date: DAME[0], yen: 5 }), HD, 'date'); assert.equal(run(f, 'tsukaiNaosu', T('t2', { moto: 't1' })).tsukai.at(-1).date, D);
+  const g = A(); g.shime[0].kara = DAME[0]; const k = shimeMiru(g, 0); assert.ok(k.ok, k.msg); assert.equal(SM(g, { date: D2 }).shime.length, 2); assert.ok(YAME(g, 's0').shime[0].torikeshi);
+});
 await t('締め直しの断り：数え始めた日 → お釣り → もう動かしたお金 → 数えた額。要らない時に来た物', () => {
   const m = MAE(), y = YAME(A(), 's0'), a = A(), q = (st, o, msg, f) => no(st, 'shimeru', UTSU(st, o), msg, f), UGO = 'もう動かしたお金を入れてください。無い時は0です。', HI = '開き直して確かめてください。';
   for (const kara of [null, undefined, '', '2027-02-30', D2]) q(m, { kara, moto: null }, '数え始めた日を確かめてください。', 'kara');
@@ -352,5 +359,5 @@ await t('ほかの日の分：0:10 に足した出し入れでは出さない。
   assert.deepEqual(H(URI(b, 'u2', { genkin: 100 }, D2)), [D2]); const h = HEN(b, 'u1', D2); assert.deepEqual(H(h), [D2]);
   const y = run(h, 'henkinYame', { id: 'u1', kazu: henkinKazu(h.sales[0]), nao: 0, hitoId: 'a', itsu: 'ima', today: D3, now: 600 }); assert.deepEqual(H(y), [D2, D3]);
 });
-if (n !== 44 || all !== 44) process.exitCode = 1;
-console.log(`出し入れと日締めの決まり ${n}/44`);
+if (n !== 45 || all !== 45) process.exitCode = 1;
+console.log(`出し入れと日締めの決まり ${n}/45`);
