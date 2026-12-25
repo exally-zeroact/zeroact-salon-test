@@ -1057,7 +1057,7 @@ await t('3b3a 乱数：行の増減でも、通した物は必ず保存でき、
   // レジ3d3a 返金の控えの紙（定め＝docs/regi-3d3a.md）。数は手計算
   const MISE = { name: '店', addr: '住所', tel: '000', toroku: 'T1234567890123' }, EK = (o) => { const k = E3(); Object.assign(k.sales[0], { shop: { ...MISE }, custName: ' 高田 ', ...o }); return k; }, KM = (st, ban = 0) => { const mae = JSON.stringify(st), r = henkinKami(st.sales[0], ban); assert.equal(JSON.stringify(st), mae); return r; }, KZ = (st, ban) => { const r = KM(st, ban); assert.ok(r.ok, r.msg); return [r.yen, r.tax]; }, KN = (st, ban, msg) => assert.deepEqual([KM(st, ban).ok, KM(st, ban).msg], [false, msg]);
   await t('3d3a 1・2・3・5：税は累計の差。取り消した番が間に在っても自分の番の税。日付は前の返金の日', () => {
-    assert.deepEqual(KM(HS(EK(), [[2, 3300]], CA)), { ok: true, ...MISE, tarinai: null, atena: '高田', date: D2, motoDate: D, gyo: [{ na: EK().sales[0].lines[2].name, yen: 3300 }], yen: 3300, tax: 300, kata: 'card', inv: true });
+    assert.deepEqual(KM(HS(EK(), [[2, 3300]], CA)), { ok: true, ...MISE, tarinai: null, atena: '高田', date: D2, motoDate: D, gyo: [{ na: EK().sales[0].lines[2].name, yen: 3300 }], yen: 3300, tax: 300, kata: 'card', inv: true, dashi: null, watasu: false, hoka: [] });
     const a = HS(HS(EK(), [[2, 3000]], CA), [[0, 2750], [1, 3850]], CA); assert.deepEqual([KZ(a, 0), KZ(a, 1)], [[3000, 273], [6600, 600]]);
     const k = KESHI(a), b = IO(k, IH(k, 1)); assert.deepEqual([KZ(b, 0), KZ(b, 2), KM(b, 2).date], [[3000, 273], [6600, 600], D2]); KN(b, 1, 'この返金は取り消されています。');
     const c = HS(b, [[0, 1000]], { ...CA, today: D3 }); assert.deepEqual([0, 2, 3].map((v) => KZ(c, v)), [[3000, 273], [6600, 600], [1000, 91]]); // 後ろにもう1件在っても自分の税（627−536）
@@ -1080,6 +1080,13 @@ await t('3b3a 乱数：行の増減でも、通した物は必ず保存でき、
     const k = HS(EK(), [[2, 3300]], CA); for (const b of [1, -1, null, 'len', '']) KN(k, b, 'この返金は見つかりません。'); KN(EK(), 0, 'この返金は見つかりません。'); KN(KESHI(k), 0, 'この返金は取り消されています。');
     assert.equal(henkinKami(undefined, 0).msg, 'この会計は見つかりません。'); const y = structuredClone(k); y.sales[0].henkin[0].gyo = []; KN(y, 0, '返金の控えを読めないので、紙は出せません。'); y.sales[0].total = 'x'; KN(y, 0, 'この会計は読めません。');
   });
+  await t('3d3n 1〜5：1万円は、会計の生きている返金の和で見る。ほかの控えは番で開ける', () => {
+    const W = (st, ban = 0) => { const v = KM(st, ban); assert.ok(v.ok, v.msg); return [v.watasu, v.hoka]; }, A = [[0, 5500], [1, 2500]], B = [[1, 5200], [2, 3300]];
+    assert.deepEqual([W(HS(EK(), [[0, 5500], [1, 4500]], CA)), W(HS(EK(), [[0, 5500], [1, 4499]], CA))], [[true, []], [false, []]]);
+    const a = HS(EK(), A, CA), b = HS(a, B, { ...CA, today: D3 }); assert.deepEqual([W(a), W(b), W(b, 1)], [[false, []], [true, [{ ban: 1, date: D3, yen: 8500 }]], [true, [{ ban: 0, date: D2, yen: 8000 }]]]); assert.deepEqual([KZ(b, 0), KZ(b, 1)], [[8000, 728], [8500, 772]]);
+    const k = KESHI(b); assert.deepEqual(W(k), [false, []]); assert.deepEqual(W(IO(k, IH(k, 1))), [true, [{ ban: 2, date: D3, yen: 8500 }]]);
+    for (const toroku of ['', null]) { const s = HS(EK({ shop: { ...MISE, toroku } }), [[0, 5500], [1, 7700], [2, 3300]], CA); assert.equal(W(s)[0], false); s.sales[0].saihakko = [{ date: D3, time: 1, shop: { ...MISE } }]; assert.deepEqual([W(s)[0], KM(s).tarinai, KM(s).dashi], [true, null, D3]); }
+  });
 }
-if (n !== 136 || all !== 136) process.exitCode = 1;
-console.log(`会計の決まり ${n}/136`);
+if (n !== 137 || all !== 137) process.exitCode = 1;
+console.log(`会計の決まり ${n}/137`);
