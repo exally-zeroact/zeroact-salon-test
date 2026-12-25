@@ -1,7 +1,7 @@
 // 会計の決まりに、手で書いた期待値を当てる（定め＝docs/regi-1.md・regi-1b.md）
 import assert from 'node:assert/strict';
 import { apply, addDays } from '../js/ops.js';
-import { calc, goukei, daySales, mikomi, okSale, tantouUri, oshita, shiharai, yoyakuDou, ataru, kouho, nashi as nashiNo, reshito, inshi, misesha, dashinaoseru } from '../js/regi.js';
+import { calc, goukei, daySales, mikomi, okSale, tantouUri, oshita, shiharai, yoyakuDou, ataru, kouho, nashi as nashiNo, reshito, inshi, misesha, dashinaoseru, modoseru } from '../js/regi.js';
 import { sample } from '../js/sample.js';
 let n = 0, all = 0; const t = async (name, f) => { all++; try { await f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const D = '2027-03-17', D2 = '2027-03-18'; // 水・木
@@ -243,8 +243,25 @@ await t('出し直し：断りの文と順・読めない時に元へ戻さな�
   d(s, { id: 'nai' }, YO); d(DS(MS(null), MS(BAN1), {}), {}, YO); { const k = DS(MS(null), MS(BAN1)); k.sales[0].total = 1; d(k, {}, YO); }
   d(s, { kazu: 1, shop: null }, /^ほかの画面で出し直されています。/); for (const shop of [null, undefined, MS(BAN2), MS(BAN1, { name: 'y' }), MS(BAN1, { addr: '' }), MS(BAN1, { tel: '' })]) d(s, { shop }, /^お店の情報が変わりました。/);
   d(DS(MS(BAN1), MS('')), {}, /^今のお店の情報では出し直せません。設定を確かめてください。$/); { const k = DS(MS(null), MS(BAN1)); k.shop.inv = 'x'; assert.equal(misesha(k.shop), null); assert.equal(dashinaoseru(k.sales[0], null), false); d(k, { shop: null }, /^お店の情報が変わりました。/); }
-  for (const v of [null, {}, 'x', [null], [SD(null)], [SD(MS('T1'))], [SD(MS(BAN1), { date: 'x' })], [SD(MS(BAN1), { time: 1440 })], [SD(MS(BAN1)), 5]]) assert.equal(reshito({ ...E24(MS(BAN1)), saihakko: v }).msg, 'レシートを読めません。', JSON.stringify(v));
+  for (const v of [null, {}, 'x', [null], [SD(undefined)], [SD(null, { date: 'x' })], [SD(null, { time: 1440 })], [SD(MS('T1'))], [SD(MS(BAN1), { date: 'x' })], [SD(MS(BAN1), { time: 1440 })], [SD(MS(BAN1)), 5]]) assert.equal(reshito({ ...E24(MS(BAN1)), saihakko: v }).msg, 'レシートを読めません。', JSON.stringify(v));
   assert.equal(reshito({ ...E24(MS(BAN1)), saihakko: [] }).dashi, null);
 });
-if (n !== 43 || all !== 43) process.exitCode = 1;
-console.log(`会計の決まり ${n}/43`);
+// 会計した時の物に戻す（定め＝docs/regi-2c2b2.md）
+await t('戻す：元の写しのレシートに戻り、前の控えと額は残り、また出し直せる', () => {
+  const s = DS(MS(null), MS(BAN1), [SD(MS(BAN1))]), mae = JSON.parse(JSON.stringify(s.sales[0])), r = run(s, DA(s), 'modosu');
+  assert.deepEqual(r.sales, [{ ...mae, saihakko: [SD(MS(BAN1)), { date: '2027-03-18', time: 700, shop: null }] }]); assert.deepEqual({ ...r, sales: 0 }, { ...s, sales: 0 }); assert.deepEqual(daySales(r, mae.date), daySales(s, mae.date));
+  const e = reshito(r.sales[0]); assert.deepEqual([e.ok, e.toroku, e.tarinai, e.dashi, e.total, e.tax], [true, '', 'toroku', null, 16500, 1500]);
+  no(r, DA(r), /^会計した時の物には戻せません。$/, null, 'modosu'); no(r, DA(r, { kazu: 1 }), /^ほかの画面で出し直されています。/, null, 'dashinaosu'); // 開いたままの古い窓
+  const r2 = run(r, DA(r), 'dashinaosu'); assert.deepEqual([r2.sales[0].saihakko.length, reshito(r2.sales[0]).toroku], [3, BAN1]);
+  const k = DS(MS(BAN1), MS(''), [SD(MS(BAN2))]), k2 = run(k, DA(k), 'modosu'); assert.equal(reshito(k2.sales[0]).toroku, BAN1); assert.equal(dashinaoseru(k2.sales[0], misesha(k2.shop)), false);
+});
+await t('戻す：戻せる時の表と断りの文', () => {
+  const M = SD(null);
+  for (const [na, moto, d, z] of [['壊れた最後', MS(''), [null], true], ['印の日付が壊れ', MS(''), [SD(null, { date: 'x' })], true], ['shop の欄なし', MS(''), [SD(undefined)], true], ['普通', MS(''), [SD(MS(BAN1))], true], ['無し', MS(''), undefined, false], ['空', MS(''), [], false], ['もう戻した', MS(''), [SD(MS(BAN1)), M], false], ['元の写しが無い', undefined, [SD(MS(BAN1))], false], ['元の名前が空', MS('', { name: '' }), [SD(MS(BAN1))], false], ['配列でない', MS(''), {}, false]]) {
+    const s = DS(moto, MS(BAN1), d); assert.equal(modoseru(s.sales[0]), z, na); const r = apply(s, 'modosu', DA(s)); assert.equal(r.ok, z, na + '（保存）' + r.msg); if (z) assert.deepEqual([reshito(r.state.sales[0]).ok, reshito(r.state.sales[0]).toroku], [true, ''], na);
+  }
+  const s = DS(MS(''), MS(BAN1), [SD(MS(BAN1))]), d = (st, o, re) => no(st, DA(st, o), re, null, 'modosu'), YO = /^この会計は読めません。戻していません。$/;
+  d(s, { id: 'nai' }, YO); d(DS(MS(''), MS(BAN1), {}), {}, YO); d(s, { kazu: 0 }, /^ほかの画面で出し直されています。開き直して確かめてください。$/); { const k = DS(MS(''), MS(BAN1), [SD(MS(BAN1))]); k.sales[0].total = 1; d(k, {}, YO); }
+});
+if (n !== 45 || all !== 45) process.exitCode = 1;
+console.log(`会計の決まり ${n}/45`);

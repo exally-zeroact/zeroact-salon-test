@@ -176,10 +176,11 @@ export function misesha(shop) {
 const RAN = ['name', 'addr', 'tel', 'toroku'], bango = (h) => typeof h?.toroku === 'string' && TOROKU.test(h.toroku);
 const okSha = (h) => !!h && [h.name, h.addr, h.tel].every((v) => typeof v === 'string') && !!h.name.trim() && (h.toroku === null || h.toroku === '' || bango(h));
 const onaji = (a, b) => !!a && !!b && RAN.every((k) => a[k] === b[k]);
+const modoshita = (a) => !!a && isDate(a.date) && int(a.time, 0, 1439) && a.shop === null; // 「会計した時の物に戻した」の印。shop の欄が無いのは印でなく壊れ
 // レシートに使う店の写し（定め＝docs/regi-2c2b.md）。出し直しが在れば最後の物。読めない時は元へ黙って戻さない
 export function tsukau(s) {
   const d = s.saihakko, a = Array.isArray(d) ? d.at(-1) : null;
-  if (d === undefined || (Array.isArray(d) && !d.length)) return s.shop === undefined || s.shop === null ? ng('この会計には、お店の情報が残っていません。') : okSha(s.shop) ? { ok: true, shop: s.shop, dashi: null } : ng('レシートを読めません。');
+  if (d === undefined || (Array.isArray(d) && !d.length) || modoshita(a)) return s.shop === undefined || s.shop === null ? ng('この会計には、お店の情報が残っていません。') : okSha(s.shop) ? { ok: true, shop: s.shop, dashi: null } : ng('レシートを読めません。');
   return a && isDate(a.date) && int(a.time, 0, 1439) && okSha(a.shop) ? { ok: true, shop: a.shop, dashi: a.date } : ng('レシートを読めません。');
 }
 // 今の店の写し ima で出し直せるか。釦と保存で同じ1本。s は okSale を通った会計
@@ -197,6 +198,16 @@ export function dashinaosu(st, a) { // a.today・a.now は保存の時の時計�
   if (!onaji(ima, a.shop)) return ng('お店の情報が変わりました。開き直して確かめてください。');
   if (!dashinaoseru(s, ima)) return ng('今のお店の情報では出し直せません。設定を確かめてください。');
   s.saihakko = [...(s.saihakko ?? []), { date: a.today, time: a.now, shop: ima }];
+  return { ok: true };
+}
+// 出し直しを、会計した時の物に戻せるか（定め＝docs/regi-2c2b2.md）。釦と保存で同じ1本。最後の物が壊れていても戻せる。番号が消えるのも止めない＝載せ間違いの直し口
+export const modoseru = (s) => Array.isArray(s.saihakko) && s.saihakko.length > 0 && !modoshita(s.saihakko.at(-1)) && okSha(s.shop);
+export function modosu(st, a) {
+  const s = st.sales.find((v) => v?.id === a.id);
+  if (!okSale(s) || (s.saihakko !== undefined && !Array.isArray(s.saihakko))) return ng('この会計は読めません。戻していません。');
+  if ((s.saihakko ?? []).length !== a.kazu) return ng('ほかの画面で出し直されています。開き直して確かめてください。');
+  if (!modoseru(s)) return ng('会計した時の物には戻せません。');
+  s.saihakko = [...s.saihakko, { date: a.today, time: a.now, shop: null }];
   return { ok: true };
 }
 // レシートに出す物（定め＝docs/regi-2c2.md）。会計に残った物だけから作る＝今の設定やメニューは見ない。s は okSale を通った会計
