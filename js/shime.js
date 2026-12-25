@@ -87,10 +87,11 @@ export function ugoki(st, a, z, kara = '') {
 }
 
 // ── 日締め。打った物だけを正とし、額は毎回数え直す ──
-const YOMENAI_S = '前の日締めを読めません。', TOKEI = 'この端末の時計を確かめてください。', HIRAKI = '開き直して確かめてください。';
+export const YOMENAI_S = '前の日締めを読めません。';
+const TOKEI = 'この端末の時計を確かめてください。', HIRAKI = '開き直して確かめてください。';
 const gaku = (v) => int(v, 0, MAX), tanOk = (v) => v === null || int(v, -MAX, MAX), moji = (v) => typeof v === 'string' && !!v;
 const karaOk = (v, date) => isDate(v) && v <= date;
-const tsukihi = (d) => `${+d.slice(5, 7)}月${+d.slice(8)}日`;
+export const tsukihi = (d) => `${+d.slice(5, 7)}月${+d.slice(8)}日`;
 const okShime = (r) => !!r && typeof r === 'object' && moji(r.id) && isDate(r.date) && (r.moto === null || gaku(r.moto)) && (r.kara === null || karaOk(r.kara, r.date)) && tanOk(r.sumi) && gaku(r.kazoe) && gaku(r.asu) && !!r.tan && tanOk(r.tan.card) && tanOk(r.tan.qr)
   && moji(r.hitoId) && moji(r.hitoName) && ji(r.hitoko, 0, 200) && isDate(r.iretaDate) && int(r.iretaTime, 0, 1439) && !!r.utsushi && typeof r.utsushi === 'object' && (ikiru(r) || (itsu(r.torikeshi) && moji(r.torikeshi.hitoId) && moji(r.torikeshi.hitoName)));
 // 締めの全部。null＝読めない。生きた締めは日の順で、開けた時のお釣り moto と数え始めた日 kara を打ってあるのは一番前の1つだけ
