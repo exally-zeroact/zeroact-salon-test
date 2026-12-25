@@ -57,13 +57,14 @@ function column(d, sid, a, z) {
   let h = '';
   if (!w) h += `<div class="off">${S.shop.closedDow.includes(dow(d)) ? '定休日' : '休み'}</div>`;
   else h += times(a, z - STEP).map((m) => `<button type="button" class="cell" data-a="new" data-d="${d}" data-s="${sid}" data-t="${m}" aria-label="${md(d)} ${hm(m)} ${esc(stName(sid))} に予約を入れる"></button>`).join('') + (w.s > a ? `<div class="out" style="top:0;height:${y(w.s)}"></div>` : '') + (w.e < z ? `<div class="out" style="top:${y(w.e)};bottom:0"></div>` : '');
+  // 今の線は予約より先に置く＝予約の下を通す（名前の上に重なると取り消し線に見える）
+  if (d === today && now > a && now < z) h += `<div class="now" style="top:${y(now)}"></div>`;
   h += l.map((b) => { const { i, n } = lane.get(b), wt = b.kind !== 'block' && b.waitLen ? `<i class="wt" style="top:calc(var(--px)*${b.waitAt / STEP});height:calc(var(--px)*${Math.min(b.waitLen, b.len - b.waitAt) / STEP})">待ち</i>` : '';
     return `<button type="button" class="ev ${isDone(b) ? 'done' : b.src} ${P?.d?.id === b.id ? 'pick' : ''}" data-a="open" data-id="${b.id}" style="top:${y(b.start)};height:calc(var(--px)*${b.len / STEP} - 1px);left:calc(${100 * i / n}% + 3px);width:calc(${100 / n}% - 6px)">${wt}<b>${b.kind === 'block' ? '' : `<i class="mk">${MK[b.src] ?? ''}</i>${b.shimei ? '<i class="mk pc">指</i>' : ''}`}${who(b)}</b><span>${b.kind === 'block' ? `${hm(b.start)}〜${hm(b.start + b.len)}` : esc(b.menuName)}</span>${b.len > 60 && !(wt && b.waitAt < 60) ? `<span>${hm(b.start)}〜${hm(b.start + b.len)}</span>` : ''}</button>`; }).join('');
-  if (d === today && now > a && now < z) h += `<div class="now" style="top:${y(now)}"></div>`;
   return `<div class="col">${h}</div>`;
 }
 const legend = '<div class="leg"><span><i class="mk">L</i>LINE</span><span><i class="mk">H</i>ホットペッパー</span><span><i class="mk">電</i>電話</span><span><i class="mk">店</i>店頭</span><span>灰色＝終わった予約</span></div>';
-const grid = (cols, heads, cls = '') => { const [a, z] = range(), g = `grid-template-columns:var(--tw) repeat(${cols.length},minmax(0,1fr))`; return `<div class="cal ${cls}" style="--tw:${cls ? '58px' : 'clamp(38px,5vw,58px)'}"><div class="hd" style="${g}"><span></span>${heads.join('')}</div><div class="tg" style="${g}"><div class="tms">${times(a, z).map((m) => `<i style="top:calc(var(--px)*${(m - a) / STEP})">${hm(m)}</i>`).join('')}</div>${cols.map(([d, s]) => column(d, s, a, z)).join('')}</div></div>`; };
+const grid = (cols, heads, cls = '') => { const [a, z] = range(), g = `grid-template-columns:var(--tw) repeat(${cols.length},minmax(0,1fr))`; return `<div class="cal ${cls}" style="--tw:${cls ? '58px' : 'clamp(38px,5vw,58px)'}"><div class="hd" style="${g}"><span></span>${heads.join('')}</div><div class="tg" style="${g}"><div class="tms">${times(a, z).map((m) => `<i style="top:calc(var(--px)*${(m - a) / STEP})">${hm(m)}</i>`).join('')}${now > a && now < z && cols.some(([d]) => d === today) ? `<span class="nw" style="top:calc(var(--px)*${(now - a) / STEP})"></span>` : ''}</div>${cols.map(([d, s]) => column(d, s, a, z)).join('')}</div></div>`; };
 V.cal = () => {
   const d = R.d, m = R.m, n = { day: 1, week: 7 }[m];
   const mv = (k) => (m === 'month' ? addDays(addDays(d.slice(0, 7) + '-15', k * 30).slice(0, 7) + '-01', 0) : addDays(d, k * n));
