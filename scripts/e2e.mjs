@@ -1095,6 +1095,8 @@ try {
     const N = '日締めを打つ ' + w + ' ', o = await utsuMae(w, h, [...K1, GEN('u3', 1234567, D14, 'card'), ['tsukaiIre', { id: 't2', kind: 'ireru', date: D14, na: 'お釣りの両替', mise: '', ritsu: null, yen: 3000, today: D14, now: 710 }]], D14), { p, c, E } = o;
     const hami = async (n) => { const l = await p.evaluate(look); is(N + n + '・はみ出し', !l.length, l.join(' ／ ')); if (shots) await p.screenshot({ path: shots + '/utsu-' + w + '-' + n + '.png', fullPage: true }); };
     await hami('初め'); await o.utsu('moto', '9999999'); await o.utsu('kazoe', '9999999'); await o.utsu('card', '-9999999'); await o.utsu('hitoko', '洗剤の買い置きが残り1本。'); await hami('大きい額');
+    // 端末の行：並べ方の替わり目の幅で、額の字が列の幅に入る（列の幅が0だと look の「切れ」では見つからない）
+    if (w === 1366) { const m = []; for (const v of [700, 719, 720, 1099, 1100, 1280, 1366, 1439, 1440]) { await p.setViewportSize({ width: v, height: h }); m.push(...await p.evaluate((v) => [...document.querySelectorAll('.hjm .a, .hjm .s')].flatMap((e) => { const r = document.createRange(); r.selectNodeContents(e); const ji = r.getBoundingClientRect().width, haba = e.getBoundingClientRect().width; return ji > haba + 1 ? [`${v} ${e.textContent} ${Math.round(ji)}>${Math.round(haba)}`] : []; }), v)); } await p.setViewportSize({ width: w, height: h }); is(N + '端末の行の字が列に入る', !m.length, m.join(' ／ ')); }
     const a = await E('hidari').boundingBox(), b = await E('migi').boundingBox(); is(N + '列', w >= 1100 ? b.x > a.x + a.width - 1 : b.y > a.y + a.height - 1);
     await o.hoka([SHIME('s1', { kara: D14, moto: 50000, kazoe: 100356, asu: 50000 }), YAMERU('s1')]); await hami('もう動かした'); is(N + 'もう動かしたお金の欄', await o.mi('sumiW') && await o.j('tori') === '3月14日に締めた時の額 ¥50,356' && !await o.mi('sumiG'), await o.j('tori'));
     await o.utsu('kara', D15); await hami('断り'); is(N + '断りは文と日の欄だけ', await o.mi('dame') && await o.mi('kara') && !await o.mi('nokori') && !await o.mi('hidari') && !await o.mi('kazoe'));
@@ -1222,4 +1224,4 @@ try {
   { const [p, c] = await mk(390, 844); const f = p.locator('.now1 .rw').first(); is('まで は担当と同じ行', / まで$/.test((await f.locator('.g p').innerText()).trim())); const n = await f.locator('.g b').innerText(); await f.getByRole('button', { name: 'カルテ' }).click(); is('ホームからカルテへ', await p.getByRole('heading', { name: n }).isVisible()); await c.close(); }
   is('JSエラー0', !errs.length, errs.slice(0, 3).join(' | '));
 } catch (e) { bad++; console.log('✗ 途中で止まった ' + e.stack.split('\n').slice(0, 9).join('\n')); }
-await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 5053 ? 1 : 0);
+await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 5054 ? 1 : 0);
