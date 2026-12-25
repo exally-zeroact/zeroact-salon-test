@@ -1243,6 +1243,18 @@ try {
     for (const tasu of [true, false]) { o = await utsuMae(w, h, GEN2, D14, D14, '23:50'); a = dsO(o); p = o.p; const n = tasu ? '足して' : '足さずに'; await o.utsu('kazoe', '777'); await o.fun(D15, '00:10'); if (tasu) await a.nyu(SEN); else { await a.aku(); await tap(p, '閉じる'); await p.waitForTimeout(850); } await ko('11 0時を過ぎて' + n + '閉じる', [await a.mado(), await o.ban(), await o.mi('ue'), await o.v('kazoe')], [0, '#reji/shime/' + D14, false, '¥777']);
       await p.goto(url + '#reji'); await p.waitForTimeout(100); await p.goto(url + '#reji/shime/' + D14); await o.E('kazoe').waitFor(); await ko('11 行って戻る ' + n, [await o.j('ue'), await o.v('kazoe')], ['3月14日に打ちかけた物です。 初めから打つ', '¥777']); await o.c.close(); }
   };
+  // 窓を開いた後に、別のタブがその行を前の締めへ移した（定め＝docs/regi-4c4a.md・期待値2）
+  const dsUtsu = async (w, h) => {
+    const N = '出し入れの窓 ' + w + ' ', ko = async (n, x, y) => is(N + n, eq(x, y), JSON.stringify(x)), UTS = 'この行は、ほかの画面で別の日締めへ移されました。閉じて、確かめてください。';
+    for (const yame of [false, true]) {
+      const n = '移された行の' + (yame ? '取り消し' : '直し') + ' ', o = await utsuMae(w, h, [...K1, SHIME('s1', { kara: D14, moto: 50000, kazoe: 97356 }), ['tsukaiIre', { ...TSUK[1], id: 't2', na: '電球', yen: 3000, today: D15 }]], D15, D15), a = dsO(o), p = o.p;
+      await ko(n + '初め', await o.j('aru'), '¥47,000'); await a.aku('電球'); await a.ire({ yen: '4000' }); if (yame) await a.osu('この行を取り消す');
+      await o.hoka([['kaiUtsusu', { nani: 'tsu', id: 't2', kai: 0 }]], D15); const mae = JSON.stringify(await st(p)); await a.osu(yame ? '本当に取り消す' : '保存する');
+      await ko(n + '断る', [await a.err(), (await p.inputValue('#f-yen')).replace(/\D/g, ''), JSON.stringify(await st(p)) === mae, (await a.gyo()).map((r) => [r.id, r.smn, r.yen, r.torikeshi === undefined])], [UTS, '4000', true, [['t1', 0, 2144, true], ['t2', 0, 3000, true]]]);
+      is(N + n + '断りの字が見えて、はみ出さない', await p.locator('.pn .err').evaluate((e) => { const r = e.getBoundingClientRect(); return r.height > 10 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth && e.scrollWidth <= e.clientWidth; }));
+      await tap(p, '閉じる'); await p.waitForTimeout(850); if (await a.mado()) { await tap(p, '保存しないで閉じる'); await p.waitForTimeout(850); } await ko(n + '閉じると今の数', [await a.mado(), await o.j('aru')], [0, '¥50,000']); await o.c.close();
+    }
+  };
   // 予約の窓で日付を打つ間、欄を作り直さない（定め＝docs/yoyaku-hizuke.md。頭の数字は期待値の番号）
   async function bkHizuke(w, h) {
     const [p, c] = await mk(w, h), N = `${w} 予約の日付 `, K = 'salon-touch-1', HI = '2027-03-20', ko = async (n, a, b) => is(N + n, eq(a, b), JSON.stringify(a));
@@ -1379,6 +1391,7 @@ try {
     ...kumi('atara2', ...[[820, 1180], [1366, 1000]].map((v) => () => atara(...v))),
     ...kumi('sore', ...[[280, 653], [390, 844], [1366, 1000]].map((v) => () => sore(...v))),
     ...kumi('hizuke', ...[[280, 653], [390, 844], [1366, 1000]].map((v) => () => hizuke(...v))),
+    ...kumi('dsutsu', ...habaE(FU2, dsUtsu)),
     ...kumi('bkhi', ...habaE([[280, 653], [390, 844], [1366, 1000]], bkHizuke)),
     ...kumi('bunke', ...[[280, 653], [390, 844], [1366, 1000]].map((v) => () => bunke(...v))),
     ...kumi('kaisu', ...[[280, 653], [390, 844], [1366, 1000]].map((v) => () => kaisu(...v))),
@@ -1393,4 +1406,4 @@ try {
   { const [p, c] = await mk(390, 844); const f = p.locator('.now1 .rw').first(); is('まで は担当と同じ行', / まで$/.test((await f.locator('.g p').innerText()).trim())); const n = await f.locator('.g b').innerText(); await f.getByRole('button', { name: 'カルテ' }).click(); is('ホームからカルテへ', await p.getByRole('heading', { name: n }).isVisible()); await c.close(); }
   is('JSエラー0', !errs.length, errs.slice(0, 3).join(' | '));
 } catch (e) { bad++; console.log('✗ 途中で止まった ' + e.stack.split('\n').slice(0, 9).join('\n')); }
-await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 5426 ? 1 : 0);
+await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 5442 ? 1 : 0);

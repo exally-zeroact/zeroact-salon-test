@@ -1,6 +1,7 @@
 // レジの出し入れと動いたお金に、手で書いた期待値を当てる（定め＝docs/regi-4t.md）。日締めは docs/regi-4b.md・regi-4b3.md・regi-4b4.md・regi-4b4b.md・regi-4b2.md
 import assert from 'node:assert/strict';
 import { apply } from '../js/ops.js';
+import { makeDashiire } from '../js/dashiire.js';
 import { KIND, shimeKazu, shimeMiru, shimeYomu, tsukaiYomu, ugoki } from '../js/shime.js';
 import { erabiHajime, erabiOsu, henkinKazu, henkinModori, henRireki, ireNaoseru, itsuKiku, yameHajime, yameOsu } from '../js/regi.js';
 let n = 0, all = 0; const t = async (name, f) => { all++; try { await f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
@@ -365,5 +366,55 @@ await t('締めた日の「変わりました」：月の合計だけが変わ�
   assert.deepEqual(KA(b), [['', ''], ['', '']]); const c = CARD(b, 'u0', D2), z = JSON.stringify(c); assert.deepEqual(KA(c), [[KAWARI, KAWARI], [KAWARI, '']]); assert.equal(JSON.stringify(c), z); // 見ただけで記録は変わらない
   const d = URI(b, 'u2', { genkin: 1000 }); assert.deepEqual(KA(d), [['', ''], [KAWARI, KAWARI]]);
 });
-if (n !== 46 || all !== 46) process.exitCode = 1;
-console.log(`出し入れと日締めの決まり ${n}/46`);
+// 別のタブで締めを移した行（4c4a・期待値＝docs/regi-4c4a-shiken.md・手計算）
+const UTSUTTA = 'この行は、ほかの画面で別の日締めへ移されました。閉じて、確かめてください。', KAIK = 'ほかの画面で日締めが変わりました。閉じて、開き直してください。';
+const A2 = () => run(A(), 'tsukaiIre', T('t2', { yen: 3000, today: D2 })), YA = (id, o) => ({ id, today: D2, now: 900, ...o }), NA = (id, moto, o) => T(id, { moto, today: D2, ...o }), S0 = (st) => SU(st, 0).slice(0, 2), I = (st) => IMA(st, D2).aru;
+const YH2 = (st) => { const v = st.sales.find((x) => x.id === 'u2'), r = yameHajime(st, 'u2', { kazu: henkinKazu(v), nao: 0 }); assert.ok(r.ok, r.msg); return (itsu) => ({ ...yameOsu(r.m, { hito: 'a', tan: true, itsu }), today: D2, now: 660 }); };
+const EH2 = (st) => { const v = st.sales.find((x) => x.id === 'u2'), r = erabiHajime(st, 'u2', 0, { kazu: henkinKazu(v), nao: 0 }); assert.ok(r.ok, r.msg); return (itsu) => ({ ...erabiOsu(r.m, { hito: 'a', itsu }), today: D2, now: 720 }); };
+await t('移した行の出し入れ：古い窓からの直し・取り消しは断り、数は変わらない（1〜4）', () => {
+  const a = A2(); assert.deepEqual([S0(a), I(a)], [[97356, 0], 47000]);
+  const b = UT(a, 'tsu', 't2', 0); assert.deepEqual([S0(b), I(b)], [[94356, 3000], 50000]);
+  no(b, 'tsukaiNaosu', NA('t3', 't2', { yen: 4000, smn: 1 }), UTSUTTA); no(b, 'tsukaiYame', YA('t2', { smn: 1 }), UTSUTTA); assert.deepEqual([S0(b), I(b)], [[94356, 3000], 50000]);
+  const c = run(UT(b, 'tsu', 't2', 1), 'tsukaiNaosu', NA('t3', 't2', { yen: 4000, smn: 1 })), d = UT(c, 'tsu', 't3', 0); assert.deepEqual([S0(d), I(d)], [[93356, 4000], 50000]);
+  const e = UT(A(), 'tsu', 't1', 1); assert.deepEqual([S0(e)[0], I(e)], [99500, 47856]);
+  for (const smn of [0, null, '1']) { no(e, 'tsukaiNaosu', NA('t3', 't1', { smn }), UTSUTTA); no(e, 'tsukaiYame', YA('t1', { smn }), UTSUTTA); }
+  const g = UT(a, 'tsu', 't1', 1); assert.deepEqual([S0(g)[0], I(g)], [99500, 44856]); no(g, 'tsukaiYame', YA('t1', { smn: 0 }), UTSUTTA);
+});
+await t('移した行の出し入れ：移していなければ今まで通り・印の無い行は読めない・断りの順（5・6）', () => {
+  const a = A2(), kowa = structuredClone(a); delete kowa.tsukai[1].smn;
+  for (const smn of [1, undefined]) { assert.equal(I(run(a, 'tsukaiNaosu', NA('t3', 't2', { yen: 4000, smn }))), 46000); assert.equal(I(run(a, 'tsukaiYame', YA('t2', { smn }))), 50000); no(kowa, 'tsukaiNaosu', NA('t3', 't2', { smn }), YOMENAI); no(kowa, 'tsukaiYame', YA('t2', { smn }), YOMENAI); }
+  const b = UT(a, 'tsu', 't2', 0), c = YAME(b, 's0'), d = run(b, 'tsukaiYame', YA('t2'));
+  no(c, 'tsukaiNaosu', NA('t3', 't2', { smn: 1, kai: [1, 1] }), KAIK); no(c, 'tsukaiYame', YA('t2', { smn: 1, kai: [1, 1] }), KAIK);
+  no(d, 'tsukaiNaosu', NA('t3', 't2', { smn: 1, kai: [1, 1] }), SUMI); no(d, 'tsukaiYame', YA('t2', { smn: 1, kai: [1, 1] }), SUMI);
+  no(b, 'tsukaiNaosu', NA('t3', 't2', { smn: 1, yen: 0 }), UTSUTTA); // 中身より先に、移されたを言う
+});
+await t('一覧から移す口：描いた時の回と締めの数を比べる。2度押しは良し（7〜9）', () => {
+  const U4 = (st, nani, id, kai, ban, smn, shimeKai) => ['kaiUtsusu', { nani, id, kai, ban, smn, shimeKai }], yo = (st, ...a) => run(st, ...U4(st, ...a)), da = (st, a, msg) => no(st, ...U4(st, ...a), msg), KK = [1, 1];
+  const a = A2(), b = yo(a, 'tsu', 't2', 0, undefined, 1, KK); assert.deepEqual([S0(b), I(b)], [[94356, 3000], 50000]); assert.deepEqual(yo(b, 'tsu', 't2', 0, undefined, 1, KK), b);
+  da(b, ['tsu', 't2', 1, undefined, 1, KK], UTSUTTA);
+  const c = SM(a, { date: D2, today: D2, kazoe: 47000 }); da(c, ['tsu', 't1', 1, undefined, 0, KK], KAIK); assert.equal(yo(c, 'tsu', 't1', 1, undefined, 0).tsukai[0].smn, 1); da(c, ['tsu', 't2', 1, undefined, 1, KK], KAIK);
+  const h = HEN(A(), 'u2', D), m = run(h, 'henkinYame', YH2(h)('ima')), H = (st) => st.sales[1].henkin[0];
+  const h0 = yo(h, 'hen', 'u2', 0, 0, 1, KK); assert.equal(H(h0).smn, 0); assert.deepEqual(yo(h0, 'hen', 'u2', 0, 0, 1, KK), h0); da(h0, ['hen', 'u2', 1, 0, 1, KK], UTSUTTA);
+  const m0 = yo(m, 'mod', 'u2', 0, 0, 1, KK); assert.deepEqual([H(m0).smn, H(m0).torikeshi.smn], [1, 0]); assert.deepEqual(yo(m0, 'mod', 'u2', 0, 0, 1, KK), m0); da(m, ['mod', 'u2', 0, 0, 0, KK], UTSUTTA);
+  const u = structuredClone(A()); delete u.sales[0].smn; assert.equal(yo(u, 'uri', 'u1', 1, undefined, 0, KK).sales[0].smn, 1); da(u, ['uri', 'u1', 1, undefined, 1, KK], UTSUTTA); assert.deepEqual(yo(u, 'uri', 'u1', 0, undefined, 1, KK), u);
+});
+await t('移した返金：古い窓からの取り消しは断り、数は変わらない（10・12）', () => {
+  const h = HEN(A(), 'u2', D), o = YH2(h); assert.deepEqual([S0(h), I(h)], [[97356, 0], 44500]);
+  const b = UT(h, 'hen', 'u2', 0, 0); assert.deepEqual([S0(b), I(b)], [[91856, 5500], 50000]); assert.equal(o('mae').smn, 1);
+  no(b, 'henkinYame', o('mae'), UTSUTTA); no(b, 'henkinYame', { ...o('mae'), hitoId: '' }, UTSUTTA); assert.deepEqual(S0(run(b, 'henkinYame', { ...o('mae'), smn: undefined })), [97356, 0]); // 守りが無い時の数
+  assert.equal(I(run(h, 'henkinYame', o('mae'))), 50000); const f = structuredClone(b); delete f.sales[1].henkin[0].smn; assert.equal(YH2(f)('mae').smn, 0); assert.deepEqual(S0(run(f, 'henkinYame', YH2(f)('mae'))), [97356, 0]);
+});
+await t('移した返金と戻り：古い窓からの選び直しは断り、数は変わらない（11・12）', () => {
+  const h = HEN(A(), 'u2', D), m = run(h, 'henkinYame', YH2(h)('ima')), o = EH2(m)('mae'); assert.deepEqual([S0(m), I(m)], [[97356, 0], 50000]); assert.deepEqual([o.smn, o.modoSmn], [1, 1]);
+  const b = UT(m, 'hen', 'u2', 0, 0); assert.deepEqual([S0(b)[0], I(b)], [91856, 55500]); no(b, 'henkinErabi', o, UTSUTTA); no(b, 'henkinErabi', { ...o, hitoId: '' }, UTSUTTA);
+  no(UT(m, 'mod', 'u2', 0, 0), 'henkinErabi', o, UTSUTTA); assert.equal(I(run(m, 'henkinErabi', o)), 50000);
+});
+await t('出し入れの窓：開いた時の回を渡す。保存する時に読み直さない・足す窓は渡さない', async () => {
+  let st = A2(), p = null; const oku = [], x = { S: () => st, P: () => p, uid: () => 'n1', hiraku: () => D2, open: (v) => { p = v; }, run: async (op, a) => { oku.push([op, a]); return { ok: true }; }, tomeru() {}, shut() {}, toast() {}, draw() {} }, { A: G } = makeDashiire(x);
+  G.dsnao({ id: 't2' }); p.snap = JSON.stringify(p.d); p.d.yen = '4000'; st = UT(st, 'tsu', 't2', 0); assert.equal('smn' in p.d, false); await G.dsosu(); assert.deepEqual([oku[0][0], oku[0][1].smn, oku[0][1].kai, oku[0][1].yen], ['tsukaiNaosu', 1, [1, 1], 4000]); no(st, 'tsukaiNaosu', { ...oku[0][1], today: D2, now: 900 }, UTSUTTA);
+  G.dsyame(); assert.equal(oku.length, 1); await G.dsyame(); assert.deepEqual([oku[1][0], oku[1][1]], ['tsukaiYame', { id: 't2', kai: [1, 1], smn: 1 }]);
+  G.dsnao({ id: 't1' }); p.ask2 = true; await G.dsyame(); assert.equal(oku[2][1].smn, 0);
+  G.dstasu(); await G.dsosu(); assert.deepEqual([oku[3][0], 'smn' in oku[3][1]], ['tsukaiIre', false]);
+});
+if (n !== 52 || all !== 52) process.exitCode = 1;
+console.log(`出し入れと日締めの決まり ${n}/52`);
