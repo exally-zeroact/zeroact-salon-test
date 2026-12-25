@@ -182,7 +182,7 @@ PN.reset = () => ['最初の見本に戻す', '<p>この端末に入れた予約
 
 const kasu = { S: () => S, P: () => P, today: () => today, now: () => now, yoko: () => yoko(), esc, btn, seg, sg, fl, inp, kane, tag, top_, uid, yen, who, stName, menus, custs, resHtml, toast: (t) => toast(t), dirty: () => dirty(), go: (h, rep) => go(h, rep), open: (p) => open(p), shut: () => shut(), draw: (k) => draw(k), run: (o, a) => run(o, a), tomeru: (ms) => tomeru(ms), yominaosu: () => { try { S = store.load(today, now); return true; } catch { broken(); return false; } }, tokei: () => { ({ today, now } = clock()); return today; }, kaeji: (t, v) => kaeji(t, v) };
 const reji = makeReji(kasu), hj = makeShime(kasu), ds = makeDashiire({ ...kasu, hiraku: () => hj.hiraku() });
-V.reji = () => (R.s ? hj.view(R.s) : reji.view(R)); Object.assign(PN, reji.PN, ds.PN);
+V.reji = () => (R.s ? hj.view(R.s) : reji.view(R)); Object.assign(PN, reji.PN, ds.PN, hj.PN);
 
 /* 描く */
 // 印刷の紙（定め＝docs/regi-2c2p.md）。@page は印刷する中身と一緒に出し入れする＝ほかの画面の印刷を変えない
@@ -249,7 +249,9 @@ addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.repeat) e.preventDefault(); // 押しっぱなしで点滅させない
 }, true);
 document.addEventListener('visibilitychange', () => { if (document.hidden) kakusu(); });
-addEventListener('popstate', () => { const id = kaiId(), hiroi = P?.hiroi; if (P && !history.state?.p) { if (dirty()) { history.pushState({ p: 1 }, ''); rireki(); P.leave = true; return draw(true); } P = null; } else if (!P && history.state?.p) history.replaceState(null, ''); const { v, n, s } = R; R = parse(); if (s && R.s?.ban === s.ban) R.s.furui = s.furui; rireki(); if (id && n === R.n) utsuru(id, hiroi); else draw(); if (v !== R.v || (R.n && n !== R.n)) scrollTo(0, 0); });
+// 「まだ保存していません。」を出す。締めを取り消す窓は1打目に戻す（［続きを打つ］の2打目で取り消さない）
+const leave = () => { P.leave = true; if (P.k === 'hjyame') P.ask2 = false; draw(true); };
+addEventListener('popstate', () => { const id = kaiId(), hiroi = P?.hiroi; if (P && !history.state?.p) { if (dirty()) { history.pushState({ p: 1 }, ''); rireki(); return leave(); } P = null; } else if (!P && history.state?.p) history.replaceState(null, ''); const { v, n, s } = R; R = parse(); if (s && R.s?.ban === s.ban) R.s.furui = s.furui; rireki(); if (id && n === R.n) utsuru(id, hiroi); else draw(); if (v !== R.v || (R.n && n !== R.n)) scrollTo(0, 0); });
 addEventListener('beforeunload', (e) => { if (dirty()) e.preventDefault(); });
 
 async function run(op, args) {
@@ -289,7 +291,7 @@ const A = {
   new: (x) => { const d = isDate(x.d) ? x.d : today; let s = x.t ? +x.t : null; if (s === null) { const [a, z] = range(), n = Math.ceil(now / STEP) * STEP; s = d === today && n >= a && n < z ? n : a; } open(newBk({ date: d, start: s, staffId: x.s ?? null, custId: x.c ?? null })); },
   open: (x) => { const b = S.bookings.find((y) => y.id === x.id); if (!b) return toast('この予約は見つかりません。'); if (dirty()) { P.leave = true; return draw(true); } open({ k: 'bk', d: { ...b, kind: b.kind, title: b.title ?? '', q: '', mode: 'find' } }); },
   stat: (x) => stat(x.id, x.v, x.v === 'kita' ? '来店にしました' : '来なかったにしました'),
-  close: () => { if (dirty() && P.k !== 'reset') { P.leave = true; draw(true); } else shut(); }, drop: () => shut(), stay: () => { P.leave = false; draw(true); },
+  close: () => { if (dirty() && P.k !== 'reset') leave(); else shut(); }, drop: () => shut(), stay: () => { P.leave = false; if (P.k === 'hjyame') tomeru(800); draw(true); },
   set: (x) => { const d = P.d; let v = x.v; if (x.f === 'shimei') v = !!v; d[x.f] = v; if (x.f === 'menuId') d.len = S.menus.find((m) => m.id === v)?.min || d.len; if (x.f === 'kind') d.len = v === 'block' ? 60 : S.menus.find((m) => m.id === d.menuId)?.min ?? null; if (P.k === 'shift' && x.f === 'staffId') Object.assign(d, shiftOf(d.date, v)); clr(); draw(true); },
   tog: (x) => { const a = P.d[x.f]; P.d[x.f] = a.includes(x.v) ? a.filter((y) => y !== x.v) : [...a, x.v]; clr(); draw(true); },
   flip: (x) => { P.d[x.f] = !P.d[x.f]; clr(); draw(true); }, len: (x) => { const n = (P.d.len ?? 0) + +x.v; if (n >= STEP && n <= 720) P.d.len = n; clr(); draw(true); },
@@ -314,7 +316,7 @@ const hanareru = (e) => {
   if (!yoko() || e.target.closest('.pn')) return false;
   const a = e.target.closest('nav a'), b = e.target.closest('[data-a]');
   if (a ? e.ctrlKey || e.metaKey || e.shiftKey : !b || ['knmotto', 'hngyo'].includes(b.dataset.a)) return false;
-  if (dirty()) { e.preventDefault(); P.leave = true; draw(true); return true; }
+  if (dirty()) { e.preventDefault(); leave(); return true; }
   if (a) { e.preventDefault(); go(a.hash.slice(1)); return true; } // 窓の履歴を置き換える＝戻る1回が空振りしない
   return false;
 };

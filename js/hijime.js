@@ -21,16 +21,21 @@ export function makeShime(x) {
     if (m.H !== H) { H = m.H; nokosu(); }
     if (m.nani === 'utsu' && m.bun) bun = m.bun;
     r.furui ??= m.nani === 'utsu' && m.furui; // 開いた時だけ
-    if (m.hi !== null && m.hi !== r.ban) { r.ban = m.hi; history.replaceState(null, '', '#reji/shime/' + m.hi); }
+    // 窓の印が在る間に番地を替えると、印が消えて「戻る」が2回要る。窓の履歴が戻った時の描き直しで替わる
+    if (m.hi !== null && m.hi !== r.ban && !history.state?.p) { r.ban = m.hi; history.replaceState(null, '', '#reji/shime/' + m.hi); }
     return m;
   }
+  // ［締めを取り消す］は、最後の生きた締めの日だけ
+  const ikita = () => x.S().shime.findLast((v) => v.torikeshi === undefined);
+  const yameB = (m) => (m.shimeBan !== undefined && x.S().shime[m.shimeBan] === ikita() ? btn('締めを取り消す', 'hjyame', {}, 'red') : '');
   const saki = (hi, n) => { const d = addDays(hi, n), m = michi(x.S(), d, H, x.today()); return ['utsu', 'betsu'].includes(m.nani) && m.hi === d ? d : ''; };
   const ya = (id, ji, na) => `<button type="button" class="b" id="hj-${id}" data-a="hjhi" aria-label="${na}" disabled>${ji}</button>`;
   const atama = (hi, yaji) => top_(`日締め${isDate(hi) ? `<span class="yj">${yaji ? ya('mae', '‹', '前の日') : ''}<span>${md(hi)}</span>${yaji ? ya('ato', '›', '次の日') : ''}</span>` : ''}`, btn('会計を直す', 'knmodoru'));
   const modoruB = (m) => (m.nani === 'dame' || !m.H ? '' : btn(tsukihi(m.H.hi) + 'に戻る', 'hjmodoru', {}, 'k'));
   const ichigyo = (m) => { // 打つ画面でない時の1行
     const modoru = modoruB(m);
-    return atama(m.hi, m.nani === 'betsu') + `<div id="hj" class="hj1"><section class="card"><p>${esc(m.msg)}</p>${m.dame ? `<p>${esc(m.dame)}</p>` : ''}${modoru || m.nani === 'betsu' ? `<div class="hjb">${modoru}${m.nani === 'betsu' ? btn(`消して${tsukihi(m.hi)}を打つ`, 'hjkesu', { d: m.hi }, 'red') : ''}</div>` : ''}</section></div>`;
+    const oku = modoru + yameB(m) + (m.nani === 'betsu' ? btn(`消して${tsukihi(m.hi)}を打つ`, 'hjkesu', { d: m.hi }, 'red') : '');
+    return atama(m.hi, m.nani === 'betsu') + `<div id="hj" class="hj1"><section class="card"><p>${esc(m.msg)}</p>${m.dame ? `<p>${esc(m.dame)}</p>` : ''}${oku ? `<div class="hjb">${oku}</div>` : ''}</section></div>`;
   };
 
   // 打つ画面。★欄は初めに全部作り、あとは隠すか出すかと字だけ★
@@ -110,7 +115,7 @@ ${gyo('sa', '差額')}<div class="kg2 kr"><label for="hj-asu">明日のお釣り
     if (!M.ok) return ichigyo({ ...m, dame: M.msg });
     const k = M.kazu, modoru = modoruB(m), tan1 = (f, na) => `<div class="hjm"><b>${na}</b><span class="a">アプリ　<i>${yen(k.app[f])}</i></span><span class="f"><span>端末</span><b>${k.tan[f] === null ? '打っていません' : yen(k.tan[f])}</b></span><span class="s">差　<b>${zou(k.tanSa[f])}</b></span></div>`;
     const karaJi = k.kara === null ? '' : krJi('数え始めた日', (k.kara.slice(0, 4) === k.date.slice(0, 4) ? '' : +k.kara.slice(0, 4) + '年') + tsukihi(k.kara), 'kara');
-    return atama(m.hi, false) + `<div id="hj" class="hj"><div id="hj-ue">${M.kawariHi ? `<p class="note">${esc(M.kawariHi)}</p>` : ''}<section class="card hj1" id="hj-sumi"><p>${esc(m.msg)}</p><p class="mut">${tsukihi(t.iretaDate)} ${hm(t.iretaTime)}　${esc(t.hitoName)}</p>${modoru ? `<div class="hjb">${modoru}</div>` : ''}</section></div><div class="stack" id="hj-hidari">
+    return atama(m.hi, false) + `<div id="hj" class="hj"><div id="hj-ue">${M.kawariHi ? `<p class="note">${esc(M.kawariHi)}</p>` : ''}<section class="card hj1" id="hj-sumi"><p>${esc(m.msg)}</p><p class="mut">${tsukihi(t.iretaDate)} ${hm(t.iretaTime)}　${esc(t.hitoName)}</p>${modoru + yameB(m) ? `<div class="hjb">${modoru + yameB(m)}</div>` : ''}</section></div><div class="stack" id="hj-hidari">
 <section class="card" id="hj-uri">${uriJi(k.uri, tsukihi(m.hi))}</section>
 <section class="card" id="hj-tan"><h3>端末の合計</h3>${k.hoka.length ? `<p class="note" id="hj-tanbun">${k.hoka.map(tsukihi).join('・')}の分も入っています。</p>` : ''}${tan1('card', 'カード')}${tan1('qr', 'QR決済')}</section>
 <section class="card"><h3>レジから使ったお金</h3><div id="hj-tsu">${tsuJi(k, m.hi, false)}</div>${t.hitoko ? `<div class="fl hjh"><span class="l">ひとこと</span><p class="hjn" id="hj-hitoko">${esc(t.hitoko)}</p></div>` : ''}</section></div>
@@ -138,7 +143,28 @@ ${gyo('sa', '差額')}<div class="kg2 kr"><label for="hj-asu">明日のお釣り
   }
   // 断られた欄。tan は読めない方・sumi は額、釦を選んでいなければ釦
   const me = (f) => (f === 'tan' ? el(ima.u.tan.card === 'x' ? 'card' : 'qr') : f === 'hito' ? el('hito').querySelector('button') : f === 'sumi' && el('sumiG').hidden ? el('kata').querySelector('button') : f && el(f));
+  // 締めを取り消す窓（定め＝docs/regi-4c3b2.md）。★日と id は開いた時に写す★（開いている間に別のタブが取り消しても、描ける）
+  const PN = {
+    hjyame: () => {
+      const p = x.P();
+      return [tsukihi(p.hi) + 'の締めを取り消す', '<p class="note">お金を動かすのは、締め直してからにしてください。</p>' + (H ? `<p class="note">${tsukihi(H.hi)}の打ちかけは消えます。</p>` : '')
+        + x.fl('取り消す人', x.sg(x.S().staff.filter((s) => !s.del).map((s) => [s.id, s.name]), p.d.hito, 'hito')), btn(p.ask2 ? '本当に取り消す' : '締めを取り消す', 'hjyameosu', {}, 'red')];
+    },
+  };
+  async function yameru(p) {
+    x.tomeru(800);
+    const s = await x.run('shimeYame', { id: p.id, hitoId: p.d.hito }); if (s.busy) return;
+    if (s.ok) {
+      kesu(); if (x.P() === p) x.shut(); else x.draw(true);
+      const { hi } = michi(x.S(), p.hi, null, x.tokei()); return x.toast('取り消しました' + (hi === p.hi ? '' : `。次に締めるのは${tsukihi(hi)}です。`));
+    }
+    if (x.P() !== p) { x.toast(s.msg); if (x.yominaosu()) x.draw(true); return; } // 保存の間に窓を閉じた
+    p.err = s.msg; p.ask2 = false; if (!x.yominaosu()) return;
+    x.draw(true); x.tomeru(800); if (s.f === 'hito') document.querySelector('.pn [data-f=hito]')?.focus();
+  }
   const A = {
+    hjyame: () => { const t = ikita(); if (!t) return x.draw(); x.open({ k: 'hjyame', id: t.id, hi: t.date, d: { hito: '' } }); x.tomeru(800); },
+    hjyameosu: () => { const p = x.P(); if (p.ask2) return yameru(p); p.err = ''; p.ask2 = true; x.draw(true); x.tomeru(800); },
     hjhi: ({ d }) => go(d), hjmodoru: () => go(H.hi), hjkesu: ({ d }) => { kesu(); go(d); },
     hjfu: ({ v }) => utta({ [v + 'Fu']: !ima.r.ran[v + 'Fu'] }),
     hjkata: ({ v }) => { const j = kataOsu(v); if (j.sumi === '') el('sumi').value = ''; utta(j); },
@@ -157,7 +183,7 @@ ${gyo('sa', '差額')}<div class="kg2 kr"><label for="hj-asu">明日のお釣り
     },
   };
   return {
-    A, input, kaeru, kesu, hiraku: () => { if (henkan) input(henkan); return r.ban; }, // 窓を開く前に、変換中の字を下書きへ
+    PN, A, input, kaeru, kesu, hiraku: () => { if (henkan) input(henkan); return r.ban; }, // 窓を開く前に、変換中の字を下書きへ
     matsu: (t) => { henkan = t; },
     yomu: () => { try { H = hodoku(sessionStorage.getItem(KEY)); } catch { H = null; } },
     view: (s) => { r = s; henkan = null; const m = miru(), utteta = !!el0() && kata.startsWith('utsu '); kata = katachi(m); ueHe = utteta && m.shimeBan !== undefined; return m.nani === 'utsu' ? utsuGa(m.hi) : kata; },
