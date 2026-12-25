@@ -182,7 +182,7 @@ V.reji = () => reji.view(R); Object.assign(PN, reji.PN);
 // 印刷の紙（定め＝docs/regi-2c2p.md）。@page は印刷する中身と一緒に出し入れする＝ほかの画面の印刷を変えない
 const kami = (h) => { $('#kami').innerHTML = h && '<style>@page{margin:0}</style>' + h; document.body.classList.toggle('insatsu', !!h); };
 // 会計を直す窓を、広い画面では一覧の右に並べる（定め＝docs/regi-3b2n.md）。幅を見るのはここだけ
-const kaiId = () => ['knao', 'khen'].includes(P?.k) && P.m.moto.id; // 1つの会計を開いている窓（直す・返金）
+const kaiId = () => ['knao', 'khen', 'khyame'].includes(P?.k) && P.m.moto.id; // 1つの会計を開いている窓（直す・返金・返金の取り消し）
 const hiro = matchMedia('(min-width:1100px)'), yoko = () => !!kaiId() && hiro.matches;
 // 並べると左の列が細くなり行が折れるので、scrollY でなく会計の行の上端を画面の同じ所に残す。id の行が画面の外なら、見えている一番上の行
 const ugokasazu = (id, f) => {
@@ -218,7 +218,7 @@ function parse() {
   return { v: 'home' };
 }
 const go = (h, rep) => { const wasP = history.state?.p; P = null; history[wasP || rep ? 'replaceState' : 'pushState'](null, '', '#' + h); R = parse(); rireki(); draw(); scrollTo(0, 0); };
-const open = (p) => { const re = history.state?.p, nao = [p.k, P?.k].includes('knao'), hiroi = P?.hiroi; P = p; P.snap = JSON.stringify(p.d); history[re ? 'replaceState' : 'pushState']({ p: 1 }, ''); rireki(); if (p.k === 'khen' && yoko()) { draw(); scrollTo(0, 0); } else if (nao) utsuru(p.m?.moto?.id, hiroi); else draw(); };
+const open = (p) => { const re = history.state?.p, nao = [p.k, P?.k].some((k) => k === 'knao' || k === 'khyame'), hiroi = P?.hiroi; P = p; P.snap = JSON.stringify(p.d); history[re ? 'replaceState' : 'pushState']({ p: 1 }, ''); rireki(); if (p.k === 'khen' && yoko()) { draw(); scrollTo(0, 0); } else if (nao) utsuru(p.m?.moto?.id, hiroi); else draw(); };
 const dirty = () => P && P.snap && P.k !== 'kkyaku' && JSON.stringify(P.d) !== P.snap;
 const shut = () => { if (['kkyaku', 'kshin', 'ktan'].includes(P?.k)) tomeru(800); soko(); const id = kaiId(), hiroi = P?.hiroi; P = null; if (id) utsuru(id, hiroi); else draw(); if (history.state?.p) history.back(); };
 // 続けて押した2打目を、画面のどこでも捨てる（定め＝docs/regi-2a3b.md）。戻る釦は止めない
@@ -334,7 +334,7 @@ app.addEventListener('input', (e) => {
 });
 app.addEventListener('change', (e) => { const t = e.target; if (P && (t.tagName === 'SELECT' || t.type === 'date')) draw(true); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && P && !e.isComposing) A.close(); });
-store.onOther(() => { try { S = store.load(today, now); } catch { return broken(); } if (!P && !reji.hoka()) draw(); else if (yoko() && P.k === 'knao') ugokasazu(P.m.moto.id, () => reji.hidari(R.n)); });
+store.onOther(() => { try { S = store.load(today, now); } catch { return broken(); } if (!P && !reji.hoka()) draw(); else if (yoko() && P.k !== 'khen') ugokasazu(P.m.moto.id, () => reji.hidari(R.n)); });
 hiro.addEventListener('change', () => { if (!kaiId()) return; draw(true); document.querySelector('#kn-hi .ake')?.scrollIntoView({ block: 'nearest' }); });
 setInterval(() => { if (!P && document.activeElement?.id !== 'q' && !reji.chu(R)) { const y = scrollY; draw(); scrollTo(0, y); } }, 60000);
 
