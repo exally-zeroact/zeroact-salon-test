@@ -360,7 +360,8 @@ try {
     // 前からの中身＝4つが無い
     await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('salon-touch-1')); for (const k of ['addr', 'tel', 'inv', 'toroku']) delete s.shop[k]; localStorage.setItem('salon-touch-1', JSON.stringify(s)); }); await p.reload(); is(N + '未設定の札', (await ji()).split('まだ入っていません').length === 4, await ji());
     await aku(); is(N + '未設定はどちらも選ばれず欄も無い', await p.locator('.pn [data-f=inv][aria-pressed=true]').count() === 0 && await ban.count() === 0); await tap(p, '保存する'); is(N + '選ばずに保存は断る', /あるかないか/.test(await err(p))); await hami('断り');
-    await tap(p, 'あり'); await ban.click(); await ban.pressSequentially('T12345678901234'); await tap(p, 'なし'); is(N + 'なしで欄が消える', await ban.count() === 0); await tap(p, 'あり'); is(N + '打った字は残る', await ban.inputValue() === 'T12345678901234');
+    const chui = async () => (await p.locator('.pn p.mut').allInnerTexts()).join('|'), NASHI = '「なし」の店では、番号は出ません。'; is(N + '未設定の注意', await chui() === NASHI, await chui());
+    await tap(p, 'あり'); is(N + 'ありの注意', await chui() === '登録の日になってから入れてください。その日より前の会計には、登録番号を載せられません。', await chui()); await ban.click(); await ban.pressSequentially('T12345678901234'); await tap(p, 'なし'); is(N + 'なしで欄が消える', await ban.count() === 0); is(N + 'なしの注意', await chui() === NASHI, await chui()); await tap(p, 'あり'); is(N + '打った字は残る', await ban.inputValue() === 'T12345678901234');
     await tap(p, '保存する'); is(N + '14桁は断る', /Tと13桁/.test(await err(p)) && (await shop()).toroku === undefined); await hami('窓');
     await ban.fill('１２３４５６７８９０１２３'); await p.fill('#f-tel', '０３ー１２３４ー５６７８'); await p.fill('#f-addr', 'あ'.repeat(61)); await tap(p, '保存する'); is(N + '住所61字は断る', /60字まで/.test(await err(p))); await p.fill('#f-addr', '見本市とても長い名前の町1-2-3 '.repeat(3).slice(0, 48)); await hozon();
     { const s = await shop(); is(N + '整えて残る', s.toroku === 'T1234567890123' && s.tel === '03-1234-5678' && s.inv === true, JSON.stringify(s)); } await p.reload(); is(N + '読み直しても出る', (await ji()).includes('T1234567890123') && (await ji()).includes('03-1234-5678')); await hami('長い住所');
@@ -490,4 +491,4 @@ try {
   { const [p, c] = await mk(390, 844); const f = p.locator('.now1 .rw').first(); is('まで は担当と同じ行', / まで$/.test((await f.locator('.g p').innerText()).trim())); const n = await f.locator('.g b').innerText(); await f.getByRole('button', { name: 'カルテ' }).click(); is('ホームからカルテへ', await p.getByRole('heading', { name: n }).isVisible()); await c.close(); }
   is('JSエラー0', !errs.length, errs.slice(0, 3).join(' | '));
 } catch (e) { bad++; console.log('✗ 途中で止まった ' + e.stack.split('\n').slice(0, 9).join('\n')); }
-await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 1647 ? 1 : 0);
+await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 1656 ? 1 : 0);
