@@ -3,7 +3,7 @@ import { apply, busy, workOf, num, norm, rowOf, addDays, dow, md, isDate } from 
 import { sample } from '../js/sample.js';
 let n = 0; const t = (name, f) => { try { f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.message); process.exitCode = 1; } };
 const base = () => ({ v: 1, shop: { name: 'x', open: 600, close: 1200, closedDow: [2], waitDouble: true }, staff: [{ id: 'a', name: '青木', start: 600, end: 1200, offDow: [] }, { id: 'b', name: '佐伯', start: 600, end: 1200, offDow: [1] }],
-  menus: [{ id: 'cut', name: 'カット', price: 5500, min: 60, waitAt: 0, waitLen: 0, line: true, desc: '' }, { id: 'cc', name: 'カット＋カラー', price: 13200, min: 120, waitAt: 60, waitLen: 30, line: true, desc: '' }], customers: [{ id: 'c1', name: '石川 美咲', yomi: 'いしかわ みさき', tel: '090-0000-2154' }], bookings: [], shifts: {} });
+  menus: [{ id: 'cut', name: 'カット', price: 5500, min: 60, waitAt: 0, waitLen: 0, line: true, desc: '' }, { id: 'cc', name: 'カット＋カラー', price: 13200, min: 120, waitAt: 60, waitLen: 30, line: true, desc: '' }], customers: [{ id: 'c1', name: '石川 美咲', yomi: 'いしかわ みさき', tel: '090-0000-2154' }], bookings: [], shifts: {}, sales: [] });
 const W = '2027-03-17', T = '2027-03-01'; // 水・今日とみなす日
 const bk = (o) => ({ id: 'k1', isNew: true, date: W, start: 840, len: 120, staffId: 'a', menuId: 'cc', custId: 'c1', src: 'TEL', ...o });
 const run = (s, op, a) => { const r = apply(s, op, a); assert.ok(r.ok, r.msg); return r.state; };

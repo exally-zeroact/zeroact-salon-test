@@ -1,0 +1,133 @@
+// 会計の決まり（定め＝docs/regi-1.md・regi-1b.md）。円は整数だけ。読めない数を 0 とは呼ばない。
+import { isDate, LIVE } from './ops.js';
+const MAX = 9999999, PAYS = ['genkin', 'card', 'qr', 'point'], KBN = ['sejutsu', 'shohin'], WARI = ['wakeru', 'tantou', 'mise'];
+const ng = (msg, f) => ({ ok: false, msg, ...(f && { f }) });
+const int = (v, a, z) => Number.isInteger(v) && v >= a && v <= z;
+const kara = (v) => v === null || v === undefined || v === '';
+export const kbnOf = (m) => m?.kbn ?? 'sejutsu'; // 区分の無い古いメニューは施術
+export const paid = (st, bookingId) => st.sales.some((s) => s.bookingId === bookingId);
+
+// 行 → 合計と うち消費税（1会計に1回・1円未満は切り捨て）
+export function goukei(lines) {
+  if (!Array.isArray(lines) || !int(lines.length, 1, 50)) return ng('会計の行を確かめてください。', 'lines');
+  const kei = { sejutsu: 0, shohin: 0 }, hiku = { sejutsu: 0, shohin: 0 };
+  let mono = 0;
+  for (const l of lines) {
+    if (!l || !KBN.includes(l.kbn) || !int(l.qty, 1, 99)) return ng('会計の行を確かめてください。', 'lines');
+    const [a, z] = l.src === 'disc' ? [-MAX, -1] : l.src === 'fee' ? [1, MAX] : l.src === 'bk' || l.src === 'menu' ? [0, MAX] : [1, 0];
+    if (!int(l.price, a, z)) return ng('金額を確かめてください。', 'lines');
+    if (l.src === 'disc') hiku[l.kbn] -= l.price * l.qty; else { mono++; kei[l.kbn] += l.price * l.qty; }
+  }
+  if (!mono) return ng('割引だけの会計はできません。', 'lines');
+  for (const k of KBN) if (hiku[k] > kei[k]) return ng(`割引が、${k === 'sejutsu' ? '施術' : '商品'}の金額より大きくなっています。`, 'lines');
+  const total = kei.sejutsu + kei.shohin - hiku.sejutsu - hiku.shohin;
+  if (!int(total, 0, MAX)) return ng('合計が大きすぎます。', 'lines');
+  return { ok: true, total, tax: Math.floor((total * 10) / 110) };
+}
+// 画面と保存で同じ1本
+export function calc(lines, pays, azukari) {
+  const g = goukei(lines);
+  if (!g.ok) return g;
+  if (!pays || PAYS.some((k) => !int(pays[k], 0, MAX))) return ng('支払いの金額を確かめてください。', 'pays');
+  if (PAYS.reduce((n, k) => n + pays[k], 0) !== g.total) return ng('支払いの合計が、会計の合計と合いません。', 'pays');
+  if (!pays.genkin) return azukari === null ? { ...g, otsuri: null } : ng('現金が無い会計に、お預かりは入れられません。', 'azukari');
+  if (!int(azukari, pays.genkin, MAX)) return ng('お預かりを、現金の金額以上で入れてください。', 'azukari');
+  return { ...g, otsuri: azukari - pays.genkin };
+}
+
+// 入力を、残す物と同じ形に整える（押し直しを比べる・計算する・残すのは、全部この値）
+function seiri(a) {
+  if (typeof a.id !== 'string' || !a.id) return ng('会計を開き直してください。');
+  if (!Array.isArray(a.lines)) return ng('会計の行を確かめてください。', 'lines');
+  const lines = [];
+  for (const l of a.lines) {
+    if (!l || !['bk', 'menu', 'fee', 'disc'].includes(l.src)) return ng('会計の行を確かめてください。', 'lines');
+    if (l.src === 'bk' || l.src === 'menu') { lines.push({ src: l.src, menuId: l.menuId ?? null, qty: l.qty, staffId: l.staffId ?? null }); }
+    else {
+      const name = String(l.name ?? '').trim() || (l.src === 'fee' ? '追加料金' : '割引');
+      if (name.length > 30) return ng('名前は30字までで入れてください。', 'lines');
+      lines.push({ src: l.src, menuId: null, kbn: l.kbn, name, price: l.price, qty: l.qty, staffId: l.src === 'disc' ? null : (l.staffId ?? null) });
+    }
+    if (l.src !== 'menu' && l.qty !== 1) return ng('個数を確かめてください。', 'lines');
+  }
+  const p = a.pays ?? {};
+  if (typeof p !== 'object' || Object.keys(p).some((k) => !PAYS.includes(k))) return ng('支払いの金額を確かめてください。', 'pays');
+  return { ok: true, v: { id: a.id, bookingId: a.bookingId || null, custId: a.custId || null, staffId: a.staffId ?? null, lines, pays: Object.fromEntries(PAYS.map((k) => [k, kara(p[k]) ? 0 : p[k]])), azukari: kara(a.azukari) ? null : a.azukari } };
+}
+// 押し直しを比べる欄だけを抜く（整えた入力にも、残した会計にも当てる）
+const kagi = (s) => JSON.stringify([s.bookingId, s.custId, s.staffId, PAYS.map((k) => s.pays[k]), s.azukari,
+  s.lines.map((l) => (l.src === 'fee' || l.src === 'disc' ? [l.src, l.name, l.price, l.kbn, l.qty, l.staffId] : [l.src, l.menuId, l.qty, l.staffId]))]);
+
+export function finishSale(st, a) { // a.today・a.now は store.run が保存の時に取り直した時計
+  const n = seiri(a);
+  if (!n.ok) return n;
+  const v = n.v, old = st.sales.find((s) => s.id === v.id);
+  if (old) return kagi(old) === kagi(v) ? { ok: true, dup: true } : ng('この会計は、もう違う中身で終わっています。');
+  if (!isDate(a.today) || !int(a.now, 0, 1439)) return ng('この端末の時計を確かめてください。');
+  const waribiki = st.shop.waribiki ?? 'wakeru';
+  if (!WARI.includes(waribiki)) return ng('割引の設定を読めません。設定を確かめてください。');
+
+  let b = null;
+  if (v.bookingId) {
+    b = st.bookings.find((x) => x.id === v.bookingId);
+    if (!b || b.kind !== 'cust') return ng('この予約は見つかりません。');
+    if (paid(st, b.id)) return ng('会計済みです。');
+    if (!LIVE.includes(b.status)) return ng('取り消し・来なかった の予約は会計できません。');
+    if (b.date > a.today) return ng('明日からの予約は、まだ会計できません。');
+    if (b.staffId !== v.staffId || v.lines.some((l) => l.src === 'bk' && l.menuId !== b.menuId)) return ng('予約が変わりました。会計を開き直してください。');
+    if (b.custId && b.custId !== v.custId) return ng('予約のお客さまと違います。会計を開き直してください。');
+  }
+  const bks = v.lines.filter((l) => l.src === 'bk').length;
+  if (bks > 1 || (bks && !b)) return ng('会計の行を確かめてください。', 'lines');
+  const cust = v.custId ? st.customers.find((c) => c.id === v.custId) : null;
+  if (v.custId && (!cust || (cust.del && b?.custId !== cust.id))) return ng('お客さまが見つかりません。');
+  const dare = (id) => st.staff.find((p) => p.id === id && (!p.del || p.id === b?.staffId)); // 今いる人か、その予約の担当
+  const tantou = dare(v.staffId);
+  if (!tantou) return ng('担当を選んでください。', 'staff');
+
+  const lines = [];
+  for (const l of v.lines) {
+    const p = l.src === 'disc' ? null : dare(l.staffId);
+    if (l.src !== 'disc' && !p) return ng('行の担当を選んでください。', 'lines');
+    let x = l;
+    if (l.src === 'bk') x = { kbn: kbnOf(st.menus.find((m) => m.id === b.menuId)), name: b.menuName, price: b.price };
+    if (l.src === 'menu') {
+      const m = st.menus.find((y) => y.id === l.menuId && !y.del);
+      if (!m) return ng('メニューを選び直してください。', 'lines');
+      x = { kbn: kbnOf(m), name: m.name, price: m.price };
+    }
+    lines.push({ src: l.src, menuId: l.menuId, kbn: x.kbn, name: x.name, price: x.price, qty: l.qty, staffId: p?.id ?? null, staffName: p?.name ?? null, rate: 10 });
+  }
+  const g = goukei(lines);
+  if (!g.ok) return g;
+  if (a.shown !== g.total) return ng('金額が変わりました。合計を確かめてください。', 'lines');
+  const c = calc(lines, v.pays, v.azukari);
+  if (!c.ok) return c;
+
+  if (b) { b.status = 'kita'; if (!b.custId) b.custId = v.custId; }
+  st.sales.push({ id: v.id, type: 'uri', date: a.today, time: a.now, bookingId: v.bookingId, custId: v.custId, custName: cust?.name ?? '', staffId: tantou.id, staffName: tantou.name, lines, total: c.total, tax: c.tax, pays: v.pays, azukari: v.azukari, otsuri: c.otsuri, waribiki });
+  return { ok: true };
+}
+
+// 残っている会計を読んでよいか（計算し直して照らす）
+export function okSale(s) {
+  if (!s || s.type !== 'uri' || typeof s.id !== 'string' || !s.id || !isDate(s.date) || !int(s.time, 0, 1439)) return false;
+  if (typeof s.staffId !== 'string' || !s.staffId || !WARI.includes(s.waribiki) || !Array.isArray(s.lines)) return false;
+  if (s.lines.some((l) => !l || typeof l.name !== 'string' || l.rate !== 10 || (l.src === 'disc' ? l.staffId !== null : typeof l.staffId !== 'string' || !l.staffId))) return false;
+  const c = calc(s.lines, s.pays, s.azukari);
+  return c.ok && c.total === s.total && c.tax === s.tax && c.otsuri === s.otsuri;
+}
+// 1件でも読めない会計が在れば、日に関わらず数を出さない（少ない売上を本当の数に見せない）
+export function daySales(st, date) {
+  if (!Array.isArray(st.sales) || !st.sales.every(okSale)) return ng('読めない会計があります。');
+  const l = st.sales.filter((s) => s.date === date);
+  return { ok: true, count: l.length, total: l.reduce((n, s) => n + s.total, 0) };
+}
+// その日の見込み＝終わった会計＋まだ会計していない予約
+export function mikomi(st, date) {
+  const d = daySales(st, date);
+  if (!d.ok) return d;
+  const l = st.bookings.filter((b) => b.kind === 'cust' && b.date === date && LIVE.includes(b.status) && !paid(st, b.id));
+  if (l.some((b) => !int(b.price, 0, MAX))) return ng('値段の読めない予約があります。');
+  return { ok: true, total: d.total + l.reduce((n, b) => n + b.price, 0) };
+}

@@ -1,5 +1,6 @@
 // 予約の決まり（画面から切り離した計算だけ・同じ入力なら同じ答え）。
 // 倉庫につなぐ時（作る順番の3）は、この ops を倉庫の関数に置き換える＝画面は変えない。
+import { finishSale, kbnOf, paid } from './regi.js';
 export const STEP = 30;
 export const LIVE = ['yoyaku', 'kita']; // 時間を使う予約（取り消し・来なかった は使わない）
 const DAY = 86400000;
@@ -67,11 +68,28 @@ function offCheck(st, next, today) {
   return l.length ? ng(nokori(st, l)) : null;
 }
 
+// 会計済みの予約＝メモと、名前なしの予約にお客さまを結ぶ事だけ。担当を外した後や休みの日でも直せるよう put は通さない
+function saveKaikeizumi(st, old, a) {
+  const to = a.newCust ? a.newCust.id : a.custId || null;
+  const same = (a.kind === 'block' ? 'block' : 'cust') === old.kind && ['date', 'start', 'len', 'staffId', 'menuId', 'src'].every((k) => a[k] === old[k]) && !!a.shimei === !!old.shimei && (a.status === undefined || a.status === old.status);
+  if (!same || (old.custId && to !== old.custId)) return ng('会計済みです。メモだけ直せます。');
+  if (a.newCust && !old.custId) {
+    const r = OPS.saveCustomer(st, { ...a.newCust, isNew: true });
+    if (!r.ok) return r;
+  }
+  if (!old.custId && to && !st.customers.some((c) => c.id === to && !c.del)) return ng('お客さまが見つかりません。');
+  old.custId = to;
+  old.memo = text(a.memo, 300);
+  return { ok: true };
+}
+
 export const OPS = {
+  finishSale: (st, a) => finishSale(st, a),
   saveBooking(st, a) {
     const old = st.bookings.find((x) => x.id === a.id);
     if (old && a.isNew) return { ok: true, dup: true }; // 2度押し＝1件のまま
     if (!old && !a.isNew) return ng('この予約は見つかりません。');
+    if (old && paid(st, old.id)) return saveKaikeizumi(st, old, a);
     const b = { id: a.id, kind: a.kind === 'block' ? 'block' : 'cust', date: a.date, start: a.start, len: a.len, staffId: a.staffId, src: a.src, shimei: !!a.shimei, memo: text(a.memo, 300), status: !old ? 'yoyaku' : ['yoyaku', 'kita', 'konai', 'torikeshi'].includes(a.status) ? a.status : old.status };
     if (b.kind === 'block') {
       b.title = text(a.title, 30) || '休憩';
@@ -102,6 +120,7 @@ export const OPS = {
     const b = st.bookings.find((x) => x.id === a.id);
     if (!b) return ng('この予約は見つかりません。');
     if (!['yoyaku', 'kita', 'konai', 'torikeshi'].includes(a.status)) return ng('変えられません。');
+    if (a.status !== 'kita' && paid(st, b.id)) return ng('会計済みです。');
     if (LIVE.includes(a.status) && !LIVE.includes(b.status)) { // 戻す時は、空いた所に別の予約が入っていないか
       const r = put(st, b, true);
       if (!r.ok) return r;
@@ -134,7 +153,8 @@ export const OPS = {
     const old = st.menus.find((x) => x.id === a.id);
     if (old && a.isNew) return { ok: true, dup: true };
     if (!old && !a.isNew) return ng('このメニューは見つかりません。');
-    const m = { id: a.id, name: text(a.name, 40), price: num(a.price), min: String(a.min ?? '').trim() === '' ? 0 : num(a.min), waitAt: String(a.waitAt ?? '').trim() === '' ? 0 : num(a.waitAt), waitLen: String(a.waitLen ?? '').trim() === '' ? 0 : num(a.waitLen), line: !!a.line, desc: text(a.desc, 300) };
+    const m = { id: a.id, name: text(a.name, 40), price: num(a.price), min: String(a.min ?? '').trim() === '' ? 0 : num(a.min), waitAt: String(a.waitAt ?? '').trim() === '' ? 0 : num(a.waitAt), waitLen: String(a.waitLen ?? '').trim() === '' ? 0 : num(a.waitLen), line: !!a.line, desc: text(a.desc, 300), kbn: a.kbn ?? kbnOf(old) };
+    if (!['sejutsu', 'shohin'].includes(m.kbn)) return ng('施術か商品かを選んでください。');
     if (!m.name) return ng('名前を入れてください。');
     if (st.menus.some((x) => x.id !== m.id && !x.del && norm(x.name) === norm(m.name))) return ng('同じ名前のメニューがあります。');
     if (m.price === null) return ng('値段は数字で入れてください。');

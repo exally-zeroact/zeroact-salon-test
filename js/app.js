@@ -1,11 +1,10 @@
 import { addDays, dow, hm, md, isDate, norm, telKey, rowOf, workOf, nameOf, LIVE, STEP } from './ops.js';
-import { store } from './store.js';
+import { store, clock } from './store.js';
 import { LINE as SEN } from './supa-config.js';
 
 const $ = (q) => document.querySelector(q), app = $('#app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const yen = (n) => '¥' + n.toLocaleString('ja-JP'), W = '日月火水木金土', uid = () => crypto.randomUUID();
-const clock = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return { today: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, now: d.getHours() * 60 + d.getMinutes() }; };
 let { today, now } = clock(), S, P = null, busyNow = false, R = { v: 'home' };
 const ui = { q: '', row: '', sort: 'yomi', st: null };
 const SRC = { LINE: 'LINE', HPB: 'ホットペッパー', TEL: '電話', TEN: '店頭', BLK: '予定' }, MK = { LINE: 'L', HPB: 'H', TEL: '電', TEN: '店' };
@@ -145,7 +144,7 @@ ${blk ? '' : cust + fl('指名', sg([['1', 'あり'], ['', 'なし']], d.shimei 
 const resHtml = () => { if (!norm(P.d.q) && !telKey(P.d.q)) return ''; const l = find(P.d.q); return l.slice(0, 6).map((c, i) => `<button type="button" class="row ${i ? '' : 'f'}" data-a="cpick" data-v="${c.id}"><div class="g"><b>${esc(c.name)} 様</b><p>${esc(c.yomi)}　${esc(c.tel)}</p></div></button>`).join('') + (l.length > 6 ? `<p class="mut" style="padding:8px 0">ほか${l.length - 6}人。もう少し打つと絞れます。</p>` : '') || '<p class="mut" style="padding:10px 0">見つかりません。「新しいお客さま」から足せます。</p>'; };
 PN.cust = () => [P.isNew ? 'お客さまを足す' : 'お客さまを直す', inp('name', 'お名前', 'maxlength="40"') + inp('yomi', 'よみ（ひらがな）', 'maxlength="40"') + inp('tel', '電話', 'type="tel" inputmode="tel" maxlength="20"') + area('note', '注意すること') + area('memo', '好み・メモ'), (P.isNew ? '' : btn(P.ask2 ? '本当に消す' : 'このお客さまを消す', 'cdel', {}, 'red')) + btn('保存する', 'save', {}, 'k big')];
 const nm = (f, u, l) => `<div class="un"><input class="ip" data-f="${f}" id="f-${f}" value="${esc(P.d[f])}" inputmode="numeric" maxlength="7" aria-label="${l}" autocomplete="off"><span>${u}</span></div>`;
-PN.menu = () => [P.isNew ? 'メニューを足す' : 'メニューを直す', inp('name', '名前', 'maxlength="40"') + `<div class="g2">${fl('値段（税込）', nm('price', '円', '値段'))}${fl('かかる時間', nm('min', '分', 'かかる時間'))}</div>${fl('待ち時間（カラーなど・なければ空）', `<div class="g2">${nm('waitAt', '分後に', '待ちが始まるまで')}${nm('waitLen', '分間', '待ちの長さ')}</div>`)}${swRow('line', 'LINEの予約に出す', '切ると、お店だけで使えます。')}${area('desc', 'LINEの「くわしく」に出す説明')}${P.isNew ? '' : '<p class="mut">値段を変えても、もう入っている予約は受けた時の値段のままです。</p>'}`, (P.isNew ? '' : btn(P.ask2 ? '本当に消す' : 'このメニューを消す', 'mdel', {}, 'red')) + btn('保存する', 'save', {}, 'k big')];
+PN.menu = () => [P.isNew ? 'メニューを足す' : 'メニューを直す', inp('name', '名前', 'maxlength="40"') + `<div class="g2">${fl('値段（税込）', nm('price', '円', '値段'))}${fl('かかる時間', nm('min', '分', 'かかる時間'))}</div>${fl('待ち時間（カラーなど・なければ空）', `<div class="g2">${nm('waitAt', '分後に', '待ちが始まるまで')}${nm('waitLen', '分間', '待ちの長さ')}</div>`)}${fl('種類', sg([['sejutsu', '施術'], ['shohin', '商品']], P.d.kbn, 'kbn'))}${swRow('line', 'LINEの予約に出す', '切ると、お店だけで使えます。')}${area('desc', 'LINEの「くわしく」に出す説明')}${P.isNew ? '' : '<p class="mut">値段を変えても、もう入っている予約は受けた時の値段のままです。</p>'}`, (P.isNew ? '' : btn(P.ask2 ? '本当に消す' : 'このメニューを消す', 'mdel', {}, 'red')) + btn('保存する', 'save', {}, 'k big')];
 const hrs = () => times(360, 1410), dows = [1, 2, 3, 4, 5, 6, 0].map((x) => [String(x), W[x]]);
 PN.staff = () => [P.isNew ? 'スタッフを足す' : 'スタッフを直す', inp('name', '名前', 'maxlength="10"') + `<div class="g2">${sel('start', '出勤', hrs())}${sel('end', '帰り', hrs())}</div>${fl('毎週の休み', sg(dows, P.d.offDow, 'offDow', 'd'))}`, (P.isNew ? '' : btn(P.ask2 ? '本当に外す' : 'このスタッフを外す', 'sdel', {}, 'red')) + btn('保存する', 'save', {}, 'k big')];
 PN.shift = () => { const d = P.d, w = d.staffId, l = day(d.date).filter((b) => b.staffId === w); return [md(d.date), fl('スタッフ', sg(staff().map((s) => [s.id, s.name]), w, 'staffId')) + fl('この日は', sg([['', 'いつも通り'], ['off', '休み'], ['on', '時間を変える']], d.t, 't')) + (d.t === 'on' ? `<div class="g2">${sel('s', '出勤', hrs())}${sel('e', '帰り', hrs())}</div>` : '') + `<div><p style="font-weight:600">この日の予約　${l.length}件</p>${d.t === 'off' && l.some((b) => b.status === 'yoyaku') ? '<p class="mut">休みにする前に、担当か日を変えます。</p>' : ''}${l.map((b) => `<div class="row"><div class="g"><b>${hm(b.start)} ${who(b)}</b><p>${esc(b.menuName ?? '')}</p></div>${btn('開く', 'open', { id: b.id }, 's')}</div>`).join('')}</div>`, btn('保存する', 'save', {}, 'k big')]; };
@@ -155,7 +154,7 @@ const qrSample = () => { let p = '', r = 7; const N = 21, eye = (x, y) => [[0, 0
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { r = (r * 73 + 41) % 1009; if (eye(x, y) ?? r % 2) p += `M${x} ${y}h1v1h-1z`; }
   return `<svg class="qr" viewBox="0 0 ${N} ${N}" role="img" aria-label="見本のQR" shape-rendering="crispEdges"><path d="${p}"/></svg>`; };
 PN.qr = () => ['お客さまに友だち追加してもらう', `${qrSample()}<div class="qt"><p>スマホのカメラで読み取ってもらいます。</p><p class="mut">見本のQRです。読み取れません。</p></div>`, btn('閉じる', 'close', {}, 'k big')];
-PN.reset = () => ['最初の見本に戻す', '<p>この端末に入れた予約・お客さま・メニューは、全部消えて最初の見本に戻ります。</p>', btn('やめる', 'close', {}, 'big') + btn('全部消して見本に戻す', 'doreset', {}, 'big red')];
+PN.reset = () => ['最初の見本に戻す', '<p>この端末に入れた予約・お客さま・メニュー・会計は、全部消えて最初の見本に戻ります。</p>', btn('やめる', 'close', {}, 'big') + btn('全部消して見本に戻す', 'doreset', {}, 'big red')];
 
 /* 描く */
 function draw(keep) {
@@ -188,7 +187,7 @@ addEventListener('beforeunload', (e) => { if (dirty()) e.preventDefault(); });
 async function run(op, args) {
   if (busyNow) return { ok: false, busy: true };
   busyNow = true;
-  try { const r = await store.run(op, { ...args, today }, today, now); if (r.ok) S = r.state; return r; } finally { busyNow = false; }
+  try { const r = await store.run(op, args, today, now); if (r.ok) S = r.state; return r; } finally { busyNow = false; }
 }
 async function save(force) {
   const d = P.d, isNew = P.isNew; let r, msg = '保存しました', to;
@@ -226,7 +225,7 @@ const A = {
   cpick: (x) => { P.d.custId = x.v || null; P.d.q = ''; clr(); draw(true); }, save: () => save(false), force: () => save(true),
   bcancel: () => { if (!P.ask2) { P.ask2 = true; return draw(true); } stat(P.d.id, 'torikeshi', P.d.kind === 'block' ? '予定を消しました' : '予約を取り消しました'); },
   cnew: () => open({ k: 'cust', isNew: true, d: { id: uid(), name: telKey(ui.q) ? '' : ui.q, yomi: '', tel: telKey(ui.q) ? ui.q : '', note: '', memo: '' } }), cedit: (x) => open({ k: 'cust', d: { ...S.customers.find((c) => c.id === x.id) } }),
-  mnew: () => open({ k: 'menu', isNew: true, d: { id: uid(), name: '', price: '', min: '', waitAt: '', waitLen: '', line: true, desc: '' } }), menu: (x) => { const m = S.menus.find((y) => y.id === x.id); open({ k: 'menu', d: { ...m, min: m.min || '', waitAt: m.waitLen ? m.waitAt : '', waitLen: m.waitLen || '' } }); },
+  mnew: () => open({ k: 'menu', isNew: true, d: { id: uid(), name: '', price: '', min: '', waitAt: '', waitLen: '', line: true, desc: '', kbn: 'sejutsu' } }), menu: (x) => { const m = S.menus.find((y) => y.id === x.id); open({ k: 'menu', d: { ...m, kbn: m.kbn ?? 'sejutsu', min: m.min || '', waitAt: m.waitLen ? m.waitAt : '', waitLen: m.waitLen || '' } }); },
   snew: () => open({ k: 'staff', isNew: true, d: { id: uid(), name: '', start: S.shop.open, end: S.shop.close, offDow: [] } }), staff: (x) => { const s = S.staff.find((y) => y.id === x.id); open({ k: 'staff', d: { ...s, offDow: s.offDow.map(String) } }); },
   shop: () => open({ k: 'shop', d: { ...S.shop, closedDow: S.shop.closedDow.map(String) } }), shift: (x) => { const s = staff().some((y) => y.id === ui.st) ? ui.st : staff()[0].id; open({ k: 'shift', d: { date: x.d, staffId: s, ...shiftOf(x.d, s) } }); },
   cdel: () => twice(async () => after(await run('delCustomer', { id: P.d.id }), 'お客さまを消しました', 'kar')), mdel: () => twice(async () => after(await run('delMenu', { id: P.d.id }), 'メニューを消しました')), sdel: () => twice(async () => after(await run('delStaff', { id: P.d.id }), 'スタッフを外しました')),
