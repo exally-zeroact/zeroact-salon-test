@@ -560,6 +560,12 @@ const YOMENAI = '読めない返金があります。', HWAKE = ['henpin', 'gaku
 export const DARE = ['tantou', 'mise'], HI = ['kaeshita', 'moto'];
 const itsuDare = (v) => !!v && typeof v === 'object' && isDate(v.date) && int(v.time, 0, 1439) && aru(v.hitoId) && aru(v.hitoName);
 const ikiru = (h) => h.torikeshi === undefined;
+// 取り消しの印の itsu（定め＝docs/regi-4b4.md）：mae＝打ち間違いの直し（お金は動いていない）・ima＝お金が戻った。smn＝取り消した時の締めの数。2つは、両方在るか両方無い
+const ITSU = ['mae', 'ima'], toriOk = (t) => itsuDare(t) && (t.itsu === undefined ? t.smn === undefined : ITSU.includes(t.itsu) && Number.isSafeInteger(t.smn) && t.smn >= 0);
+// どちらかを訊くか＝返した日が今日より前か、返した回をもう締めてある。締めの中身は読まない（壊れていても返金は取り消せる）
+export const itsuIru = (st, h, today) => h.date < today || st.shime.slice(h.smn ?? 0).some((r) => r?.torikeshi === undefined);
+// お金が戻った返金。前の回では出たまま・取り消した回に同じ額が戻る。形の読めない会計は henkinWari が先に null を返す
+export const henkinModori = (s) => (henkinKatachi(s) ?? []).filter((h) => h.torikeshi?.itsu === 'ima').map((h) => ({ h, yen: h.gyo.reduce((n, g) => n + g.yen, 0) }));
 const henkinAru = (s) => (henkinOf(s) ?? []).some(ikiru); // 生きている返金が在るか。読めない物は、呼ぶ前に断る
 const onajiGyo = (a, b) => a.length === b.length && a.every((v, i) => GYO.every((k) => k === 'staffId' || k === 'staffName' || v[k] === b[i][k])); // 担当のほかは同じか
 const tojiLines = (s, ato, h) => (h.nao < ato.length ? ato[h.nao].mae.lines : s.lines); // 返した時の行
@@ -572,7 +578,7 @@ function henkinKatachi(s) {
   let m = 0;
   for (const [i, h] of l.entries()) {
     if (!itsuDare(h) || !int(h.nao, m, ato.length) || !HWAKE.includes(h.wake) || !PAYS.includes(h.kata) || !DARE.includes(h.dare) || !HI.includes(h.hi) || !smnYomeru(h)) return null;
-    if (h.torikeshi !== undefined && !itsuDare(h.torikeshi)) return null;
+    if (h.torikeshi !== undefined && !toriOk(h.torikeshi)) return null;
     if (h.moto !== undefined && (!int(h.moto, 0, i - 1) || ikiru(l[h.moto]) || moto.has(h.moto))) return null;
     moto.add(h.moto);
     m = h.nao;
@@ -636,6 +642,7 @@ export function henkinSuru(st, a) {
   if (!isDate(a.today) || !int(a.now, 0, 1439)) return ng('この端末の時計を確かめてください。');
   const ire = a.moto !== undefined, mo = ire ? s.henkin?.[a.moto] : null; // 入れ直しは、日・時刻・だれから・どの日からを前の返金から写す＝数が動かない
   if (ire && (!mo || ikiru(mo) || s.henkin.some((h) => h.moto === a.moto))) return ng('入れ直す返金を選び直してください。', 'moto');
+  if (ire && mo.torikeshi.itsu === 'ima') return ng('お金が戻った返金は、入れ直せません。新しい返金を入れてください。', 'moto');
   const { date, time } = mo ?? { date: a.today, time: a.now }, smn = mo ? mo.smn ?? 0 : st.shime.length;
   if (date < s.date) return ng('会計の日より前の日付です。この端末の時計を確かめてください。');
   const hito = st.staff.find((p) => p.id === a.hitoId && !p.del);
@@ -683,8 +690,10 @@ export function henkinYame(st, a) {
   if (!isDate(a.today) || !int(a.now, 0, 1439)) return ng('この端末の時計を確かめてください。');
   const hito = st.staff.find((p) => p.id === a.hitoId && !p.del);
   if (!hito) return ng('取り消した人を選んでください。', 'hito');
+  const itsu = itsuIru(st, l[ban], a.today) ? a.itsu : undefined; // 要らない時に来た物は残さない
+  if (itsu !== undefined && !ITSU.includes(itsu)) return ng('お金が動いたかを選んでください。', 'itsu');
   if (l[ban].kata !== 'genkin' && a.tanmatsu !== true) return ng(awase(l[ban].kata), 'tanmatsu');
-  const henkin = shirushi(l, ban, { date: a.today, time: a.now, hitoId: hito.id, hitoName: hito.name });
+  const henkin = shirushi(l, ban, { date: a.today, time: a.now, hitoId: hito.id, hitoName: hito.name, ...(itsu && { itsu, smn: st.shime.length }) });
   if (!henkinKatachi({ ...s, henkin })) return ng('この会計は読めません。' + TORINAI); // 読めない印を、自分で書かない
   s.henkin = henkin;
   return { ok: true };
@@ -727,7 +736,7 @@ export function henkinWari(s) {
 // 入れ直せる返金の番（定め＝docs/regi-3d2e.md）。取り消してあり、まだ入れ直しに使っていない物。今日より後の日付の物は入れ直さない
 export function ireNaoseru(s, today) {
   const l = henkinKatachi(s) ?? [], sumi = new Set(l.map((h) => h.moto));
-  return l.flatMap((h, ban) => (!ikiru(h) && !sumi.has(ban) && h.date <= today ? [ban] : []));
+  return l.flatMap((h, ban) => (!ikiru(h) && h.torikeshi.itsu !== 'ima' && !sumi.has(ban) && h.date <= today ? [ban] : []));
 }
 // 入れ直しの初めの値。行と額は、今の割り振りが前の行ごとの額と全部同じ時だけ入れる＝違う担当の売上から引かない
 function ireHajime({ m, d }, ire, today) {

@@ -1,6 +1,6 @@
 // レジの出し入れと動いたお金（定め＝docs/regi-4t.md）、日締め（定め＝docs/regi-4b.md・regi-4b2.md・regi-4b3.md）。現金は日付でなく「何回目の日締めの後か」の印 smn で数える
 import { isDate } from './ops.js';
-import { henkinWari, hiKata, okSale, tsukiKei } from './regi.js';
+import { henkinModori, henkinWari, hiKata, okSale, tsukiKei } from './regi.js';
 const MAX = 9999999, PAYS = ['genkin', 'card', 'qr', 'point'];
 export const KIND = ['tsukau', 'ireru', 'dasu'], RITSU = [10, 8, 1, 0]; // 使った・途中で足した・途中で抜いた／0＝税なし
 const ng = (msg, f) => ({ ok: false, msg, ...(f && { f }) });
@@ -73,16 +73,17 @@ export function tsukaiYame(st, a) {
   m.r.torikeshi = { date: a.today, time: a.now };
   return { ok: true };
 }
-// 印が a〜z の、動いたお金。iri＝会計の今の払い方・kaeshi＝返した払い方・tsu/ire/dasu＝出し入れ・hi＝入れた日。会社の設定は見ない。kara＝初めての締めだけに渡す日で、入れた日がそれより前の物を除く
+// 印が a〜z の、動いたお金。iri＝会計の今の払い方・kaeshi＝返した払い方（取り消してお金が戻った分は引く＝負も在る）・tsu/ire/dasu＝出し入れ・hi＝入れた日。会社の設定は見ない。kara＝初めての締めだけに渡す日で、入れた日がそれより前の物を除く
 export function ugoki(st, a, z, kara = '') {
   if (!Array.isArray(st.sales) || !st.sales.every(okSale)) return ng('読めない会計があります。');
   const wari = st.sales.map(henkinWari), l = tsukaiYomu(st);
   if (wari.includes(null)) return ng('読めない返金があります。');
   if (!l) return ng(YOMENAI);
   const naka = (v) => (v.smn ?? 0) >= a && (v.smn ?? 0) <= z, wa = (v, f) => v.reduce((n, x) => n + f(x), 0), goto = (f) => Object.fromEntries(PAYS.map((k) => [k, f(k)]));
-  const uri = st.sales.filter((s) => naka(s) && s.date >= kara), kae = wari.flat().filter((x) => naka(x.h) && x.h.date >= kara), gyo = l.filter((r) => ikiru(r) && naka(r) && r.iretaDate >= kara), dake = (kind) => wa(gyo.filter((r) => r.kind === kind), (r) => r.yen);
-  return { ok: true, iri: goto((k) => wa(uri, (s) => s.pays[k] ?? 0)), kaeshi: goto((k) => wa(kae, (x) => (x.h.kata === k ? x.yen : 0))),
-    tsu: dake('tsukau'), ire: dake('ireru'), dasu: dake('dasu'), gyo, hi: [...new Set([...uri.map((s) => s.date), ...kae.map((x) => x.h.date), ...gyo.map((r) => r.iretaDate)])].sort() };
+  const modo = st.sales.flatMap(henkinModori), kaeri = modo.filter((x) => naka(x.h.torikeshi) && x.h.torikeshi.date >= kara);
+  const uri = st.sales.filter((s) => naka(s) && s.date >= kara), kae = [...wari.flat(), ...modo].filter((x) => naka(x.h) && x.h.date >= kara), gyo = l.filter((r) => ikiru(r) && naka(r) && r.iretaDate >= kara), dake = (kind) => wa(gyo.filter((r) => r.kind === kind), (r) => r.yen);
+  return { ok: true, iri: goto((k) => wa(uri, (s) => s.pays[k] ?? 0)), kaeshi: goto((k) => wa(kae, (x) => (x.h.kata === k ? x.yen : 0)) - wa(kaeri, (x) => (x.h.kata === k ? x.yen : 0))),
+    tsu: dake('tsukau'), ire: dake('ireru'), dasu: dake('dasu'), gyo, hi: [...new Set([...uri.map((s) => s.date), ...kae.map((x) => x.h.date), ...kaeri.map((x) => x.h.torikeshi.date), ...gyo.map((r) => r.iretaDate)])].sort() };
 }
 
 // ── 日締め。打った物だけを正とし、額は毎回数え直す ──

@@ -1,8 +1,8 @@
-// レジの出し入れと動いたお金に、手で書いた期待値を当てる（定め＝docs/regi-4t.md）。日締めは docs/regi-4b.md・regi-4b3.md・regi-4b2.md
+// レジの出し入れと動いたお金に、手で書いた期待値を当てる（定め＝docs/regi-4t.md）。日締めは docs/regi-4b.md・regi-4b3.md・regi-4b4.md・regi-4b2.md
 import assert from 'node:assert/strict';
 import { apply } from '../js/ops.js';
 import { KIND, shimeKazu, shimeMiru, shimeYomu, tsukaiYomu, ugoki } from '../js/shime.js';
-import { henkinKazu } from '../js/regi.js';
+import { henkinKazu, henkinModori, ireNaoseru } from '../js/regi.js';
 let n = 0, all = 0; const t = async (name, f) => { all++; try { await f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const D = '2027-03-14', D2 = '2027-03-15', D3 = '2027-03-16', Z = { genkin: 0, card: 0, qr: 0, point: 0 };
 const base = (o) => ({ v: 1, shop: { name: 'x', open: 600, close: 1200, closedDow: [], waitDouble: true }, staff: [{ id: 'a', name: '青木', start: 600, end: 1200, offDow: [] }], menus: [], customers: [], bookings: [], shifts: {}, sales: [], shime: [], tsukai: [], ...o });
@@ -213,5 +213,43 @@ await t('締め直し：読めない締め', () => {
   const s = SM(YAME(A(), 's0'), { sumi: 0 }), w = SM(s, { date: D2, kazoe: 50000 }), yo = (f) => { const k = structuredClone(w); f(k.shime); return shimeYomu(k); }; assert.ok(yo(() => {}));
   for (const f of [(l) => { l[1].kara = 'x'; }, (l) => { l[1].kara = D2; }, (l) => { l[1].kara = null; }, (l) => { delete l[1].kara; }, (l) => { l[2].kara = D; }, (l) => { l[0].kara = D2; }, (l) => { l[1].sumi = '0'; }, (l) => { l[1].sumi = 1.5; }, (l) => { delete l[1].sumi; }]) assert.equal(yo(f), null);
 });
-if (n !== 27 || all !== 27) process.exitCode = 1;
-console.log(`出し入れと日締めの決まり ${n}/27`);
+// ── 締めた後の返金の取り消し：打ち間違いの直しか、お金が戻ったか（4b4）。元の会計 c は 3/13 の11,000・カード ──
+const MC = () => URI(MAE(), 'c', { card: 11000 }, '2027-03-13'), CS = (st) => st.sales.find((v) => v.id === 'c');
+const KAE = (st, kata, yen = 5500, today = D2, o) => run(st, 'henkinSuru', { id: 'c', kazu: henkinKazu(CS(st)), nao: 0, hitoId: 'a', wake: 'henpin', gyo: [{ ban: 0, yen }], kata, tanmatsu: true, shown: yen, today, now: 700, ...o });
+const TO = (st, o) => ({ id: 'c', kazu: henkinKazu(CS(st)), nao: 0, hitoId: 'a', tanmatsu: true, today: D2, now: 660, ...o }), TORI = (st, itsu, today = D2) => run(st, 'henkinYame', TO(st, { itsu, today }));
+const SK = (st, ban) => { const { kazu: v } = K(st, ban); return [v.aru, v.sa, v.app.card]; }, IK = (st, date = D2) => { const v = IMA(st, date); return [v.aru, v.app.card]; };
+const SHIMETA = (kata, kazoe, yen) => SM(KAE(MC(), kata, yen, D), { kazoe }), REI1 = () => KAE(TORI(SHIMETA('card', 97356), 'ima'), 'genkin');
+await t('返金の取り消し1〜4：お金が戻った。前の締めは動かず、今の回に戻る', () => {
+  assert.deepEqual([SK(REI1(), 0), K(REI1(), 0).kazu.uri.total, IK(REI1())], [[97356, 0, -5500], 49500, [44500, 5500]]);
+  const b = SHIMETA('genkin', 91856), c = KAE(TORI(b, 'ima'), 'card'); assert.deepEqual([SK(b, 0), SK(c, 0), IK(c)], [[91856, 0, 0], [91856, 0, 0], [55500, -5500]]);
+  const d = KAE(TORI(b, 'ima'), 'genkin', 3300); assert.deepEqual([SK(d, 0), IK(d)], [[91856, 0, 0], [52200, 0]]);
+  const e = KAE(TORI(SHIMETA('card', 97356), 'ima'), 'card', 3300); assert.deepEqual([SK(e, 0), IK(e)], [[97356, 0, -5500], [50000, 2200]]);
+  assert.deepEqual(IMA(TORI(b, 'ima'), D3).hoka, [D2]); const z = SM(c, { date: D2, kazoe: 55500, tan: { card: -5500, qr: null } }); assert.deepEqual([SK(z, 1), K(z, 1).kawari], [[55500, 0, -5500], '']);
+});
+await t('返金の取り消し5：打ち間違いの直しは、前の回から消えて、入れ直しも前の回に入る', () => {
+  const a = SHIMETA('card', 91856), b = TORI(a, 'mae'), c = KAE(b, 'genkin', 5500, D2, { moto: 0 }); assert.deepEqual([SK(a, 0), SK(b, 0), IK(b)], [[97356, -5500, -5500], [97356, -5500, 0], [50000, 0]]);
+  assert.deepEqual([SK(c, 0), IK(c), CS(c).henkin[1].date], [[91856, 0, 0], [50000, 0], D]); assert.deepEqual(ireNaoseru(CS(b), D2), [0]);
+});
+await t('返金の取り消し6・10：締め直した後も同じ。数え始めた日より前の返金は、戻った分だけ数える', () => {
+  const zen = KAE(TORI(SM(KAE(MC(), 'card', 5500, '2027-03-13')), 'ima'), 'genkin'); for (const st of [REI1(), zen]) assert.deepEqual(NAOSHI(YAME(st, 's0'), { sumi: 47356, kazoe: 44500 }), [44500, 0, -5500]);
+  assert.equal(GIN(YAME(zen, 's0')).length, 1); assert.equal(IMA(YAME(zen, 's0'), D).app.card, 5500); assert.equal(IMA(YAME(REI1(), 's0'), D).app.card, 0);
+  const j = TORI(KAE(URI(base(), 'c', { card: 11000 }, '2027-03-13'), 'genkin', 5500, '2027-03-13'), 'ima', D); assert.equal(shimeKazu(j, 0, UTSU(j, { moto: 44500 })).aru, 50000);
+  const y = TORI(KAE(URI(base(), 'c', { card: 11000 }, '2027-03-12'), 'genkin', 5500, '2027-03-12'), 'ima', '2027-03-13'); assert.equal(shimeKazu(y, 0, UTSU(y)).aru, 50000); // 返したのも戻ったのも、数え始めた日より前
+});
+await t('返金の取り消し8：訊く時と、残す形', () => {
+  const kata = (st, o) => Object.keys(CS(run(st, 'henkinYame', TO(st, o))).henkin[0].torikeshi), YON = ['date', 'time', 'hitoId', 'hitoName'], ITS = [...YON, 'itsu', 'smn'], kyou = KAE(MC(), 'card'), sh = SHIMETA('card', 97356);
+  for (const itsu of ['mae', 'ima', 'x', undefined]) assert.deepEqual(kata(kyou, { itsu }), YON); // 今日の返金・締めていない
+  assert.deepEqual([kata(kyou, { itsu: 'mae', today: D3 }), kata(sh, { itsu: 'ima', today: D }), kata(sh, {})], [ITS, ITS, YON]); // 後の日・同じ日でも締めた後・送らない時は今まで通り
+  assert.deepEqual([kata(YAME(sh, 's0'), { itsu: 'ima', today: D }), kata(KAE(SM(MC()), 'card'), { itsu: 'ima' })], [YON, YON]); // 締めは取り消してある・締めた後の回の返金
+  assert.deepEqual(CS(TORI(sh, 'ima')).henkin[0].torikeshi, { date: D2, time: 660, hitoId: 'a', hitoName: '青木', itsu: 'ima', smn: 1 }); const ko = structuredClone(sh); ko.shime = [{}]; assert.deepEqual(kata(ko, { itsu: 'mae', today: D }), ITS); // 壊れた締めでも取り消せる
+  for (const itsu of ['', null, 'x', 0]) no(sh, 'henkinYame', TO(sh, { itsu, tanmatsu: false }), 'お金が動いたかを選んでください。', 'itsu'); no(sh, 'henkinYame', TO(sh, { itsu: 'x', hitoId: 'x' }), '取り消した人を選んでください。', 'hito');
+});
+await t('返金の取り消し：戻った返金は入れ直せない・読めない印・売上はどちらも同じ', () => {
+  const a = TORI(SHIMETA('card', 97356), 'ima'), m = TORI(SHIMETA('card', 97356), 'mae'); assert.deepEqual([ireNaoseru(CS(a), D2), henkinModori(CS(a)).map((x) => x.yen), henkinModori(CS(m))], [[], [5500], []]);
+  no(a, 'henkinSuru', { id: 'c', kazu: henkinKazu(CS(a)), nao: 0, hitoId: 'a', wake: 'henpin', gyo: [{ ban: 0, yen: 5500 }], kata: 'genkin', shown: 5500, today: D2, now: 700, moto: 0 }, 'お金が戻った返金は、入れ直せません。新しい返金を入れてください。', 'moto');
+  const w = (f) => { const v = structuredClone(a); f(CS(v).henkin[0].torikeshi); return ugoki(v, 0, 9).msg; }; assert.equal(w(() => {}), undefined);
+  for (const f of [(x) => { delete x.smn; }, (x) => { delete x.itsu; }, (x) => { x.itsu = 'x'; }, (x) => { x.smn = -1; }, (x) => { x.smn = 1.5; }, (x) => { x.smn = '1'; }]) assert.equal(w(f), '読めない返金があります。');
+  assert.deepEqual([K(a, 0).kazu.uri, K(a, 0).kazu.tsuki], [K(m, 0).kazu.uri, K(m, 0).kazu.tsuki]);
+});
+if (n !== 32 || all !== 32) process.exitCode = 1;
+console.log(`出し入れと日締めの決まり ${n}/32`);
