@@ -1,7 +1,7 @@
 // 日締めを打つ画面の、画面の無い決め（定め＝docs/regi-4c2a.md 行き先・docs/regi-4c2h.md 下書き）。中身も下書きも書き換えない
 // ★下書き H は1つだけで、1つの日 H.hi の物。打った数は別の日へ移らない★
-import { addDays, isDate } from './ops.js';
-import { YOMENAI_S, shimeYomu, tsukihi, ugoki } from './shime.js';
+import { addDays, isDate, num, raku } from './ops.js';
+import { YOMENAI_S, shimeKazu, shimeYomu, tsukihi, ugoki } from './shime.js';
 const ikiru = (r) => r.torikeshi === undefined, hayai = (a, b) => (a < b ? a : b);
 // 触った欄の字と釦。kata＝もう動かしたお金の［出した］［足した］［まだ］・Fu＝［−］の印
 const JI = ['kara', 'moto', 'kazoe', 'asu', 'sumi', 'kata', 'card', 'qr', 'hito', 'hitoko'], FU = ['cardFu', 'qrFu'], KATA = ['', 'dashita', 'tashita', 'mada'];
@@ -66,4 +66,36 @@ export function fureru(st, H, { id, hi, today }, ji = {}) {
   if (H) return { ...H, ji: { ...H.ji, ...ji } };
   const l = shimeYomu(st), m = moto(st, l, hi, today);
   return m.ok ? { id, hi, tsukutta: today, kai: kaiOf(l), kara: m.kara, ji: { ...ji } } : null;
+}
+
+// ── 打った字→渡す値と、現金の行（定め＝docs/regi-4c2k.md）。数は全部 shimeKazu の答え ──
+const SHIRUSHI = /^[-−▲△]/, fu = (v) => (v ? -v : 0); // 0 を −0 にしない
+// 空＝null・読めない字＝'x'（空と分ける。口は x を断り、数は「—」）
+const suji = (s) => (s === null || raku(s) === '' ? null : num(s) ?? 'x');
+// 端末の合計の欄に打った字：頭の − や ▲ は印に移し、字は数字だけ残す。印が無ければ、今の印に触らない
+export function tanJi(key, s) {
+  const t = String(s ?? '').normalize('NFKC').replace(/[,\s¥\\円]/g, '');
+  return SHIRUSHI.test(t) ? { [key]: raku(t.slice(1)), [key + 'Fu']: true } : { [key]: raku(s) };
+}
+// もう動かしたお金の釦。［まだ］は額の字も消す
+export const kataOsu = (kata) => (kata === 'mada' ? { kata, sumi: '' } : { kata });
+const tanSu = (s, m) => { const v = suji(s); return m && Number.isInteger(v) ? fu(v) : v; };
+function sumiSu({ kata, sumi }) {
+  if (kata === 'mada') return 0;
+  const v = kata ? suji(sumi) : null;
+  return kata === 'tashita' && Number.isInteger(v) ? fu(v) : v;
+}
+// 打つ画面の数。u＝口へ渡す値・k＝shimeKazu の答え（見せる数も mita もこれ1つ）・r＝欄の字と知らせ
+export function utsuKazu(st, H, hi, today) {
+  const r = ran(st, H, hi, today);
+  if (!r.ok) return r;
+  const v = r.ran, ban = st.shime.length, u = { date: hi, kara: v.kara, moto: suji(v.moto), sumi: null, kazoe: suji(v.kazoe), asu: suji(v.asu), tan: { card: tanSu(v.card, v.cardFu), qr: tanSu(v.qr, v.qrFu) } };
+  let k = shimeKazu(st, ban, u);
+  if (k.ok && k.tori.length) { u.sumi = sumiSu(v); k = shimeKazu(st, ban, u); } // 取り消した締めが無い回に、もう動かしたお金は無い
+  return { ok: true, r, u, k };
+}
+// レジの現金の行。足すと「あるはずの額」。0円の行は、売上と使ったの2つだけ残す
+export function genkinGyo(k) {
+  const g = k.genkin, l = [['開けた時のお釣り', k.moto], ['現金の売上', g.iri], [g.kaeshi < 0 ? '戻ったお金' : '返したお金', fu(g.kaeshi)], ['使ったお金', fu(g.tsu)], ['足したお金', g.ire], ['抜いたお金', fu(g.dasu)], [k.sumi < 0 ? 'もうレジに足した額' : 'もうレジから出した額', fu(k.sumi ?? 0)]];
+  return l.filter(([, yen], i) => i < 2 || i === 3 || yen !== 0).map(([na, yen]) => ({ na, yen }));
 }

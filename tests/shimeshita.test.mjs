@@ -1,13 +1,14 @@
-// 日締めを打つ画面の、行き先（docs/regi-4c2a.md）と下書き（docs/regi-4c2h.md）に、手で書いた期待値を当てる
+// 日締めを打つ画面の、行き先（docs/regi-4c2a.md）と下書き（docs/regi-4c2h.md）と打った字→数（docs/regi-4c2k.md）に、手で書いた期待値を当てる
 import assert from 'node:assert/strict';
 import { apply } from '../js/ops.js';
 import { shimeKazu, shimeYomu } from '../js/shime.js';
-import { fureru, hodoku, michi, ran } from '../js/shimeshita.js';
+import { henkinKazu, yameHajime, yameOsu } from '../js/regi.js';
+import { fureru, genkinGyo, hodoku, kataOsu, michi, ran, tanJi, utsuKazu } from '../js/shimeshita.js';
 let n = 0, all = 0; const t = (name, f) => { all++; try { f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const D0 = '2027-03-13', D = '2027-03-14', D2 = '2027-03-15', D3 = '2027-03-16', D20 = '2027-03-20';
 const base = () => ({ v: 1, shop: { name: 'x', open: 600, close: 1200, closedDow: [], waitDouble: true }, staff: [{ id: 'a', name: '青木', start: 600, end: 1200, offDow: [] }], menus: [], customers: [], bookings: [], shifts: {}, sales: [], shime: [], tsukai: [] });
 const run = (s, op, a) => { const r = apply(s, op, a); assert.ok(r.ok, r.msg); return r.state; };
-const URI = (st, id, yen, today = D) => run(st, 'finishSale', { id, bookingId: null, custId: null, staffId: 'a', lines: [{ src: 'fee', name: '指名料', price: yen, qty: 1, kbn: 'sejutsu', staffId: 'a' }], pays: { genkin: yen, card: 0, qr: 0, point: 0 }, azukari: yen, shown: yen, today, now: 900 });
+const URI = (st, id, yen, today = D, kata = 'genkin') => run(st, 'finishSale', { id, bookingId: null, custId: null, staffId: 'a', lines: [{ src: 'fee', name: '指名料', price: yen, qty: 1, kbn: 'sejutsu', staffId: 'a' }], pays: { genkin: 0, card: 0, qr: 0, point: 0, [kata]: yen }, azukari: kata === 'genkin' ? yen : null, shown: yen, today, now: 900 });
 const TSU = (st, id, yen, today = D) => run(st, 'tsukaiIre', { id, kind: 'tsukau', date: today, na: '洗剤', mise: '', ritsu: 10, yen, today, now: 700 });
 const SM = (st, id, o) => { const u = { date: D, kara: null, moto: null, sumi: null, tan: { card: null, qr: null }, ...o }; return run(st, 'shimeru', { ...u, id, hitoId: 'a', hitoko: '', today: o.today ?? u.date, now: 1100, mita: shimeKazu(st, st.shime.length, u) }); };
 const YAME = (st, id, today = D2) => run(st, 'shimeYame', { id, hitoId: 'a', today, now: 600 });
@@ -107,5 +108,38 @@ t('手順を乱して歩く：2つの画面・日またぎ・時計を戻す／�
   }
   for (const [k, v] of Object.entries(kazu)) assert.ok(v >= 50, `${k} が ${v} 回しか出ていない`);
 });
-if (n !== 13 || all !== 13) process.exitCode = 1;
-console.log(`日締めの行き先と下書き ${n}/13`);
+const CS = (st, id) => st.sales.find((v) => v.id === id), URU = () => URI(TSU(URI(base(), 'u1', 44000), 't1', 2144), 'u2', 5500), URUS = (kazoe = 97356) => SM(URU(), 's1', { kara: D, moto: 50000, kazoe, asu: 50000 });
+const HEN = (st, today, kata) => run(st, 'henkinSuru', { id: 'u2', kazu: henkinKazu(CS(st, 'u2')), nao: 0, hitoId: 'a', wake: 'henpin', gyo: [{ ban: 0, yen: 5500 }], kata, tanmatsu: true, shown: 5500, today, now: 700 });
+const MODO = (st) => { const m = yameHajime(st, 'u2', { kazu: henkinKazu(CS(st, 'u2')), nao: 0 }); assert.ok(m.ok, m.msg); return run(st, 'henkinYame', { ...yameOsu(m.m, { hito: 'a', tan: true, itsu: 'ima' }), today: D2, now: 660 }); };
+// 打った字 → 数。現金の行は、いつも足して「あるはずの額」になる
+const KZ = (st, hi, ji) => { const mae = JSON.stringify(st), H = F(st, null, hi, hi, ji), v = utsuKazu(st, H, hi, hi); assert.ok(v.ok && v.k.ok, v.msg ?? v.k?.msg); assert.equal(JSON.stringify(st), mae); if (v.k.aru !== null) assert.equal(genkinGyo(v.k).reduce((a, g) => a + g.yen, 0), v.k.aru); return v; };
+const G = (v) => genkinGyo(v.k).map((g) => [g.na, g.yen]), OSU = (st, v) => apply(st, 'shimeru', { ...v.u, id: 'zz', hitoId: 'a', hitoko: '', today: v.u.date, now: 1100, mita: v.k });
+t('数1：97,356・ぴったり・銀行へ 47,356。明日のお釣りは開けた時の額に連れて動く', () => {
+  const s = URU(), v = KZ(s, D, { moto: '50000', kazoe: '¥97,356' }); assert.deepEqual([v.k.aru, v.k.sa, v.k.asu, v.k.gin, v.r.ran.asu], [97356, 0, 50000, 47356, '50000']);
+  assert.deepEqual(G(v), [['開けた時のお釣り', 50000], ['現金の売上', 49500], ['使ったお金', -2144]]); assert.ok(OSU(s, v).ok);
+  assert.equal(KZ(s, D, { moto: '30000' }).k.asu, 30000); assert.equal(KZ(s, D, { moto: '50000', kazoe: '96,076' }).k.sa, -1280); assert.equal(KZ(s, D, { moto: '50000', kazoe: '47856' }).k.gin, -2144);
+  const k = KZ(base(), D, {}); assert.deepEqual([k.k.aru, G(k)], [null, [['開けた時のお釣り', null], ['現金の売上', 0], ['使ったお金', 0]]]); assert.ok(G(k).every(([, y]) => !Object.is(y, -0)));
+});
+t('数2：取り消した後の、もう動かしたお金（出した・足した・まだ・片方だけ）', () => {
+  const s = HEN(YAME(URUS(), 's1'), D2, 'genkin'), q = (ji) => KZ(s, D2, { moto: '50000', kazoe: '44500', ...ji }), a = q({ kata: 'dashita', sumi: '47,356' });
+  assert.deepEqual([a.u.sumi, a.k.aru, a.k.sa, G(a)], [47356, 44500, 0, [['開けた時のお釣り', 50000], ['現金の売上', 49500], ['返したお金', -5500], ['使ったお金', -2144], ['もうレジから出した額', -47356]]]); assert.ok(OSU(s, a).ok);
+  const b = q({ sumi: '9', ...kataOsu('mada') }); assert.deepEqual([b.r.ran.sumi, b.u.sumi, b.k.aru, G(b).length], ['', 0, 91856, 4]); const c = q({ ...kataOsu('tashita'), sumi: '1000' }); assert.deepEqual([c.u.sumi, c.k.aru, G(c)[4]], [-1000, 92856, ['もうレジに足した額', 1000]]);
+  for (const ji of [{}, { kata: 'dashita' }, { sumi: '47356' }, { kata: '', sumi: '1' }]) { const v = q(ji), o = OSU(s, v); assert.deepEqual([v.u.sumi, v.k.aru, o.f], [null, null, 'sumi']); } const x = q({ kata: 'tashita', sumi: 'abc' }); assert.deepEqual([x.u.sumi, x.k.aru, OSU(s, x).f], ['x', null, 'sumi']);
+  const n = KZ(URU(), D, { moto: '50000', kata: 'dashita', sumi: '47356' }); assert.deepEqual([n.u.sumi, n.k.aru], [null, 97356]); // 取り消した締めが無い回は渡さない
+});
+t('数3：前の回の返金が戻った回は「戻ったお金」', () => { const s = MODO(SM(HEN(URU(), D, 'genkin'), 's1', { kara: D, moto: 50000, kazoe: 91856, asu: 50000 })), v = KZ(s, D2, { kazoe: '55500' }); assert.deepEqual([v.u.kara, v.u.moto, v.k.aru, v.k.sa, G(v)], [null, null, 55500, 0, [['開けた時のお釣り', 50000], ['現金の売上', 0], ['戻ったお金', 5500], ['使ったお金', 0]]]); });
+t('数4：足した・抜いたお金の行と符号', () => { let s = URU(); for (const [id, kind, yen] of [['t2', 'ireru', 3000], ['t3', 'dasu', 700]]) s = run(s, 'tsukaiIre', { id, kind, date: D, na: '両替', mise: '', ritsu: null, yen, today: D, now: 700 }); const v = KZ(s, D, { moto: '50000' }); assert.deepEqual([v.k.aru, G(v).slice(2)], [99656, [['使ったお金', -2144], ['足したお金', 3000], ['抜いたお金', -700]]]); });
+t('数5：端末の合計は、どの − でも負。印が無ければ正・読めない字は断る', () => {
+  const s = HEN(SM(URI(TSU(URI(base(), 'u1', 44000), 't1', 2144), 'u2', 5500, D, 'card'), 's1', { kara: D, moto: 50000, kazoe: 91856, asu: 50000 }), D2, 'card'), q = (ji) => KZ(s, D2, { kazoe: '50000', ...ji });
+  for (const x of ['-5500', '−5,500', '▲5500', '△5500', '-5500', '¥-5,500', '-¥5500']) { assert.deepEqual(tanJi('card', x), { card: '5500', cardFu: true }); const v = q(tanJi('card', x)); assert.deepEqual([v.u.tan.card, v.k.tanSa.card], [-5500, 0]); }
+  assert.deepEqual(tanJi('qr', '5,500'), { qr: '5500' }); assert.deepEqual([q({ card: '5500' }).k.tanSa.card, q({ card: '5500', cardFu: true }).k.tanSa.card, q({ qr: '5500', qrFu: true }).k.tanSa.qr], [11000, 0, -5500]);
+  assert.deepEqual([q(tanJi('card', '-')).u.tan, q({ card: '0', cardFu: true }).u.tan], [{ card: null, qr: null }, { card: 0, qr: null }]); assert.ok(OSU(s, q({})).ok);
+  for (const x of ['abc', '-abc', '12345678', '5-5']) { const v = q(tanJi('card', x)), o = OSU(s, v); assert.deepEqual([v.u.tan.card, Number.isInteger(v.k.tanSa.card), o.ok, o.f], ['x', false, false, 'tan']); }
+});
+t('数6：お釣り・数えた額・明日の読めない字は「—」で断る。空とは分ける', () => {
+  const s = URU(), OKJ = { moto: '50000', kazoe: '97356', asu: '50000' }; assert.ok(OSU(s, KZ(s, D, OKJ)).ok);
+  for (const [f, dame] of [['moto', 'aru'], ['kazoe', 'sa'], ['asu', 'gin']]) for (const [x, u] of [['abc', 'x'], ['12345678', 'x'], ['', null]]) { const v = KZ(s, D, { ...OKJ, [f]: x }); assert.deepEqual([v.u[f], v.k[dame], OSU(s, v).f], [u, null, f]); }
+  assert.equal(utsuKazu(s, F(s, null, D, D, { ...OKJ, kara: D2 }), D, D).k.f, 'kara'); const w = structuredClone(s); w.sales[0].pays = null; assert.deepEqual([utsuKazu(w, null, D, D).ok, utsuKazu(w, null, D, D).msg], [false, '読めない会計があります。']);
+});
+if (n !== 19 || all !== 19) process.exitCode = 1;
+console.log(`日締めの行き先と下書き ${n}/19`);
