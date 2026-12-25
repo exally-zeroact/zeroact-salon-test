@@ -210,9 +210,9 @@ ${suru}<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao &&
     const betsu = bh.length ? `<section class="card" id="kn-hen"><h3>前の日の会計の返金<small>${bh.length}件</small></h3>${bh.map(({ s, h }) => `<div class="row rw"><div class="g"><b>${yobu(s)}</b><p>${tsukihi(s.date)}の会計</p></div>${hgyou(s, h)}</div>`).join('')}</section>` : '';
     return `<div class="stack">${kowa}<section class="card" id="kn-hi"><h3>この日の会計<small>${l.length}件</small></h3>${fumei ? `<p class="err">日にちを読めない会計が ${fumei}件 あります。</p>` : ''}${l.map((v) => kgyou(v)).join('') || '<p class="mut">この日の会計はありません。</p>'}</section>${betsu}${atoFuda(d)}</div>`;
   };
-  const hinichi = (d) => top_(`会計を直す<span class="yj">${btn('‹', 'knhi', { d: addDays(d, -1) })}${btn(md(d), 'knmado', { d })}${btn('›', 'knhi', { d: addDays(d, 1) })}</span>`, btn('‹ レジへ戻る', 'knmodoru')) + hiHidari(d);
+  const hinichi = (d) => top_(`会計を直す<span class="yj">${btn('‹', 'knhi', { d: addDays(d, -1) })}${btn(md(d), 'knmado', { d })}${btn('›', 'knhi', { d: addDays(d, 1) })}</span>`, btn('‹ レジへ戻る', 'knmodoru') + (x.yoko() ? hiri(x.P().m.moto) : '')) + hiHidari(d);
   const hidari = (d) => { document.querySelector('main.yoko>.stack').outerHTML = hiHidari(d); }; // 並べている間に別のタブで保存された時、窓に触らず左だけ新しくする
-  const naoAtama = () => { const { moto } = x.P().m; return `<h2>${yobu(moto)}</h2><span class="mut">${esc(namae(moto))}</span>`; }; // 並べた窓の頭
+  const naoAtama = () => { if (x.P().k === 'khen') return `<h2>${hatama()}</h2><span class="mut">${md(x.today())}</span>`; const { moto } = x.P().m; return `<h2>${yobu(moto)}</h2><span class="mut">${esc(namae(moto))}</span>`; }; // 並べた窓の頭
   // 日を選ぶ窓。見ている月は P.m（P.d に入れると「まだ保存していません」が出る）
   const hiMado = () => {
     const { m, d: { d } } = x.P(), a = m + '-01', yo = [...'月火水木金土日'];
@@ -256,13 +256,14 @@ ${suru}<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao &&
       + (d.on.includes('genkin') ? `<div id="kn-azu" class="kz" ${nashiAzu(r) ? 'hidden' : ''}>${kr('<label for="f-azu">お預かり</label>', kane('azu', 'お預かり'))}${kr('<span>おつり</span>', `<b id="kn-otsuri">${yen(r.s.otsuri)}</b>`)}</div>` : '') + '</div>'
       + `<div class="knk"><p class="mut">変わる所</p><div id="kn-kawaru" aria-live="polite">${nkawaru(r)}</div></div>`
       + fl('直す訳', era(Object.entries(WNAME), d.wake, 'wake')) + fl('直した人', era(x.S().staff.filter((s) => !s.del).map((s) => [s.id, s.name]), d.naoHito, 'naoHito'))
-      + `<div id="kn-kami" ${r.kami ? '' : 'hidden'}>${KAESU(moto)}</div>${hiri(moto)}`, `<p class="mut">前の内容と、直した人・時刻が残ります。</p>${btn('この内容に直す', 'knaosu', {}, 'k big')}`];
+      + `<div id="kn-kami" ${r.kami ? '' : 'hidden'}>${KAESU(moto)}</div>${x.yoko() ? '' : hiri(moto)}`, `<p class="mut">前の内容と、直した人・時刻が残ります。</p>${btn('この内容に直す', 'knaosu', {}, 'k big')}`];
   };
   /* 返金する窓（定め＝docs/regi-3d2b.md）。数と断りは regi.js の henMiru だけ。出した日と設定 mita を p.mieta に置き、押した時に渡す */
   const HKATA = [['card', 'カードに戻す'], ['qr', 'QRに戻す'], ['point', 'ポイントで戻す'], ['genkin', '現金で返す']], HWAKE = [['henpin', '商品の返品'], ['gaku', '金額違い'], ['hoka', 'ほか']];
   const HTAN = { card: ['カードの端末でも<wbr>取り消しました', 'カードに'], qr: ['QRの方でも<wbr>取り消しました', 'QRに'], point: ['ポイントを戻しました', 'ポイントは'] };
   const hmiru = () => { const p = x.P(), r = henMiru(x.S(), p.m, p.d, x.today(), x.now()); p.mieta = r.mita; return r; };
-  const hiri = (s) => { const r = henHajime(x.S(), s.id); return `<div class="hni">${r.ok ? btn('返金する', 'hnhiraku') : `<p class="mut">${esc(r.msg)}</p>`}</div>`; }; // 直す窓の末
+  const hiri = (s) => { const r = henHajime(x.S(), s.id); return `<div class="hni">${r.ok ? btn('返金する', 'hnhiraku') : `<p class="mut">${esc(r.msg)}</p>`}</div>`; }; // 直す窓の末。並べた時は上の帯
+  const hatama = () => { const { m, d } = x.P(), l = henMiru(x.S(), m, d, x.today(), x.now()).gyo.filter((g) => d.bans.includes(g.ban)); return l.length ? esc(l[0].na) + (l.length > 1 ? ` ほか${l.length - 1}つ` : '') : '返す物を選んでください'; };
   const hsk = (on) => `<i class="sk" aria-hidden="true">${on ? '✓' : ''}</i>`;
   const hwari = (r) => r.wake.length > 1 ? r.wake.map((g) => `<span>${esc(g.na)} ${yen(g.yen)}</span>`).join('・') : '';
   const hosu = (d) => Number.isInteger(d.yen) && d.yen > 0 ? yen(d.yen) + ' を返金する' : '返金する';
@@ -272,17 +273,20 @@ ${suru}<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao &&
     return l('元の会計', yen(r.total), '消えません') + r.mae.map((h) => hgyou(moto, h)).join('') + l('返金の1件', a ? yen(-a.yen) : '—', a ? tsukihi(a.hiku) + 'の分に入ります' : '')
       + `<div class="kg2 kr"><span>だれの売上から</span><span class="hv hdare">${dare}</span></div>` + l('差し引き', yen(a?.sashi));
   };
-  const henMado = () => {
-    const { m, d } = x.P(), { moto } = m, r = hmiru(), era_ = r.gyo.filter((g) => d.bans.includes(g.ban)), harai = KS.filter(([k]) => moto.pays[k] > 0), hoka = r.kata.filter((k) => k.kata !== 'genkin'), tan = HTAN[d.kata];
+  const hbun = () => { // 返す物・打つ所・返金のあと。狭い時は1つの窓に縦に、広い時は左に2枚と右（定め＝docs/regi-3d2h.md）
+    const { m, d } = x.P(), { moto } = m, r = hmiru(), harai = KS.filter(([k]) => moto.pays[k] > 0), hoka = r.kata.filter((k) => k.kata !== 'genkin'), tan = HTAN[d.kata];
     const gyo = r.gyo.map((g) => { const on = d.bans.includes(g.ban); return `<button type="button" class="hgy ${on ? 'on' : ''}" data-a="hngyo" data-i="${g.ban}" aria-pressed="${on}"${g.nokori ? '' : ' disabled'}>${hsk(on)}<span class="hna">${esc(g.na)}${g.nokori === g.yen ? '' : `<small>${g.nokori ? '返せる額 ' + yen(g.nokori) : '返せる額はありません'}</small>`}</span><span class="hq">${g.qty}</span><b>${yen(g.yen)}</b></button>`; }).join('');
     const kata = HKATA.filter(([k]) => r.kata.some((v) => v.kata === k)).map(([k, t]) => `<button type="button" class="b ${d.kata === k ? 'sel' : ''}" aria-pressed="${d.kata === k}" data-a="hnkata" data-v="${k}">${d.kata === k ? '✓ ' : ''}${t}</button>`).join('');
-    return ['返金', `<div class="hn"><div class="knh"><b>${yobu(moto)}</b><span class="mut">${md(moto.date)}${hm(moto.time)} の会計・${harai.map(([, n]) => n).join('・')}</span></div><p class="mut">返す物を選びます。</p><div class="hgl">${gyo}</div><div class="kg2 kr hmo"><span>元の会計</span><b>${yen(r.total)}</b></div></div>`
-      + `<div class="hn"><div class="knh hnu"><b>${era_.length ? esc(era_[0].na) + (era_.length > 1 ? ` ほか${era_.length - 1}つ` : '') : '返す物を選んでください'}</b><span class="mut">${md(x.today())}</span></div>${fl('返す額', kane('yen', '返す額') + `<p class="mut" id="hn-wari" aria-live="polite">${hwari(r)}</p>`, 'f-yen')}`
+    return [`<div class="hn"><div class="knh"><b>${yobu(moto)}</b><span class="mut">${md(moto.date)}${hm(moto.time)} の会計・${harai.map(([, n]) => n).join('・')}</span></div><p class="mut">返す物を選びます。</p><div class="hgl">${gyo}</div><div class="kg2 kr hmo"><span>元の会計</span><b>${yen(r.total)}</b></div></div>`,
+      `<div class="hn"><div class="knh hnu"><b>${hatama()}</b><span class="mut">${md(x.today())}</span></div>${fl('返す額', kane('yen', '返す額') + `<p class="mut" id="hn-wari" aria-live="polite">${hwari(r)}</p>`, 'f-yen')}`
       + fl('返し方', `<div class="sg w" role="group">${kata}</div>${harai.length > 1 ? `<p class="mut">${hoka.map((k) => `${PNAME[k.kata]}で返せるのは ${yen(k.ue)} までです。`).join('')}</p><p class="mut">分けて返す時は、1つずつ返金します。</p>` : ''}`)
       + fl('返す訳', era(HWAKE, d.wake, 'wake')) + fl('返金した人', era(m.hito, d.hito, 'hito'))
-      + (tan ? `<button type="button" class="note htn" id="hn-tan" data-a="flip" data-f="tan" aria-pressed="${d.tan}">${hsk(d.tan)}<span><b>${tan[0]}</b><span>このアプリだけでは、<wbr>${tan[1]}<wbr>戻りません。</span></span></button>` : '') + '</div>'
-      + `<div class="hn"><h3>返金のあと</h3><div id="hn-ato" aria-live="polite">${hato(r, moto)}</div></div>`, `<p class="mut hnk">だれが、いつ、<wbr>いくら返したかが<wbr>残ります。</p>${btn(`<span id="hn-osu">${hosu(d)}</span>`, 'hnosu', {}, 'k big')}`];
+      + (tan ? `<button type="button" class="note htn" id="hn-tan" data-a="flip" data-f="tan" aria-pressed="${d.tan}">${hsk(d.tan)}<span><b>${tan[0]}</b><span>このアプリだけでは、<wbr>${tan[1]}<wbr>戻りません。</span></span></button>` : '') + '</div>',
+      `<div class="hn"><h3>返金のあと</h3><div id="hn-ato" aria-live="polite">${hato(r, moto)}</div></div>`];
   };
+  const HNOKORU = '<p class="mut hnk">だれが、いつ、<wbr>いくら返したかが<wbr>残ります。</p>';
+  const henMado = () => { const [erabu, utsu, ato] = hbun(), yo = x.yoko(); return ['返金', yo ? utsu : erabu + utsu + ato, (yo ? '' : HNOKORU) + btn(`<span id="hn-osu">${hosu(x.P().d)}</span>`, 'hnosu', {}, 'k big')]; };
+  const henHidari = () => { const [erabu, , ato] = hbun(); return top_('返金', btn('‹ 会計を直すへ戻る', 'hnmodoru')) + `<div class="stack"><section class="card">${erabu}</section><section class="card">${ato}${HNOKORU}</section></div>`; };
   function hen() { // 額を打っている間。欄は作り直さない。打った額は字で来るので数に直す
     const p = x.P(); p.d = henYen(p.d, num(p.d.yen) ?? p.d.yen);
     const r = hmiru(), t = el('hn-tan'); el('hn-wari').innerHTML = hwari(r); el('hn-ato').innerHTML = hato(r, p.m.moto); set('hn-osu', hosu(p.d));
@@ -312,7 +316,7 @@ ${suru}<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao &&
     p.err = v.msg; if (x.yominaosu()) { x.draw(true); x.tomeru(MACHI); }
   }
   const view = (R) => {
-    if (R.n) return hinichi(R.n);
+    if (R.n) return x.yoko() && x.P().k === 'khen' ? henHidari() : hinichi(R.n);
     if (R.z) { const h = owari(R.z); if (h) return h; }
     if (R.a && K && miru().s.pays.genkin > 0) return ban();
     if (R.a) { history.replaceState(null, '', '#reji/k'); R.a = false; R.k = true; } // 現金の無い会計では打てない
@@ -413,7 +417,8 @@ ${suru}<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao &&
     knmodosu: (d) => gyoKae(madoModosu(x.P().m, x.P().d, +d.i)),
     knpay: (d) => { const p = x.P(); p.d = madoPay(p.d, d.v); p.err = ''; p.leave = false; x.draw(true); },
     knaosu: () => naoHozon(),
-    hnhiraku: () => { const p = x.P(); if (x.dirty()) { p.leave = true; return x.draw(true); } const r = henHajime(x.S(), p.m.moto.id); if (!r.ok) { p.err = r.msg; return x.draw(true); } x.open({ k: 'khen', m: r.m, d: r.d }); x.tomeru(MACHI); },
+    hnhiraku: () => { const p = x.P(); if (x.dirty()) { p.leave = true; return x.draw(true); } const r = henHajime(x.S(), p.m.moto.id); if (!r.ok) { if (x.yoko()) return x.toast(r.msg); p.err = r.msg; return x.draw(true); } x.open({ k: 'khen', m: r.m, d: r.d }); x.tomeru(MACHI); },
+    hnmodoru: () => A.knaku({ id: x.P().m.moto.id }),
     hngyo: (d) => henKae(henErabu(x.P().m, x.P().d, +d.i)),
     hnkata: (d) => henKae(henKata(x.P().d, d.v)),
     hnosu: () => henHozon(),
