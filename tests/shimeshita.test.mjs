@@ -171,5 +171,51 @@ t('締めた日の番 shimeBan（docs/regi-4c3a.md）：生きた締めの番だ
   const a = SM(URI(base(), 'u1', 1000), 's0', { kara: D, moto: 0, kazoe: 1000, asu: 0 }); assert.deepEqual([B(a, D), B(a, null), B(a, D0)], [['shimeta', D, 0, true], ['shimeta', D, 0, true], ['shimeta', D0, undefined, false]]);
   const y = SM(YAME(a, 's0', D), 's1', { kara: D, moto: 0, sumi: 0, kazoe: 1000, asu: 0 }); assert.deepEqual([B(y, D), B(y, null)], [['shimeta', D, 1, true], ['shimeta', D, 1, true]]);
 });
-if (n !== 22 || all !== 22) process.exitCode = 1;
-console.log(`日締めの行き先と下書き ${n}/22`);
+
+// ── 取り消した日を打ち直す（docs/regi-4c3b1.md の期待値） ──
+const KS = () => URI(URI(URI(base(), 'k1', 44000), 'k2', 5500), 'k3', 3300, D, 'card'), KT = () => TSU(KS(), 't1', 2144);
+// その日を締めて取り消す。o に ikasu を入れると生きたまま
+const TORI = (st, id, o = {}) => { const { ikasu, hitoko = '雨', ...w } = o, mae = st.shime.some((r) => !r.torikeshi), u = { date: D, kara: mae ? null : D, moto: mae ? null : 50000, sumi: null, kazoe: 98856, asu: 50000, tan: { card: 3000, qr: null }, ...w };
+  const z = run(st, 'shimeru', { ...u, id, hitoId: 'a', hitoko, today: D2, now: 600, mita: shimeKazu(st, st.shime.length, u) }); return ikasu ? z : YAME(z, id); };
+const KARA = { kazoe: '', sumi: '', kata: '', card: '', cardFu: false, qr: '', qrFu: false, hito: '' };
+t('打ち直し1・2・3：ひとことだけ入る・端末と数えた額は空・触った欄が勝つ・日が違えば空', () => {
+  const s = TORI(KT(), 's1'), K = utsuKazu(s, null, D, D2);
+  assert.deepEqual(K.r.ran, { ...KARA, hitoko: '雨', asu: '50000', kara: D, moto: '50000' });
+  assert.deepEqual([K.u.tan, K.k.tan, K.k.tanSa, K.u.kazoe], [{ card: null, qr: null }, { card: null, qr: null }, { card: null, qr: null }, null]);
+  for (const j of ['', '晴']) assert.equal(R(s, F(s, null, D, D2, { hitoko: j }), D, D2).ran.hitoko, j);
+  assert.deepEqual(F(s, null, D, D2, { kazoe: '1' }).ji, { kazoe: '1' }); // 触っていない欄は下書きに入れない
+  const b = R(s, null, D2, D2).ran; assert.deepEqual([b.hitoko, b.asu], ['', '50000']);
+});
+t('打ち直し4・5：2回取り消したら後の物・前の締めが生きていても入る', () => {
+  const a = TORI(KT(), 's1'), b = TORI(a, 's2', { sumi: 0, hitoko: '雪' }); assert.equal(R(b, null, D, D2).ran.hitoko, '雪');
+  const c = TORI(URI(KT(), 'k0', 1000, D0), 's0', { date: D0, kara: D0, kazoe: 51000, ikasu: true, hitoko: '前' }), d = TORI(c, 's1'); assert.equal(d.shime[1].kara, null);
+  const r = R(d, null, D, D2).ran; assert.deepEqual([r.hitoko, r.asu, r.card, r.kara], ['雨', '50000', '', null]);
+  const e = TORI(d, 's2', { sumi: 0, ikasu: true, hitoko: '' }), f = R(e, null, D2, D2).ran; assert.deepEqual([f.hitoko, f.asu], ['', '50000']);
+});
+t('打ち直し6：明日のお釣りが違ったら空＝そのままでは締められない。打てば締まる', () => {
+  const s = TORI(KT(), 's1', { asu: 30000 }), SH = (H) => apply(s, 'shimeru', wataseru(H, utsuKazu(s, H, D, D2), D2, 700)), ji = { kata: 'mada', kazoe: '98856', hito: 'a' }, H = F(s, null, D, D2, ji);
+  assert.equal(R(s, null, D, D2).ran.asu, ''); assert.deepEqual([SH(H).ok, SH(H).f], [false, 'asu']);
+  const g = SH(F(s, H, D, D2, { asu: '30000' })); assert.ok(g.ok, g.msg); assert.equal(g.state.shime[1].asu, 30000);
+  // 前の締めが生きている時は、その明日のお釣りと比べる
+  const c = TORI(URI(KT(), 'k0', 1000, D0), 's0', { date: D0, kara: D0, kazoe: 51000, asu: 40000, ikasu: true });
+  assert.deepEqual([R(TORI(c, 's1'), null, D, D2).ran.asu, R(TORI(c, 's1', { asu: 40000 }), null, D, D2).ran.asu], ['', '40000']);
+});
+t('打ち直し7：取り消した後に前の日を締めたら、前の回の物は使わない', () => {
+  const a = TORI(URI(KT(), 'k0', 1000, D0), 's1', { kara: D, asu: 30000 }), b = TORI(a, 's0', { date: D0, kara: D0, kazoe: 51000, asu: 20000, sumi: 0, ikasu: true });
+  const r = R(b, null, D, D2).ran; assert.deepEqual([r.hitoko, r.asu], ['', '20000']);
+});
+t('打ち直し8・9：青木が締め直す数・数え始めた日を替えたら明日も空', () => {
+  const s = TORI(KT(), 's1'), H = F(s, null, D, D2, { kata: 'mada', kazoe: '98856', card: '3000', hito: 'a' }), g = apply(s, 'shimeru', wataseru(H, utsuKazu(s, H, D, D2), D2, 700));
+  assert.ok(g.ok, g.msg); const v = g.state.shime[1];
+  assert.deepEqual([v.hitoko, v.utsushi.aru, v.utsushi.sa, v.utsushi.tanSa.card, v.utsushi.gin, v.tan.card], ['雨', 97356, 1500, -300, 48856, 3000]);
+  const r = R(s, F(s, null, D, D2, { kara: D0 }), D, D2).ran; assert.deepEqual([r.moto, r.asu, r.hitoko], ['', '', '雨']);
+});
+t('打ち直し10・11・12：明日のお釣りは、別の日を開いても、一番後の取り消した締めと比べる', () => {
+  const E = (st, hi) => { const r = R(st, null, hi, D2).ran; return [r.moto, r.asu, r.hitoko]; };
+  assert.deepEqual(E(TORI(base(), 's1', { kazoe: 50000, asu: 30000, tan: { card: null, qr: null } }), D2), ['50000', '', '']);
+  assert.deepEqual(E(TORI(KT(), 's1', { asu: 30000 }), D2), ['50000', '', '']);
+  const a = TORI(KT(), 's1', { ikasu: true }), b = YAME(TORI(a, 's2', { date: D2, kazoe: 50000, asu: 30000, hitoko: '雪' }), 's1');
+  assert.deepEqual([E(b, D), E(b, D2)], [['50000', '', '雨'], ['50000', '', '雪']]);
+});
+if (n !== 28 || all !== 28) process.exitCode = 1;
+console.log(`日締めの行き先と下書き ${n}/28`);

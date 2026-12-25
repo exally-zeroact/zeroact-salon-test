@@ -51,18 +51,20 @@ function moto(st, l, hi, today) {
   const mae = l.findLast(ikiru), n = hani(st, l, today);
   if (!n.ok) return n;
   const M = mae ? undefined : l.findLast((r) => r.kara !== null); // 2回目以後の締めは kara も moto も null
-  return { ok: true, mae, M, his: n.his, kara: mae ? null : hayai(M ? M.kara : n.shoki, hi) };
+  return { ok: true, mae, M, l: l.slice(l.findLastIndex(ikiru) + 1), his: n.his, kara: mae ? null : hayai(M ? M.kara : n.shoki, hi) };
 }
 // 欄に出す字の全部（触った物は打った字のまま）と、数えていない日の知らせ bun。michi が utsu の時だけ呼ぶ
 export function ran(st, H, hi, today) {
-  const m = moto(st, shimeYomu(st), hi, today);
+  const m = moto(st, shimeYomu(st), hi, today); // m.l＝今の回の、取り消した締め
   if (!m.ok) return m;
   const ji = H?.ji ?? {}, kara = m.mae ? null : ji.kara ?? (H ? H.kara : m.kara);
   // お釣りは数え始めた日の朝の額＝取り消した締めの物は、数え始める日が同じ時だけ使う（違う日の物を使うと、現金を2重に数える）
   const tsuri = m.mae ? null : ji.moto ?? (m.M && kara === m.M.kara ? String(m.M.moto) : '');
+  // ひとこと＝今の回に、この日で締めて取り消した物の一番後。明日のお釣りは、日を問わず一番後の取り消した締め C と違ったら空（黙って替えず、打ってもらう）。端末は数えた額と同じ「今を測る物」＝入れない
+  const C = m.l.at(-1), hajime = m.mae ? String(m.mae.asu) : tsuri;
   const nuke = isDate(kara) ? m.his.findLast((d) => d < kara) : undefined;
   return { ok: true, bun: nuke ? `${tsukihi(nuke)}までの分は数えていません。入れる時は、数え始めた日を変えてください。` : '',
-    ran: { kazoe: '', sumi: '', kata: '', card: '', cardFu: false, qr: '', qrFu: false, hito: '', hitoko: '', asu: m.mae ? String(m.mae.asu) : tsuri, ...ji, kara, moto: tsuri } };
+    ran: { kazoe: '', sumi: '', kata: '', card: '', cardFu: false, qr: '', qrFu: false, hito: '', hitoko: m.l.findLast((r) => r.date === hi)?.hitoko ?? '', asu: C && C.asu !== suji(hajime) ? '' : hajime, ...ji, kara, moto: tsuri } };
 }
 // 触った（打った）物を足した下書き。無ければ、その日の物として作る。★人が触った欄だけを渡す★（初めの字を入れると、後の見直しが止まる）
 export function fureru(st, H, { id, hi, today }, ji = {}) {
