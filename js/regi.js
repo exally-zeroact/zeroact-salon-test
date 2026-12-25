@@ -43,6 +43,8 @@ export function oshita(on, gaku, k) {
   const n = PAYS.filter((x) => (x === k ? !on.includes(k) : on.includes(x))), y = yaku(n);
   return { on: n, gaku: Object.fromEntries(n.filter((x) => x !== y).map((x) => [x, gaku[x] ?? ''])) };
 }
+// お預かりの候補。現金より大きい、一番近い千円の倍と1万円の倍
+export const kouho = (n) => [...new Set([1000, 10000].map((k) => (Math.floor(n / k) + 1) * k))].filter((v) => v <= MAX);
 // 選んだ支払い方と打った字 → それぞれの額・残り・おつり。読めない額を0にしない（null のまま止める）
 export function shiharai(total, on, gaku, azu) {
   const o = { ok: false, y: yaku(on), pays: Object.fromEntries(PAYS.map((k) => [k, 0])), nokori: null, azukari: null, otsuri: null };

@@ -182,7 +182,7 @@ function parse() {
   const [v, a, b] = location.hash.slice(1).split('/');
   if (v === 'cal') return { v, m: ['day', 'week', 'month'].includes(a) ? a : 'day', d: isDate(b) ? b : today };
   if (v === 'kar') return { v, id: a ? decodeURIComponent(a) : '' };
-  if (v === 'reji') return { v, k: a === 'k', z: a === 'z' ? b || '' : '' };
+  if (v === 'reji') return { v, k: a === 'k', a: a === 'a', z: a === 'z' ? b || '' : '' };
   if (v === 'set') return { v, t: ['menu', 'staff', 'shop'].includes(a) ? a : 'menu', d: isDate(b) ? b : today };
   return { v: 'home' };
 }

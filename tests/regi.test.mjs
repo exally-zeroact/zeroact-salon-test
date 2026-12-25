@@ -1,7 +1,7 @@
 // 会計の決まりに、手で書いた期待値を当てる（定め＝docs/regi-1.md・regi-1b.md）
 import assert from 'node:assert/strict';
 import { apply, addDays } from '../js/ops.js';
-import { calc, goukei, daySales, mikomi, okSale, tantouUri, oshita, shiharai, yoyakuDou, ataru, nashi as nashiNo } from '../js/regi.js';
+import { calc, goukei, daySales, mikomi, okSale, tantouUri, oshita, shiharai, yoyakuDou, ataru, kouho, nashi as nashiNo } from '../js/regi.js';
 import { sample } from '../js/sample.js';
 let n = 0, all = 0; const t = async (name, f) => { all++; try { await f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const D = '2027-03-17', D2 = '2027-03-18'; // 水・木
@@ -178,5 +178,6 @@ await t('予約の会計で、予約の日から今日までの予約なしの�
   assert.equal(g('2027-03-16', 'c1', '2027-03-15', 'c1'), 0); assert.equal(g(D, 'c1', D2, 'c1'), 0); assert.equal(g(D, 'c1', D, 'c1', { bookingId: 'k5' }), 0); assert.deepEqual(nashiNo({ sales: [] }, undefined, D), []);
   for (const d of [null, undefined, '', '2026-13-40']) { assert.equal(g(D, 'c1', d, 'c1'), 1); assert.equal(g(D, 'c1', d, null), 1); assert.equal(g(D, 'c1', d, 'c2'), 0); assert.equal(g(D, 'c1', d, 'c1', { bookingId: 'k5' }), 0); } // 日にちの読めない会計も黙って落とさない
 });
-if (n !== 32 || all !== 32) process.exitCode = 1;
-console.log(`会計の決まり ${n}/32`);
+await t('お預かりの候補＝現金より大きい千円の倍と1万円の倍', () => { for (const [g, l] of [[16000, [17000, 20000]], [5500, [6000, 10000]], [9500, [10000]], [10000, [11000, 20000]], [1, [1000, 10000]], [9999500, []]]) assert.deepEqual(kouho(g), l); });
+if (n !== 33 || all !== 33) process.exitCode = 1;
+console.log(`会計の決まり ${n}/33`);

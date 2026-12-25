@@ -1,6 +1,6 @@
 // レジの画面（定め＝docs/regi-2a.md・regi-2a2.md・予約なしは regi-2a3g.md）。計算と断りは regi.js だけ＝ここでは足し引きしない。
 // x＝app.js から借りる物（中身 S・窓 P は替わるので、毎回 x.S() で取る）
-import { goukei, shiharai, oshita, calc, yoyakuDou, ataru, nashi, okSale, paid, kbnOf, PNAME } from './regi.js';
+import { goukei, shiharai, oshita, calc, yoyakuDou, ataru, nashi, okSale, paid, kbnOf, PNAME, kouho } from './regi.js';
 import { num, raku, kaneji, md, hm, nameOf, isDate, telKey } from './ops.js';
 const KEY = 'salon-kaikei', KS = Object.entries(PNAME), MACHI = 800;
 const okYen = (n) => Number.isInteger(n) && n >= 0 && n <= 9999999;
@@ -14,13 +14,14 @@ export function makeReji(x) {
   const nokosu = () => { try { if (K) sessionStorage.setItem(KEY, JSON.stringify(K)); else sessionStorage.removeItem(KEY); } catch { /* 画面の中だけで続ける */ } };
   const okK = (k) => k && typeof k.id === 'string' && k.id && (typeof k.bookingId === 'string' || (k.bookingId === null && Array.isArray(k.lines) && !k.lines.some((l) => l?.src === 'bk'))) && k.moto && typeof k.moto === 'object' && Array.isArray(k.lines) && k.lines.every((l) => l && ['bk', 'menu', 'fee', 'disc'].includes(l.src) && Number.isInteger(l.qty) && typeof l.name === 'string') && Array.isArray(k.on) && k.on.every((v) => v in PNAME) && k.gaku && typeof k.gaku === 'object' && typeof k.azu === 'string';
   const suteru = () => { K = null; ask = err = ''; mise = false; nokosu(); };
+  const kochi = () => ['#reji/k', '#reji/a'].includes(location.hash); // 会計の画面か、お預かりを打つ画面
   function yomu() { // 開いた時・読み直した時
     let raw = null; try { raw = sessionStorage.getItem(KEY); } catch { return ''; }
     if (raw === null) return '';
     let k = null; try { k = JSON.parse(raw); } catch { /* 下で捨てる */ }
     if (!okK(k)) { suteru(); return '途中の会計を読めませんでした。'; }
     const s = x.S().sales.find((v) => v.id === k.id);
-    if (s) { suteru(); if (location.hash === '#reji/k') history.replaceState(null, '', '#reji/z/' + s.id); return ''; }
+    if (s) { suteru(); if (kochi()) history.replaceState(null, '', '#reji/z/' + s.id); return ''; }
     K = k; if (!Array.isArray(K.betsu)) K.betsu = []; return '';
   }
 
@@ -108,7 +109,7 @@ ${K.lines.map(gyo).join('') || '<p class="mut row">メニューを足してく�
 ${pay ? `<p class="mut">支払い（2つ以上に分けられます）</p><div class="kp">${KS.map(([k, n]) => `<button type="button" class="b ${K.on.includes(k) ? 'sel' : ''}" aria-pressed="${K.on.includes(k)}" data-a="kpay" data-v="${k}">${K.on.includes(k) ? '✓' : ''}${n}</button>`).join('')}</div>
 ${KS.filter(([k]) => K.on.includes(k)).sort(([p], [q]) => (p === m.s.y) - (q === m.s.y)).map(([k, n]) => `<div class="kg2 kr"><${k === m.s.y ? 'span' : `label for="kj-${k}"`}>${n}</${k === m.s.y ? 'span' : 'label'}>${k === m.s.y ? `<b id="kj-y">${yen(m.s.pays[k])}</b>` : `<input class="ip" id="kj-${k}" data-kg="${k}" data-kane value="${esc(kaneji(K.gaku[k]))}" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="¥">`}</div>`).join('')}
 <div class="kg2 kr"><span>残り</span><b id="kj-nokori">${yen(m.s.nokori)}</b></div>
-${K.on.includes('genkin') ? `<div id="kj-azur" ${m.s.pays.genkin ? '' : 'hidden'}><div class="kg2 kr"><label for="kj-azu">お預かり</label><input class="ip az" id="kj-azu" data-kg="azu" data-kane value="${esc(kaneji(K.azu))}" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="¥"></div><div class="kg2 kr"><span>おつり</span><b id="kj-otsuri">${yen(m.s.otsuri)}</b></div></div>` : ''}` : ''}
+${K.on.includes('genkin') ? `<div id="kj-azur" ${m.s.pays.genkin ? '' : 'hidden'}><div class="kg2 kr"><label for="kj-azu">お預かり</label><input class="ip az" id="kj-azu" data-kg="azu" data-kane value="${esc(kaneji(K.azu))}" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="¥"></div><div class="kg2 kr"><span>おつり</span><b id="kj-otsuri">${yen(m.s.otsuri)}</b></div>${btn('お預かりを打つ', 'kbhairu', {}, 'big')}</div>` : ''}` : ''}
 <div id="kj-nashi" role="status">${nashiAt = nashiji()}</div>
 <div id="kj-ue" class="${uecl(j)}" role="status">${ueAt = j.ue}</div>
 <p id="kj-msg" class="${j.aka ? 'err' : 'mut'}" role="${j.role}">${esc(j.msg)}</p>
@@ -116,11 +117,42 @@ ${K.on.includes('genkin') ? `<div id="kj-azur" ${m.s.pays.genkin ? '' : 'hidden'
 ${btn(ask === 'yame' ? (nasi() ? '本当にやめる' : '本当にやめる（予約はそのまま）') : 'この会計をやめる', 'kyame', {}, 'red big')}</div></section></div>`;
   };
   // 打っている欄を作り直さずに、額と字だけを変える
+  const el = (id) => document.getElementById(id), set = (id, v) => { const e = el(id); if (e && e.textContent !== v) e.textContent = v; };
   function kaeru() {
-    const m = miru(), j = ji(m), el = (id) => document.getElementById(id), set = (id, v) => { const e = el(id); if (e && e.textContent !== v) e.textContent = v; };
-    set('kj-y', yen(m.s.y ? m.s.pays[m.s.y] : null)); set('kj-nokori', yen(m.s.nokori)); set('kj-otsuri', yen(m.s.otsuri)); if (j.ue !== ueAt) el('kj-ue').innerHTML = ueAt = j.ue; { const h = atama(); if (h !== atamaAt) el('kj-atama').innerHTML = atamaAt = h; } { const h = nashiji(); if (h !== nashiAt) el('kj-nashi').innerHTML = nashiAt = h; } set('kj-msg', j.msg);
+    if (el('kj-ban')) return kaeruBan();
+    const m = miru(), j = ji(m);
+    set('kj-y', yen(m.s.y ? m.s.pays[m.s.y] : null)); set('kj-nokori', yen(m.s.nokori)); set('kj-otsuri', yen(m.s.otsuri)); { const h = atama(); if (h !== atamaAt) el('kj-atama').innerHTML = atamaAt = h; }
+    shita(m, j); const z = el('kj-azur'); if (z) z.hidden = !m.s.pays.genkin;
+  }
+  function shita(m, j) { // 知らせ・断り・終える釦。会計の画面と、お預かりを打つ画面で同じ
+    if (j.ue !== ueAt) el('kj-ue').innerHTML = ueAt = j.ue; { const h = nashiji(); if (h !== nashiAt) el('kj-nashi').innerHTML = nashiAt = h; } set('kj-msg', j.msg);
     el('kj-ue').className = uecl(j); el('kj-msg').className = j.aka ? 'err' : 'mut'; el('kj-msg').setAttribute('role', j.role); document.getElementById('kj-fin').disabled = !m.ok; document.getElementById('kj-shirase').innerHTML = shirase(m);
-    const z = document.getElementById('kj-azur'); if (z) z.hidden = !m.s.pays.genkin;
+  }
+
+  /* お預かりを打つ画面（定め＝docs/regi-2b.md・絵39） */
+  let shin = false, koe = false, kouhoAt = ''; // shin＝次の数字は前の額を消して始める。koe＝7桁を超えた
+  const utsuji = (m) => { const j = ji(m); return koe ? { ...j, msg: '9,999,999円までです', aka: true } : j; };
+  const kouhoji = (m) => { const g = m.s.pays.genkin, a = num(K.azu); return [[g, 'ちょうど'], ...kouho(g).map((n) => [n, yen(n)])].map(([n, t]) => `<button type="button" class="b ${a === n ? 'sel' : ''}" aria-pressed="${a === n}" data-a="kbkouho" data-v="${n}">${a === n ? '✓ ' : ''}${t}</button>`).join(''); };
+  function ban() {
+    if (!el('kj-ban')) { shin = true; koe = false; ask = err = ''; } // この画面に入った時だけ。居る間の描き直しでは変えない
+    const m = miru(), j = utsuji(m), p = m.s.pays;
+    return `<div class="rj ba">${top_('お預かりを打つ', btn('‹ 会計へ戻る', 'kbmodoru'))}<div id="kj-shirase">${shirase(m)}</div>
+<section class="ba1" aria-label="お金"><b class="kt" id="kj-na">${meimei() || '—'}</b><div class="kg2"><span>合計（税込）</span><b>${yen(m.g.total)}</b></div>${KS.filter(([k]) => k !== 'genkin' && p[k]).map(([k, n]) => `<div class="kg2 bh"><span>${n}</span><b>${yen(-p[k])}</b></div>`).join('')}
+<div class="bd bs"><span>現金でもらう額</span><b id="kj-gen">${yen(p.genkin)}</b></div>
+<div class="bd bz"><label for="kj-azu">お預かり</label><input class="ip" id="kj-azu" data-kg="azu" data-kane value="${esc(kaneji(K.azu))}" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="¥"></div>
+<div class="bd bo"><span>おつり</span><b id="kj-otsuri">${yen(m.s.otsuri)}</b></div></section>
+<section class="ba2" id="kj-ban" aria-label="数字の釦"><div class="bk" id="kj-kouho">${kouhoAt = kouhoji(m)}</div><div class="bn">${['7', '8', '9', '4', '5', '6', '1', '2', '3', '0', '00'].map((v) => btn(v, 'kbutsu', { v })).join('')}${btn('消す', 'kbutsu', { v: '' }, 'bx')}</div></section>
+<section class="ba3"><div id="kj-nashi" role="status">${nashiAt = nashiji()}</div><div id="kj-ue" class="${uecl(j)}" role="status">${ueAt = j.ue}</div><p id="kj-msg" class="${j.aka ? 'err' : 'mut'}" role="${j.role}">${esc(j.msg)}</p>
+<button type="button" class="b k big" data-a="kowaru" id="kj-fin" ${m.ok ? '' : 'disabled'}>会計を終える</button></section></div>`;
+  }
+  function kaeruBan() { // 数字の釦は作り直さない＝続けて押した数字を落とさない
+    const m = miru(), h = kouhoji(m), na = meimei() || '—';
+    if (h !== kouhoAt) el('kj-kouho').innerHTML = kouhoAt = h; if (el('kj-na').innerHTML !== na) el('kj-na').innerHTML = na;
+    set('kj-gen', yen(m.s.pays.genkin)); set('kj-otsuri', yen(m.s.otsuri)); shita(m, utsuji(m));
+  }
+  function utsu(azu, s) { // 釦で額を変える
+    K.azu = azu; shin = s; ask = err = ''; nokosu();
+    const t = el('kj-azu'); t.blur(); t.value = kaneji(azu); kaeruBan(); // 欄に居ると、スマホの鍵盤が数字の釦にかぶる
   }
   const owari = (id) => {
     const s = x.S().sales.find((v) => v.id === id); if (!s) return null;
@@ -130,6 +162,8 @@ ${btn(ask === 'yame' ? (nasi() ? '本当にやめる' : '本当にやめる（�
   };
   const view = (R) => {
     if (R.z) { const h = owari(R.z); if (h) return h; }
+    if (R.a && K && miru().s.pays.genkin > 0) return ban();
+    if (R.a) { history.replaceState(null, '', '#reji/k'); R.a = false; R.k = true; } // 現金の無い会計では打てない
     if (R.k && K) return kaikei();
     return top_('レジ', btn('会計する', 'khajime', {}, 'k')) + `<div class="stack">${K ? `<section class="card now1"><h3>途中の会計</h3><div class="row f"><div class="g"><b>${meimei() || '—'}</b></div>${btn('続ける', 'ktsuzuku', {}, 'k')}</div></section>` : ''}${machiCard()}</div>`;
   };
@@ -175,7 +209,7 @@ ${btn(ask === 'yame' ? (nasi() ? '本当にやめる' : '本当にやめる（�
     atarashiku({ bookingId: id, custId: b.custId ? null : custId, moto: { staffId: b.staffId ?? null, menuId: b.menuId ?? null, custId: b.custId || null }, lines: [{ src: 'bk', menuId: b.menuId, qty: 1, staffId: b.staffId }] });
     Object.assign(K.lines[0], ima(K.lines[0])); K.lines[0].name = String(K.lines[0].name ?? ''); nokosu(); x.go('reji/k');
   }
-  function mitemiru(id) { if (!id) return; const s = x.S().sales.find((v) => v.bookingId === id); if (K?.bookingId === id) suteru(); if (s) x.go('reji/z/' + s.id, location.hash === '#reji/k'); else x.go('reji'); }
+  function mitemiru(id) { if (!id) return; const s = x.S().sales.find((v) => v.bookingId === id); if (K?.bookingId === id) suteru(); if (s) x.go('reji/z/' + s.id, kochi()); else x.go('reji'); }
   const uchikake = () => { if (!x.dirty()) return false; x.P().leave = true; x.draw(true); return true; }; // 予約の窓が打ちかけなら動かない
   const modoru = () => { ask = err = ''; x.go('reji/k'); }; // 離れる前の「もう一度押すと」を残さない
   const A = {
@@ -218,6 +252,12 @@ ${btn(ask === 'yame' ? (nasi() ? '本当にやめる' : '本当にやめる（�
       if (d.i === null) K.lines.push(l); else K.lines[d.i] = l; ask = err = ''; nokosu(); x.shut();
     },
     kpay: (d) => kaeta(() => { Object.assign(K, oshita(K.on, K.gaku, d.v)); if (!K.on.includes('genkin')) K.azu = ''; }),
+    kbhairu: () => { x.tomeru(MACHI); x.go('reji/a'); }, kbmodoru: () => { x.tomeru(MACHI); ask = err = ''; x.go('reji/k', true); },
+    kbkouho: (d) => { koe = false; utsu(d.v, true); },
+    kbutsu: (d) => {
+      const mae = shin || !/^\d*$/.test(K.azu) ? '' : K.azu, n = d.v ? (mae + d.v).replace(/^0+(?=\d)/, '') : mae.slice(0, -1);
+      koe = n.length > 7; utsu(koe ? K.azu : n, false);
+    },
     katarashi: () => kaeta(() => K.lines.forEach((l) => { const i = chigau(l); if (i) Object.assign(l, i); })),
     kowaru: async () => {
       const m = miru(); if (!m.ok) return x.draw();
@@ -236,11 +276,11 @@ ${btn(ask === 'yame' ? (nasi() ? '本当にやめる' : '本当にやめる（�
   const wakeru = () => { const { i } = x.P().d, l = i === null ? null : K.lines[i]; return l?.src === 'menu' && l.qty >= 2 ? l : null; };
   const kotowaru = (t) => { x.P().err = t; x.draw(true); };
   return {
-    view, PN, A, yomu, suteru, machi, chu: (R) => R.v === 'reji' && R.k && !!K,
+    view, PN, A, yomu, suteru, machi, chu: (R) => R.v === 'reji' && (R.k || R.a) && !!K,
     locked: (e) => lock && !!e.closest('.rj,.rz'),
-    input: (t) => { if (!K) return; const k = t.dataset.kg; if (k === 'azu') K.azu = raku(t.value); else K.gaku[k] = raku(t.value); err = ''; nokosu(); kaeru(); },
+    input: (t) => { if (!K) return; const k = t.dataset.kg; shin = koe = false; if (k === 'azu') K.azu = raku(t.value); else K.gaku[k] = raku(t.value); err = ''; nokosu(); kaeru(); },
     utta: (f, v) => { const P = x.P(); if (P.d[f] === v) return; P.d[f] = v; P.err = ''; P.sameId = null; document.querySelector('.pf .err')?.remove(); document.querySelector('#onaji').innerHTML = ''; }, // 窓は描き直さない＝変換中の字と欄を残す
-    hoka: () => { if (document.activeElement?.dataset?.kg) { kaeru(); return true; } return false; }, // 別の窓の保存が来た時、打っている間は欄を作り直さない
+    hoka: () => { if (el('kj-ban') || document.activeElement?.dataset?.kg) { kaeru(); return true; } return false; }, // 別の窓の保存が来た時、打っている間は欄を作り直さない
     kesu: () => { suteru(); },
   };
 }
