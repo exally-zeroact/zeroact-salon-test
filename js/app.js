@@ -191,10 +191,16 @@ function parse() {
 const go = (h, rep) => { const wasP = history.state?.p; P = null; history[wasP || rep ? 'replaceState' : 'pushState'](null, '', '#' + h); R = parse(); draw(); scrollTo(0, 0); };
 const open = (p) => { const re = history.state?.p; P = p; P.snap = JSON.stringify(p.d); history[re ? 'replaceState' : 'pushState']({ p: 1 }, ''); draw(); };
 const dirty = () => P && P.snap && P.k !== 'kkyaku' && JSON.stringify(P.d) !== P.snap;
-const shut = () => { if (['kkyaku', 'kshin', 'ktan'].includes(P?.k)) tomeru(800); P = null; draw(); if (history.state?.p) history.back(); };
+const shut = () => { if (['kkyaku', 'kshin', 'ktan'].includes(P?.k)) tomeru(800); soko(); P = null; draw(); if (history.state?.p) history.back(); };
 // 続けて押した2打目を、画面のどこでも捨てる（定め＝docs/regi-2a3b.md）。戻る釦は止めない
 let sute = false, suteT; const tomeru = (ms) => { clearTimeout(suteT); sute = ms > 0; if (sute) suteT = setTimeout(() => { sute = false; }, ms); };
-addEventListener('click', (e) => { if (sute) { e.preventDefault(); e.stopPropagation(); } }, true);
+// 窓を閉じた押しと同じ所（24px 以内）の2打目は、窓の下にあった物（カレンダーの空きなど）を押させない。別の所はすぐ押せる
+let oshi = null, ato = null, atoT; const soko = () => { ato = oshi; clearTimeout(atoT); atoT = setTimeout(() => { ato = null; }, 800); };
+addEventListener('click', (e) => {
+  if (sute || (ato && e.detail && Math.hypot(e.clientX - ato.x, e.clientY - ato.y) <= 24)) { e.preventDefault(); e.stopPropagation(); return; }
+  ato = null; // 別の所を押したら、もう2打目ではない
+  oshi = e.detail ? { x: e.clientX, y: e.clientY } : null; // 0＝キーボードや読み上げの押し（場所が無い）
+}, true);
 addEventListener('popstate', () => { if (P && !history.state?.p) { if (dirty()) { history.pushState({ p: 1 }, ''); P.leave = true; return draw(true); } P = null; } else if (!P && history.state?.p) history.replaceState(null, ''); const v = R.v; R = parse(); draw(); if (v !== R.v) scrollTo(0, 0); });
 addEventListener('beforeunload', (e) => { if (dirty()) e.preventDefault(); });
 
@@ -223,7 +229,7 @@ async function save(osita) { // osita＝「それでも入れる」を押した�
 function after(r, msg, to, undo) {
   if (r.busy) return;
   if (!r.ok) { if (!P) { draw(); return toast(r.msg); } P.err = r.msg; P.force = r.canForce; P.sameId = r.sameId; P.ask2 = false; return draw(true); }
-  if (to && '#' + to !== location.hash) go(to); else if (P) shut(); else draw();
+  if (to && '#' + to !== location.hash) { soko(); go(to); } else if (P) shut(); else draw();
   toast(msg, undo);
 }
 const stat = async (id, v, msg) => { const o = S.bookings.find((b) => b.id === id)?.status; after(await run('setStatus', { id, status: v }), msg, null, async () => after(await run('setStatus', { id, status: o }), '元に戻しました')); };
