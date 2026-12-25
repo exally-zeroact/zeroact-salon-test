@@ -198,7 +198,9 @@ try {
     await p.evaluate(() => { const k = JSON.parse(sessionStorage.getItem('salon-kaikei')); delete k.betsu; delete k.custId; sessionStorage.setItem('salon-kaikei', JSON.stringify(k)); }); await p.reload(); await card(); is(N + '古い会計中も読める', (await K()).bookingId === 's300' && await fin.isEnabled());
     await kaku("s.staff.find((v) => v.id === 'b').del = true"); await p.waitForTimeout(150); is(N + '外した担当の予約も会計できる', await fin.isEnabled() && await ue.innerText() === ''); { const u = await owaru(); is(N + '外した担当のまま終わる', u.bookingId === 's300' && u.staffId === 'b' && u.total === 14300); } await c.close();
   }
-  await Promise.all([sawaru(), ...[[280, 653], [320, 568], [375, 667], [390, 844], [440, 956], [667, 375], [820, 1180], [1180, 820], [1366, 1000]].map(async ([w, h]) => {
+  // 同時に開く画面は6つまで。11〜16 では WebKit が釦を待つ間に時間切れになる
+  const narabi = async (l) => { const it = l[Symbol.iterator](); await Promise.all(Array.from({ length: 6 }, async () => { for (const f of it) await f(); })); };
+  await narabi([sawaru, reji, ...[[280, 653], [320, 568], [375, 667], [390, 844], [440, 956], [667, 375], [820, 1180], [1180, 820], [1366, 1000]].map(([w, h]) => async () => {
     const [p, ctx] = await mk(w, h); const id = (await st(p)).bookings.find((x) => x.date === '2027-03-20').id;
     for (const v of ['home', 'cal/day/2027-03-17', 'cal/week/2027-03-17', 'cal/month/2027-03-17', 'kar', 'kar/c25', 'set/menu', 'set/staff', 'set/shop', 'reji']) { await p.goto(url + '#' + v); await p.waitForTimeout(80); const o = await p.evaluate(look); is(`${w} ${v}`, !o.length, o.join(' ／ ')); if (shots && [375, 1366, 820].includes(w)) await p.screenshot({ path: `${shots}/${w}_${v.replaceAll('/', '-')}.png` }); }
     for (const [v, q, n] of [['cal/day/2027-03-20', '.top [data-a=new]', 'new'], ['cal/day/2027-03-20', `.ev[data-id="${id}"]`, 'edit'], ['kar', '[data-a=cnew]', 'cust'], ['set/menu', '.mr:nth-of-type(2)', 'menu'], ['set/staff', '.day[data-d="2027-03-19"]', 'shift'], ['set/staff', '[data-a=staff]', 'staff'], ['set/shop', '[data-a=shop]', 'shop'], ['set/shop', '[data-a=reset]', 'reset'], ['home', '[data-a=qr]', 'qr']]) { await p.goto(url + '#' + v); await p.locator(q).first().evaluate((e) => e.click()); await p.locator('.pn').waitFor(); const o = await p.evaluate(look); is(`${w} 窓 ${n}`, !o.length, o.join(' ／ ')); if (shots && [375, 1366].includes(w)) await p.screenshot({ path: `${shots}/${w}_w-${n}.png` }); await p.locator('.x').click(); await p.waitForTimeout(120); }
@@ -207,9 +209,10 @@ try {
       const o = await p.evaluate(look); is(`${w} レジ ${t}`, !o.length, o.join(' ／ ')); if (shots && [375, 1366, 820].includes(w)) await p.screenshot({ path: `${shots}/${w}_reji-${t}.png`, fullPage: true });
     }
     await ctx.close();
-  }), reji()]);
-  await Promise.all([wake(280, 653), wake(375, 667), wake(390, 844), wake(820, 1180), wake(1366, 1000), nashi(280, 653), nashi(375, 667), nashi(1366, 1000)]); // 上と同時に走らせると WebKit で画面が16になり、釦を待つ間に時間が切れる
-  await Promise.all([kai(280, 653), kai(390, 844), kai(820, 1180), kai(1366, 1000)]);
+  }),
+    ...[[280, 653], [375, 667], [390, 844], [820, 1180], [1366, 1000]].map((v) => () => wake(...v)),
+    ...[[280, 653], [375, 667], [1366, 1000]].map((v) => () => nashi(...v)),
+    ...[[280, 653], [390, 844], [820, 1180], [1366, 1000]].map((v) => () => kai(...v))]);
   { const [p, c] = await mk(1366, 1000); await p.goto(url + '#cal/day/2027-03-17'); await p.locator('.ev').first().waitFor(); is('今の線が出る', await p.locator('.now').count() === 3 && await p.locator('.nw').count() === 1); await c.close(); }
   { const [p, c] = await mk(390, 844); is('QRは最初は出ない', await p.locator('.qr').count() === 0); { const [x, y] = await Promise.all(['予約を入れる', 'QRを出す'].map((n) => p.getByRole('button', { name: n, exact: true }).boundingBox())); is('QRを出すは予約を入れるの右', Math.abs(x.y - y.y) < 2 && y.x >= x.x + x.width); } await p.getByRole('button', { name: 'QRを出す' }).click(); is('押すとQRが出る', await p.locator('.pn .qr').isVisible()); await p.locator('.pf .k').click(); await p.locator('.pn').waitFor({ state: 'detached' }); is('閉じるとQRは消える', await p.locator('.qr').count() === 0); await p.waitForTimeout(150); await p.getByRole('button', { name: 'QRを出す' }).click(); await p.goBack(); await p.locator('.pn').waitFor({ state: 'detached' }); is('戻るでも閉じる', await p.locator('.qr').count() === 0); await c.close(); }
   { const [p, c] = await mk(390, 844); await p.goto(url + '#kar'); const nm = () => p.locator('.lr').count(), ks = p.locator('.ks .b:visible'), all = await nm(); is('スマホは10の行だけ', await ks.count() === 10); await ks.first().click(); const a = await nm(); is('あ行で絞れる', a > 0 && a < all); await p.fill('#q', 'さき'); is('探す時は行の絞りを外す', /ささき/.test(await p.locator('.lr').first().innerText()) && await ks.count() === 0); is('当たった字に色', await p.locator('.lr mark').first().innerText() === 'さき'); is('人数が出る', await p.locator('.qn').innerText() === await nm() + '人');
