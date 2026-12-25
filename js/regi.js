@@ -210,6 +210,9 @@ export function modosu(st, a) {
   s.saihakko = [...s.saihakko, { date: a.today, time: a.now, shop: null }];
   return { ok: true };
 }
+// 店の写し h に足りない物。レシートと領収書で同じ1本
+const tari = (h) => h.toroku === null ? 'toroku' : h.toroku && !h.addr.trim() && !h.tel.trim() ? 'mise' : null;
+const harai = (s) => ['point', 'qr', 'card', 'genkin'].filter((k) => s.pays[k]).map((k) => [PNAME[k], s.pays[k]]); // 現金を最後に＝レシートはお預かり・おつりが続く
 // レシートに出す物（定め＝docs/regi-2c2.md）。会計に残った物だけから作る＝今の設定やメニューは見ない。s は okSale を通った会計
 export function reshito(s) {
   const u = tsukau(s), h = u.shop;
@@ -222,8 +225,47 @@ export function reshito(s) {
   }
   if (gyo.reduce((n, g) => n + g.gaku, 0) !== s.total) return yome;
   return { ok: true, name: h.name, addr: h.addr, tel: h.tel, toroku: h.toroku || '', gyo: gyo.map(({ name, qty, gaku }) => ({ name, qty, gaku })), total: s.total, tax: s.tax,
-    pays: ['point', 'qr', 'card', 'genkin'].filter((k) => s.pays[k]).map((k) => [PNAME[k], s.pays[k]]), // 現金を最後に＝お預かり・おつりが続く
-    azukari: s.azukari, otsuri: s.otsuri, dashi: u.dashi, tarinai: h.toroku === null ? 'toroku' : h.toroku && !h.addr.trim() && !h.tel.trim() ? 'mise' : null };
+    pays: harai(s),
+    azukari: s.azukari, otsuri: s.otsuri, dashi: u.dashi, tarinai: tari(h) };
+}
+// 領収書（定め＝docs/regi-2c3a.md）。控え sale.ryoshu は末へ足すだけ。mae＝前のを客に渡したか（1枚目は null）
+const KEI = ['様', '御中'], JI = 40, ji = (v) => typeof v === 'string' ? v.trim() : '';
+const okHikae = (r, i) => !!r && isDate(r.date) && int(r.time, 0, 1439) && typeof r.atena === 'string' && r.atena.length <= JI && KEI.includes(r.kei) && typeof r.tadashi === 'string' && !!r.tadashi.trim() && r.tadashi.length <= JI && (i ? typeof r.mae === 'boolean' : r.mae === null) && okSha(r.shop);
+export const ryoshuOf = (s) => s.ryoshu === undefined ? [] : Array.isArray(s.ryoshu) && s.ryoshu.every(okHikae) ? s.ryoshu : null; // null＝壊れ
+export function ryoshuDaseru(s) { // 釦と保存で同じ1本
+  if (!okSale(s)) return ng('この会計は読めません。領収書は出していません。');
+  const e = reshito(s);
+  if (!e.ok) return e;
+  if (s.total < 1) return ng('受け取ったお金が無いので、領収書は出せません。');
+  if (s.pays.point) return ng('ポイントで払った会計の領収書は、まだ出せません。');
+  return ryoshuOf(s) ? { ok: true } : ng('領収書の控えを読めません。');
+}
+export function tadashiHajime(s) {
+  const a = (k) => s.lines.some((l) => l.src !== 'disc' && l.price * l.qty && l.kbn === k);
+  return [a('sejutsu') && '美容代', a('shohin') && '商品代'].filter(Boolean).join('・');
+}
+export function ryoshuKami(s, n) { // n 枚目（1から）。控えと会計だけから作る＝今の設定は見ない
+  const l = okSale(s) ? ryoshuOf(s) : null, r = l?.[n - 1];
+  if (!r) return ng('領収書を読めません。');
+  const sai = l.slice(0, n).some((v) => v.mae === true), { name, addr, tel, toroku } = r.shop; // 1度でも渡っていれば、後は全部「再発行」
+  return { ok: true, name, addr, tel, toroku: toroku || '', date: s.date, hakko: sai || r.date !== s.date ? r.date : null, sai, atena: r.atena, kei: r.kei, tadashi: r.tadashi, total: s.total, tax: s.tax, pays: harai(s), tarinai: tari(r.shop) };
+}
+export function ryoshuDasu(st, a) { // a.today・a.now は保存の時の時計
+  const s = st.sales.find((v) => v?.id === a.id);
+  if (!okSale(s)) return ng('この会計は読めません。領収書は出していません。');
+  const kazu = Array.isArray(s.ryoshu) ? s.ryoshu.length : 0;
+  if (kazu !== a.kazu) return ng('ほかの画面で領収書を出しています。開き直して確かめてください。');
+  const d = ryoshuDaseru(s);
+  if (!d.ok) return d;
+  const shop = tsukau(s).shop, atena = ji(a.atena), tadashi = ji(ji(a.tadashi).replace(/として$/, ''));
+  if (!onaji(shop, a.shop)) return ng('レシートが出し直されています。開き直して確かめてください。');
+  if (atena.length > JI) return ng('宛名は40字までで入れてください。');
+  if (!tadashi) return ng('但し書きを入れてください。');
+  if (tadashi.length > JI) return ng('但し書きは40字までで入れてください。');
+  if (!KEI.includes(a.kei)) return ng('敬称を選んでください。');
+  if (kazu && typeof a.mae !== 'boolean') return ng('前の領収書を渡したか選んでください。');
+  s.ryoshu = [...(s.ryoshu ?? []), { date: a.today, time: a.now, atena, kei: a.kei, tadashi, mae: kazu ? a.mae : null, shop: { ...shop } }];
+  return { ok: true };
 }
 // 収入印紙の知らせを出すか：現金・QR・カードで5万円以上（ポイントは受け取ったお金でないので足さない。国税庁 No.7105）
 export const inshi = (s) => s.pays.genkin + s.pays.qr + s.pays.card >= 50000;
