@@ -1087,6 +1087,14 @@ await t('3b3a 乱数：行の増減でも、通した物は必ず保存でき、
     const k = KESHI(b); assert.deepEqual(W(k), [false, []]); assert.deepEqual(W(IO(k, IH(k, 1))), [true, [{ ban: 2, date: D3, yen: 8500 }]]);
     for (const toroku of ['', null]) { const s = HS(EK({ shop: { ...MISE, toroku } }), [[0, 5500], [1, 7700], [2, 3300]], CA); assert.equal(W(s)[0], false); s.sales[0].saihakko = [{ date: D3, time: 1, shop: { ...MISE } }]; assert.deepEqual([W(s)[0], KM(s).tarinai, KM(s).dashi], [true, null, D3]); }
   });
+  await t('3d3b：控えを出せるか・今回を足した1万円・保存した1件の番', () => {
+    const X = (st, yen, bans = [0, 1]) => { const x = henHajime(st, 'u1'); assert.ok(x.ok, x.msg); return henMiru(st, x.m, { ...x.d, bans, yen, kata: 'card' }, D3, 800).hikae; }, W = (...a) => X(...a).watasu;
+    assert.deepEqual([X(EK(), 9999), X(EK(), 10000), X(EK(), 99999), X(EK(), null)], [false, true, false, false].map((watasu) => ({ msg: null, watasu })));
+    const a = HS(EK(), [[0, 5500], [1, 2500]], CA); assert.deepEqual([W(a, 1999, [1]), W(a, 2000, [1]), W(KESHI(a), 9000)], [false, true, false]);
+    for (const toroku of ['', null]) assert.deepEqual(X(EK({ shop: { ...MISE, toroku } }), 13200), { msg: null, watasu: false });
+    assert.deepEqual(X(EK({ shop: undefined }), 13200), { msg: 'この会計には、お店の情報が残っていません。', watasu: false }); assert.deepEqual(X(EK({ shop: { ...MISE, name: '' } }), 13200), { msg: 'レシートを読めません。', watasu: false });
+    const B = (st) => apply(st, 'henkinSuru', KA(st, [[2, 100]], CA)).ban; assert.deepEqual([B(EK()), B(a), B(KESHI(a))], [0, 1, 1]);
+  });
 }
-if (n !== 137 || all !== 137) process.exitCode = 1;
-console.log(`会計の決まり ${n}/137`);
+if (n !== 138 || all !== 138) process.exitCode = 1;
+console.log(`会計の決まり ${n}/138`);

@@ -306,6 +306,11 @@ ${suru}<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao &&
     return l('元の会計', yen(r.total), '消えません') + r.mae.map((h) => hgyou(moto, h)).join('') + l('返金の1件', a ? yen(-a.yen) : '—', a ? tsukihi(a.hiku) + 'の分に入ります' : '')
       + `<div class="kg2 kr"><span>だれの売上から</span><span class="hv hdare">${dare}</span></div>` + l('差し引き', yen(a?.sashi));
   };
+  const hwatasu = (r) => (r.hikae.watasu ? '<p class="note">この会計の返金は、合わせて税込1万円以上になります。事業をしているお客さまには、控えを渡します。</p>' : '');
+  const herabu = (r) => { // 控えを選ぶ欄（定め＝docs/regi-3d3b.md）。選びは d に入れない＝打ちかけにも保存する物にもならない
+    const on = x.P().hikae ?? 'suru';
+    return fl('返金の控え', (r.hikae.msg ? `<p class="mut">この会計は、返金の控えを出せません。${r.hikae.msg}</p>` : `<div class="sg w" role="group" id="hn-hk">${[['suru', '印刷する'], ['shinai', '出さない']].map(([k, t]) => `<button type="button" class="b ${on === k ? 'sel' : ''}" aria-pressed="${on === k}" data-a="hnhikae" data-v="${k}">${on === k ? '✓ ' : ''}${t}</button>`).join('')}</div>`) + `<div id="hn-hkn" aria-live="polite">${hwatasu(r)}</div>`);
+  };
   const hbun = () => { // 返す物・打つ所・返金のあと。狭い時は1つの窓に縦に、広い時は左に2枚と右（定め＝docs/regi-3d2h.md）
     const { m, d } = x.P(), { moto } = m, r = hmiru(), harai = KS.filter(([k]) => moto.pays[k] > 0), hoka = r.kata.filter((k) => k.kata !== 'genkin'), tan = HTAN[d.kata];
     const gyo = r.gyo.map((g) => { const on = d.bans.includes(g.ban); return `<button type="button" class="hgy ${on ? 'on' : ''}" data-a="hngyo" data-i="${g.ban}" aria-pressed="${on}"${g.nokori ? '' : ' disabled'}>${hsk(on)}<span class="hna">${esc(g.na)}${g.nokori === g.yen ? '' : `<small>${g.nokori ? '返せる額 ' + yen(g.nokori) : '返せる額はありません'}</small>`}</span><span class="hq">${g.qty}</span><b>${yen(g.yen)}</b></button>`; }).join('');
@@ -314,7 +319,7 @@ ${suru}<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao &&
       `<div class="hn">${m.ire ? `<div class="hre">${hmaeno(m.ire.h, 'hn-mae', `<span>取り消し済み</span> <span>${yen(m.ire.h.yen)}</span>`)}</div><p>${tsukihi(m.ire.date)}の返金として<wbr>入れ直します。</p>` : ''}<div class="knh hnu"><b>${hatama()}</b><span class="mut">${hhi()}</span></div>${fl('返す額', kane('yen', '返す額') + `<p class="mut" id="hn-wari" aria-live="polite">${hwari(r)}</p>`, 'f-yen')}`
       + fl('返し方', `<div class="sg w" role="group">${kata}</div>${harai.length > 1 ? `<p class="mut">${hoka.map((k) => `${PNAME[k.kata]}で返せるのは ${yen(k.ue)} までです。`).join('')}</p><p class="mut">分けて返す時は、1つずつ返金します。</p>` : ''}`)
       + fl('返す訳', era(HWAKE, d.wake, 'wake')) + fl(m.ire ? '返した人' : '返金した人', era(m.hito, d.hito, 'hito'))
-      + (tan && m.ire ? hawase(d.kata, d.tan, 'hn-tan') : tan ? `<button type="button" class="note htn" id="hn-tan" data-a="flip" data-f="tan" aria-pressed="${d.tan}">${hsk(d.tan)}<span><b>${tan[0]}</b><span>このアプリだけでは、<wbr>${tan[1]}<wbr>戻りません。</span></span></button>` : '') + '</div>',
+      + (tan && m.ire ? hawase(d.kata, d.tan, 'hn-tan') : tan ? `<button type="button" class="note htn" id="hn-tan" data-a="flip" data-f="tan" aria-pressed="${d.tan}">${hsk(d.tan)}<span><b>${tan[0]}</b><span>このアプリだけでは、<wbr>${tan[1]}<wbr>戻りません。</span></span></button>` : '') + herabu(r) + '</div>',
       `<div class="hn"><h3>返金のあと</h3><div id="hn-ato" aria-live="polite">${hato(r, moto)}</div>${m.ire ? HKAESU : ''}</div>`];
   };
   const hnokoru = () => `<p class="mut hnk">${hire() ? '前の返金と、<wbr>取り消した人・時刻も<wbr>残ります。' : 'だれが、いつ、<wbr>いくら返したかが<wbr>残ります。'}</p>`, hdai = () => (hire() ? '返金の入れ直し' : '返金');
@@ -322,15 +327,15 @@ ${suru}<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao &&
   const henHidari = () => { const [erabu, , ato] = hbun(); return top_(hdai(), btn('‹ 会計を直すへ戻る', 'hnmodoru')) + `<div class="stack"><section class="card">${erabu}</section><section class="card">${ato}${hnokoru()}</section></div>`; };
   function hen() { // 額を打っている間。欄は作り直さない。打った額は字で来るので数に直す
     const p = x.P(); p.d = henYen(p.d, num(p.d.yen) ?? p.d.yen);
-    const r = hmiru(), t = el('hn-tan'); el('hn-wari').innerHTML = hwari(r); el('hn-ato').innerHTML = hato(r, p.m.moto); set('hn-osu', hosu(p.d));
+    const r = hmiru(), t = el('hn-tan'); el('hn-wari').innerHTML = hwari(r); el('hn-ato').innerHTML = hato(r, p.m.moto); el('hn-hkn').innerHTML = hwatasu(r); set('hn-osu', hosu(p.d));
     if (t) { t.setAttribute('aria-pressed', 'false'); t.querySelector('.sk').textContent = ''; }
   }
   const henKae = (d) => { const p = x.P(); p.d = d; p.err = ''; p.leave = false; x.draw(true); };
   async function henHozon() {
-    const p = x.P(), r = henOsu(henMiru(x.S(), p.m, p.d, x.today(), x.now()), p.m, p.d, p.mieta); if (!r.ok) { p.err = r.msg; return x.draw(true); }
+    const p = x.P(), miru = henMiru(x.S(), p.m, p.d, x.today(), x.now()), r = henOsu(miru, p.m, p.d, p.mieta); if (!r.ok) { p.err = r.msg; return x.draw(true); }
     x.tomeru(MACHI);
     const v = await x.run('henkinSuru', r.a); if (v.busy) return;
-    if (v.ok) { if (x.P() === p) x.shut(); else x.draw(true); return x.toast(p.m.ire ? '返金を入れ直しました' : '返金しました'); }
+    if (v.ok) { if (x.P() !== p) x.draw(true); else if (p.hikae === 'shinai' || miru.hikae.msg) x.shut(); else { x.go(`reji/h/${p.m.moto.id}/${v.ban}`); x.tomeru(MACHI); } return x.toast(p.m.ire ? '返金を入れ直しました' : '返金しました'); }
     if (x.P() !== p) { x.toast(v.msg); if (x.yominaosu()) x.draw(true); return; } // 保存の間に窓を閉じた
     p.err = v.msg; if (x.yominaosu()) { x.draw(true); x.tomeru(MACHI); }
   }
@@ -476,6 +481,7 @@ ${suru}<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao &&
     hnmodoru: () => A.knaku({ id: x.P().m.moto.id }),
     hngyo: (d) => henKae(henErabu(x.P().m, x.P().d, +d.i)),
     hnkata: (d) => henKae(henKata(x.P().d, d.v)),
+    hnhikae: (d) => { const p = x.P(); p.hikae = d.v; p.leave = false; x.draw(true); },
     hnosu: () => henHozon(),
     hyhiraku: (d) => { const p = x.P(); if (x.dirty()) { p.leave = true; return x.draw(true); } const r = yameHajime(x.S(), d.id, { kazu: +d.kazu, nao: +d.nao }); if (!r.ok) { if (!p || x.yoko()) return x.toast(r.msg); p.err = r.msg; return x.draw(true); } x.open({ k: 'khyame', m: r.m, d: r.d }); x.tomeru(MACHI); },
     hyosu: () => hyHozon(),

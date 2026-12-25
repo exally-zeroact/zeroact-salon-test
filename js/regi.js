@@ -638,7 +638,7 @@ export function henkinSuru(st, a) {
   const henkin = [...(s.henkin ?? []), { nao: ato.length, date, time, hitoId: hito.id, hitoName: hito.name, wake: a.wake, gyo, kata: a.kata, ...settei, ...(ire && { moto: a.moto }) }];
   if (!henkinOf({ ...s, henkin })) return ng('この会計は読めません。' + NAI); // 読めない返金を、自分で書かない
   s.henkin = henkin;
-  return { ok: true };
+  return { ok: true, ban: henkin.length - 1 }; // 控えの画面へ移る時の番（定め＝docs/regi-3d3b.md）。後から数えると、別のタブの1件を開く
 }
 // 最後の生きている返金を取り消す（定め＝docs/regi-3c2b.md）。消さずに印を足す。行や額が合わない会計も立て直せるように、形だけを見る
 const TORINAI = '取り消していません。';
@@ -740,10 +740,11 @@ export function henMiru(st, m, d, kyou, ima) {
   const { moto } = m, na = gname(m, { gyo: moto.lines.map((l, i) => ({ ...l, i })) }), ue = kaeseruKata(moto), settei = m.ire ? { dare: m.ire.dare, hi: m.ire.hi } : henkinSettei(st.shop);
   const gyo = kaeseru(moto).map(({ ban, nokori }) => { const l = moto.lines[ban]; return { ban, na: na.get(ban), qty: l.qty, yen: l.price * l.qty, nokori }; });
   const w = henkinWake(moto, d.bans, d.yen), k = w.ok && d.kata && d.yen > ue[d.kata] ? kataKoe(d.kata, ue[d.kata]) : w;
-  const wake = k.ok ? k.gyo.map((g) => ({ ...g, na: na.get(g.ban) })) : [];
+  const wake = k.ok ? k.gyo.map((g) => ({ ...g, na: na.get(g.ban) })) : [], ato = k.ok && settei && today >= moto.date ? henAto(m, k.gyo, settei, today, now) : null, u = tsukau(moto);
   return {
+    hikae: { msg: u.ok ? null : u.msg, watasu: !!(u.ok && u.shop.toroku) && Number.isInteger(ato?.sashi) && moto.total - ato.sashi >= 10000 }, // 控えを出せるか。watasu＝今回を足した返金の和が1万円以上
     gyo, kata: PAYS.filter((v) => v === 'genkin' || ue[v] > 0).map((v) => ({ kata: v, ue: ue[v] })), wake, msg: k.ok ? null : k.msg, f: k.ok ? null : k.f,
-    total: moto.total, mae: henkinMise(moto).gyo, ato: k.ok && settei && today >= moto.date ? henAto(m, k.gyo, settei, today, now) : null, mita: settei && { date: today, ...settei },
+    total: moto.total, mae: henkinMise(moto).gyo, ato, mita: settei && { date: today, ...settei },
   };
 }
 // 押した時に henkinSuru へ渡す物（定め＝docs/regi-3d2m.md）。mieta＝最後に画面へ描いた mita。押した時に計算し直した物は渡さない
