@@ -1,7 +1,7 @@
 // 会計の決まりに、手で書いた期待値を当てる（定め＝docs/regi-1.md・regi-1b.md）
 import assert from 'node:assert/strict';
 import { apply, addDays } from '../js/ops.js';
-import { calc, goukei, daySales, mikomi, okSale, tantouUri, oshita, shiharai, yoyakuDou, ataru, kouho, nashi as nashiNo, reshito } from '../js/regi.js';
+import { calc, goukei, daySales, mikomi, okSale, tantouUri, oshita, shiharai, yoyakuDou, ataru, kouho, nashi as nashiNo, reshito, inshi } from '../js/regi.js';
 import { sample } from '../js/sample.js';
 let n = 0, all = 0; const t = async (name, f) => { all++; try { await f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const D = '2027-03-17', D2 = '2027-03-18'; // 水・木
@@ -215,5 +215,6 @@ await t('レシート：出せない時', () => {
   for (const h of ['x', 1, {}, { ...MISE, name: ' ' }, { ...MISE, addr: 1 }, { ...MISE, tel: null }, { ...MISE, toroku: 'T1' }, { ...MISE, toroku: undefined }, { ...MISE, toroku: false }, { ...MISE, toroku: ['T0000000000000'] }]) assert.equal(reshito(E24(h)).msg, 'レシートを読めません。', JSON.stringify(h));
   assert.equal(reshito({ ...E24(), total: 16501 }).msg, 'レシートを読めません。');
 });
-if (n !== 39 || all !== 39) process.exitCode = 1;
-console.log(`会計の決まり ${n}/39`);
+await t('収入印紙の知らせの境目', () => { for (const [p, z] of [[{ genkin: 49999 }, false], [{ genkin: 50000 }, true], [{ genkin: 30000, qr: 20000 }, true], [{ genkin: 30000, card: 30000 }, true], [{ card: 60000 }, true], [{ point: 60000 }, false], [{ genkin: 49999, point: 10000 }, false]]) assert.equal(inshi(UR([], 0, 0, p)), z, JSON.stringify(p)); });
+if (n !== 40 || all !== 40) process.exitCode = 1;
+console.log(`会計の決まり ${n}/40`);

@@ -392,9 +392,28 @@ try {
     await oku([], { inv: true, toroku: 'T1234567890123', addr: '町', tel: '' }); await aku('r2'); is(N + '直した後は文だけ・番号は足さない', await ji(note) === '会計した時は、インボイスの登録が未設定でした。このレシートに登録番号は出ません。' && !(await ji(kami)).includes('T123')); await aku('r3'); is(N + '直した後の住所も文だけ', await note.locator('button').count() === 0 && !(await ji(kami)).includes('町'));
     await aku('r1'); is(N + '番号は会計した時のまま', (await ji(kami)).includes('T0000000000000')); await p.locator('.rz .top .k').click(); await p.locator('.rz').waitFor({ state: 'detached' }); is(N + '次の会計へ', await p.evaluate(() => location.hash) === '#reji'); await c.close();
   };
+  const insatsu = async (w, h) => { // レシートの印刷（定め＝docs/regi-2c2p.md）
+    const [p, c] = await mk(w, h), N = '印刷 ' + w + ' ', nagai = 'とても長い名前のトリートメント'.repeat(4), mise = { name: 'サンプルサロン', addr: '見本市中央町1-2-3', tel: '000-000-0000', toroku: 'T0000000000000' };
+    await p.addInitScript(() => { window.PR = 0; window.print = () => { window.PR++; }; });
+    await p.evaluate(([nagai, mise]) => { const s = JSON.parse(localStorage.getItem('salon-touch-1')), sid = s.staff[0].id, cid = s.customers.find((v) => !v.del).id;
+      const u = (id, name, total, tax, pay, custId, shop) => s.sales.push({ id, type: 'uri', date: '2027-03-17', time: 964, bookingId: null, custId, custName: custId ? '石川 美咲' : '', staffId: sid, staffName: '青木', lines: [{ src: 'fee', menuId: null, kbn: 'sejutsu', name, price: total, qty: 1, staffId: sid, staffName: '青木', rate: 10 }], total, tax, pays: { genkin: 0, card: 0, qr: 0, point: 0, ...pay }, azukari: null, otsuri: null, waribiki: 'tantou', shop });
+      u('p1', nagai, 9999999, 909090, { card: 9999999 }, cid, { ...mise, name: nagai, addr: nagai }); u('p2', '追加', 49999, 4545, { card: 49999 }, null, mise); u('p3', '追加', 50000, 4545, { qr: 50000 }, null, undefined); localStorage.setItem('salon-touch-1', JSON.stringify(s)); }, [nagai, mise]);
+    await p.reload(); const aku = async (id) => { await p.goto(url + '#reji/z/' + id); await p.locator('.rz').waitFor(); await p.waitForTimeout(80); }, naka = () => p.evaluate(() => [document.querySelector('#kami').innerHTML, document.body.classList.contains('insatsu'), document.documentElement.outerHTML.includes('@page')]);
+    const nai = async () => { const v = await naka(); return v[0] === '' && !v[1] && !v[2]; }, k = p.locator('[data-a=kinsatsu]'), fuda = async () => (await p.locator('.rzp').innerText()).replace(/\s+/g, ' ');
+    is(N + 'ほかの画面には紙も @page も無い', await nai()); await aku('p1'); is(N + '5万円の知らせとあとからの文', /収入印紙がいることがあります/.test(await fuda()) && /予約やカルテから出せます/.test(await fuda()), await fuda()); { const o = await p.evaluate(look); is(N + 'はみ出し', !o.length, o.join(' ／ ')); } if (shots) await p.screenshot({ path: `${shots}/${w}_insatsu.png`, fullPage: true });
+    is(N + '紙は画面と同じ中身・画面では見えない', await p.evaluate(() => document.querySelector('#kami .kmi').innerHTML === document.querySelector('.kami').innerHTML && getComputedStyle(document.querySelector('#kami')).display === 'none'));
+    await k.dblclick(); is(N + '2度押しでも印刷は1回', await p.evaluate(() => window.PR) === 1); await p.waitForTimeout(900); await k.click(); is(N + '間を置けば、もう1度印刷できる', await p.evaluate(() => window.PR) === 2); await p.waitForTimeout(900);
+    await p.evaluate(() => { const t = document.createElement('div'); t.className = 'toast'; t.textContent = 'お知らせ'; document.body.append(t); }); await p.emulateMedia({ media: 'print' });
+    for (const [pw, saidai] of [[219, 219], [302, 303], [794, 303]]) { await p.setViewportSize({ width: pw, height: 1000 }); const o = await p.evaluate(() => { const v = (q) => getComputedStyle(document.querySelector(q)).display, r = document.querySelector('#kami').getBoundingClientRect(); let l = 1e9, m = -1; const w = document.createTreeWalker(document.querySelector('#kami .kmi'), 4); while (w.nextNode()) { const g = document.createRange(); g.selectNodeContents(w.currentNode); for (const x of g.getClientRects()) if (x.width) { l = Math.min(l, x.left); m = Math.max(m, x.right); } } const go = [...document.querySelectorAll('#kami b')].every((e) => { const g = document.createRange(); g.selectNodeContents(e); return g.getClientRects().length === 1; }); return { app: v('#app'), toast: v('.toast'), kami: v('#kami'), l: l - r.left, m: r.right - m, w: r.width, naka: Math.abs(r.left - (innerWidth - r.right)), yoko: document.documentElement.scrollWidth <= innerWidth, go }; });
+      is(N + pw + 'px の紙', o.app === 'none' && o.toast === 'none' && o.kami === 'block' && o.l >= 18.5 && o.m >= 18.5 && o.w <= saidai && o.naka < 1.5 && o.yoko && o.go, JSON.stringify(o)); if (shots) await p.screenshot({ path: `${shots}/${w}_kami-${pw}.png` }); }
+    await p.emulateMedia({ media: null }); await p.setViewportSize({ width: w, height: h });
+    await aku('p2'); is(N + '名前の無い会計の文・49,999 は知らせなし', /この画面で印刷してください/.test(await fuda()) && !/印紙/.test(await fuda()), await fuda()); is(N + '紙は今の会計だけ', await p.evaluate(() => /¥49,999/.test(document.querySelector('#kami').textContent) && !/9,999,999/.test(document.querySelector('#kami').textContent)));
+    await aku('p3'); is(N + '出せない会計は釦も紙も無い', await k.count() === 0 && await nai()); await aku('p2'); await p.locator('.rz .top .k').click(); await p.locator('.rz').waitFor({ state: 'detached' }); is(N + '離れると空', await nai()); await p.emulateMedia({ media: 'print' }); is(N + 'ほかの画面の印刷は今のまま', await p.evaluate(() => getComputedStyle(document.querySelector('#app')).display !== 'none')); await p.emulateMedia({ media: null });
+    await aku('p2'); await p.evaluate(() => { const v = localStorage.getItem('salon-touch-1'); localStorage.setItem('salon-touch-1', '{'); window.dispatchEvent(new StorageEvent('storage', { key: 'salon-touch-1', oldValue: v, newValue: '{' })); }); await p.getByText('中身を読めませんでした').waitFor(); is(N + '壊れた中身では空', await nai()); await c.close();
+  };
   // 同時に開く画面は6つまで。11〜16 では WebKit が釦を待つ間に時間切れになる
   const narabi = async (l) => { const it = l[Symbol.iterator](); await Promise.all(Array.from({ length: process.env.KUMI ? 3 : 6 }, async () => { for (const f of it) await f(); })); };
-  // KUMI=mae,haba,wake,nashi,kai1,kai2,atara1,atara2,sore,kaisu,resi,reshi,ban で一部だけ走らせる（手元で分けて同時に回す時だけ）。一部だけの時は、数が足りないので必ず赤で終わる＝全部の緑の代わりにならない
+  // KUMI=mae,haba,wake,nashi,kai1,kai2,atara1,atara2,sore,kaisu,resi,reshi,insatsu,ban で一部だけ走らせる（手元で分けて同時に回す時だけ）。一部だけの時は、数が足りないので必ず赤で終わる＝全部の緑の代わりにならない
   const KUMI = process.env.KUMI?.split(','), kumi = (n, ...f) => (!KUMI || KUMI.includes(n) ? f : []);
   await narabi([...kumi('mae', sawaru, nidouchi, reji), ...kumi('haba', ...[[280, 653], [320, 568], [375, 667], [390, 844], [440, 956], [667, 375], [820, 1180], [1180, 820], [1366, 1000]].map(([w, h]) => async () => {
     const [p, ctx] = await mk(w, h); const id = (await st(p)).bookings.find((x) => x.date === '2027-03-20').id;
@@ -411,6 +430,7 @@ try {
     ...kumi('kai1', ...[[280, 653], [390, 844]].map((v) => () => kai(...v))),
     ...kumi('kai2', ...[[820, 1180], [1366, 1000]].map((v) => () => kai(...v))),
     ...kumi('reshi', ...[[280, 653], [390, 844], [820, 1180], [1366, 1000]].map((v) => () => reshi(...v))),
+    ...kumi('insatsu', ...[[390, 844], [1366, 1000]].map((v) => () => insatsu(...v))),
     ...kumi('atara1', ...[[280, 653], [667, 375], [390, 844]].map((v) => () => atara(...v))),
     ...kumi('atara2', ...[[820, 1180], [1366, 1000]].map((v) => () => atara(...v))),
     ...kumi('sore', ...[[280, 653], [390, 844], [1366, 1000]].map((v) => () => sore(...v))),
@@ -427,4 +447,4 @@ try {
   { const [p, c] = await mk(390, 844); const f = p.locator('.now1 .rw').first(); is('まで は担当と同じ行', / まで$/.test((await f.locator('.g p').innerText()).trim())); const n = await f.locator('.g b').innerText(); await f.getByRole('button', { name: 'カルテ' }).click(); is('ホームからカルテへ', await p.getByRole('heading', { name: n }).isVisible()); await c.close(); }
   is('JSエラー0', !errs.length, errs.slice(0, 3).join(' | '));
 } catch (e) { bad++; console.log('✗ 途中で止まった ' + e.stack.split('\n').slice(0, 9).join('\n')); }
-await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 1485 ? 1 : 0);
+await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 1515 ? 1 : 0);

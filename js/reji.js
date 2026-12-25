@@ -1,6 +1,6 @@
 // レジの画面（定め＝docs/regi-2a.md・regi-2a2.md・予約なしは regi-2a3g.md）。計算と断りは regi.js だけ＝ここでは足し引きしない。
 // x＝app.js から借りる物（中身 S・窓 P は替わるので、毎回 x.S() で取る）
-import { goukei, shiharai, oshita, calc, yoyakuDou, ataru, nashi, okSale, paid, kbnOf, PNAME, kouho, reshito } from './regi.js';
+import { goukei, shiharai, oshita, calc, yoyakuDou, ataru, nashi, okSale, paid, kbnOf, PNAME, kouho, reshito, inshi } from './regi.js';
 import { num, raku, kaneji, md, hm, nameOf, isDate, telKey, resiOf } from './ops.js';
 const KEY = 'salon-kaikei', KS = Object.entries(PNAME), MACHI = 800;
 const okYen = (n) => Number.isInteger(n) && n >= 0 && n <= 9999999;
@@ -154,6 +154,11 @@ ${btn(ask === 'yame' ? (nasi() ? '本当にやめる' : '本当にやめる（�
     K.azu = azu; shin = s; ask = err = ''; nokosu();
     const t = el('kj-azu'); t.blur(); t.value = kaneji(azu); kaeruBan(); // 欄に居ると、スマホの鍵盤が数字の釦にかぶる
   }
+  const kamiji = (s, e) => { // レシートの中身。画面と印刷で同じ1本
+    const g = (t, v) => `<div class="kg2"><span>${t}</span><b>${yen(v)}</b></div>`; // 紙の1行
+    return `<h3>${esc(e.name)}</h3>${[e.addr, e.tel && '電話 ' + e.tel, e.toroku && '登録番号 ' + e.toroku].filter(Boolean).map((t) => `<p>${esc(t)}</p>`).join('')}<h4>レシート</h4><p class="hi">${s.date.slice(0, 4)}年${md(s.date)}${hm(s.time)}</p>
+<div class="kgy">${e.gyo.map((v) => g(esc(v.name) + (v.qty > 1 ? ' ×' + v.qty : ''), v.gaku)).join('')}</div><div class="kg2 go"><span>合計（税込）</span><b>${yen(e.total)}</b></div>${g('10%対象', e.total) + g('うち消費税', e.tax) + e.pays.map(([n, v]) => g(n, v)).join('')}${e.azukari === null ? '' : g('お預かり', e.azukari) + g('おつり', e.otsuri)}`;
+  };
   const owari = (id) => {
     const s = x.S().sales.find((v) => v.id === id); if (!s) return null;
     if (!okSale(s)) return top_('レジ', '') + `<section class="card"><p class="err">この会計は読めません。</p>${btn('会計待ちへ', 'kmachi')}</section>`;
@@ -162,12 +167,11 @@ ${btn(ask === 'yame' ? (nasi() ? '本当にやめる' : '本当にやめる（�
     const oto = s.azukari === null ? '' : `<div class="ot"><span>おつり</span><b>${yen(s.otsuri)}</b></div>`;
     const uchi = e.ok ? '' : KS.filter(([k]) => s.pays[k]).map(([k, n]) => l(n, s.pays[k])).join('') + (s.azukari === null ? '' : l('お預かり', s.azukari));
     const shirase = !e.ok ? e.msg : e.tarinai === 'toroku' ? '会計した時は、インボイスの登録が未設定でした。このレシートに登録番号は出ません。' : e.tarinai ? '会計した時は、お店の住所も電話も空でした。登録番号のレシートには、お店が分かる物が要ります。' : '';
-    const g = (t, v) => `<div class="kg2"><span>${t}</span><b>${yen(v)}</b></div>`; // 紙の1行
-    const kami = !e.ok ? '' : `<div class="kami"><h3>${esc(e.name)}</h3>${[e.addr, e.tel && '電話 ' + e.tel, e.toroku && '登録番号 ' + e.toroku].filter(Boolean).map((t) => `<p>${esc(t)}</p>`).join('')}<h4>レシート</h4><p class="hi">${s.date.slice(0, 4)}年${md(s.date)}${hm(s.time)}</p>
-<div class="kgy">${e.gyo.map((v) => g(esc(v.name) + (v.qty > 1 ? ' ×' + v.qty : ''), v.gaku)).join('')}</div><div class="kg2 go"><span>合計（税込）</span><b>${yen(e.total)}</b></div>${g('10%対象', e.total) + g('うち消費税', e.tax) + e.pays.map(([n, v]) => g(n, v)).join('')}${e.azukari === null ? '' : g('お預かり', e.azukari) + g('おつり', e.otsuri)}</div>`;
+    const kami = e.ok ? `<div class="kami kmi">${kamiji(s, e)}</div>` : '';
+    const suru = !e.ok ? '' : `<section class="card rzp"><h3>レシート・領収書</h3>${btn('レシートを印刷する', 'kinsatsu')}<p class="mut">${s.bookingId || s.custId ? 'あとからでも、予約やカルテから出せます。' : 'お名前の無い会計は、この画面で印刷してください。'}</p>${inshi(s) ? '<p class="note">5万円以上です。現金・QR・デビットの分は、収入印紙がいることがあります。クレジットの分は、紙に「クレジット」と書けばいりません。</p>' : ''}</section>`;
     return `<div class="rz">${top_('会計が終わりました', btn('次の会計へ', 'kmachi', {}, 'k'))}<section class="card rzk"><div class="rzn"><b>${s.custName ? esc(s.custName) + ' 様' : '名前なし'}</b><span class="mut">担当 ${esc(s.staffName)}・${md(s.date)} ${hm(s.time)}</span></div><div class="g2"><div><span>合計（税込）</span><b class="kei">${yen(s.total)}</b></div>${oto}</div>${uchi}</section>
-<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao ? '設定を直すと、次の会計から載ります。' : ''}</p>${nao ? btn('設定を開く', 'nav', { v: 'set/shop' }) : ''}</div>` : ''}${kami}</section>
-<section class="card rzt"><h3>次の予約</h3>${btn('次の予約を入れる', 'new', s.custId && x.custs().some((c) => c.id === s.custId) ? { c: s.custId } : {})}</section></div>`;
+${suru}<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao ? '設定を直すと、次の会計から載ります。' : ''}</p>${nao ? btn('設定を開く', 'nav', { v: 'set/shop' }) : ''}</div>` : ''}${kami}</section>
+<section class="card rzt${e.ok ? '' : ' un'}"><h3>次の予約</h3>${btn('次の予約を入れる', 'new', s.custId && x.custs().some((c) => c.id === s.custId) ? { c: s.custId } : {})}</section></div>`;
   };
   const view = (R) => {
     if (R.z) { const h = owari(R.z); if (h) return h; }
@@ -233,6 +237,7 @@ ${btn(ask === 'yame' ? (nasi() ? '本当にやめる' : '本当にやめる（�
     kshu: () => x.open({ k: 'ktan', d: { i: null, staffId: K.moto.staffId } }),
     kyoyaku: (d) => { if (K.lines.length && ask !== 'y' + d.id) { ask = 'y' + d.id; return x.draw(); } hiraku(d.id, K.moto.custId); },
     kbetsu: (d) => kaeta(() => K.betsu.push(...d.ids.split(' '))),
+    kinsatsu: () => { x.tomeru(800); window.print(); x.tomeru(800); }, // iPhone は印刷の前に、ほかは窓を閉じた後に戻る＝どちらの2打目も捨てる
     kmachi: () => x.go('reji'), kyameru: () => { suteru(); x.go('reji', true); }, kyame: () => { if (ask !== 'yame') { ask = 'yame'; return x.draw(); } suteru(); x.go('reji', true); },
     kmae: () => { mae = !mae; x.draw(); }, kkbn: (d) => { kbn = d.v; x.draw(); }, kmise: () => { mise = !mise; x.draw(); },
     kmenu: (d) => {
@@ -291,5 +296,6 @@ ${btn(ask === 'yame' ? (nasi() ? '本当にやめる' : '本当にやめる（�
     utta: (f, v) => { const P = x.P(); if (P.d[f] === v) return; P.d[f] = v; P.err = ''; P.sameId = null; document.querySelector('.pf .err')?.remove(); document.querySelector('#onaji').innerHTML = ''; }, // 窓は描き直さない＝変換中の字と欄を残す
     hoka: () => { if (el('kj-ban') || document.activeElement?.dataset?.kg) { kaeru(); return true; } return false; }, // 別の窓の保存が来た時、打っている間は欄を作り直さない
     kesu: () => { suteru(); },
+    insatsu: (R) => { const s = R.v === 'reji' && R.z ? x.S().sales.find((v) => v.id === R.z) : null, e = okSale(s) ? reshito(s) : null; return e?.ok ? `<div class="kmi">${kamiji(s, e)}</div>` : ''; }, // 今の画面で印刷する紙。無ければ ''
   };
 }

@@ -167,14 +167,17 @@ const reji = makeReji({ S: () => S, P: () => P, today: () => today, esc, btn, se
 V.reji = () => reji.view(R); Object.assign(PN, reji.PN);
 
 /* 描く */
+// 印刷の紙（定め＝docs/regi-2c2p.md）。@page は印刷する中身と一緒に出し入れする＝ほかの画面の印刷を変えない
+const kami = (h) => { $('#kami').innerHTML = h && '<style>@page{margin:0}</style>' + h; document.body.classList.toggle('insatsu', !!h); };
 function draw(keep) {
+  kami('');
   ({ today, now } = clock());
   const sc = keep && $('.pb')?.scrollTop, f = keep && document.activeElement?.id;
   const nav = [['home', 'ホーム'], ['cal', '予約'], ['kar', 'お客さま'], ['reji', 'レジ'], ['set', '設定']].map(([k, n]) => `<a href="#${k}" class="${R.v === k ? 'on' : ''}" ${R.v === k ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>${n}</a>`).join('');
   let pn = '';
   if (P) { const [t, b, x] = PN[P.k](); pn = `<div class="veil" data-a="close"></div><section class="pn ${P.k === 'qr' ? 'mid' : ''}" role="dialog" aria-modal="true" aria-label="${esc(t)}"><div class="ph"><h2>${esc(t)}</h2><button type="button" class="x" data-a="close" aria-label="閉じる">×</button></div><div class="pb">${b}</div><div class="pf">${P.leave ? `<p class="note">まだ保存していません。</p>${btn('保存しないで閉じる', 'drop', {}, 'red')}${btn('続きを打つ', 'stay', {}, 'k big')}` : `${P.err ? `<p class="err" role="alert">${esc(P.err)}</p>` : ''}${P.force ? btn('それでも入れる', 'force', {}, 'big') : ''}${x}`}</div></section>`; }
   app.innerHTML = `${SEN === 'prod' ? '' : '<div class="band">テスト版　名前は作り物・入れた物はこの端末の中だけ</div>'}<div id="shell"><nav aria-label="画面"><h1>${esc(S.shop.name)}</h1>${nav}</nav><main ${P ? 'inert' : ''}>${V[R.v]()}</main></div>${pn}`;
-  document.body.style.overflow = P ? 'hidden' : '';
+  kami(reji.insatsu(R)); document.body.style.overflow = P ? 'hidden' : '';
   if (P) { if (keep) { $('.pb').scrollTop = sc; if (f) document.getElementById(f)?.focus(); } else $('.pn .x').focus({ preventScroll: true }); }
 }
 const toast = (t, undo) => { $('.toast')?.remove(); const e = document.createElement('div'); e.className = 'toast'; e.setAttribute('role', 'status'); e.innerHTML = `<span>${esc(t)}</span>${undo ? '<button type="button">元に戻す</button>' : ''}`; if (undo) e.querySelector('button').onclick = () => { e.remove(); undo(); }; document.body.append(e); setTimeout(() => e.remove(), undo ? 8000 : 2600); };
@@ -287,7 +290,7 @@ store.onOther(() => { try { S = store.load(today, now); } catch { return broken(
 setInterval(() => { if (!P && document.activeElement?.id !== 'q' && !reji.chu(R)) { const y = scrollY; draw(); scrollTo(0, y); } }, 60000);
 
 function broken() {
-  P = null; reji.kesu(); app.innerHTML = '<main><div class="card" style="margin-top:40px"><h3>中身を読めませんでした</h3><p style="margin-bottom:14px">この端末に入っている中身が壊れているか、読むのを止められています。勝手には消していません。</p><button type="button" class="b" id="rl">もう一度読む</button> <button type="button" class="b red" id="rs">消して見本に戻す</button></div></main>';
+  P = null; kami(''); reji.kesu(); app.innerHTML = '<main><div class="card" style="margin-top:40px"><h3>中身を読めませんでした</h3><p style="margin-bottom:14px">この端末に入っている中身が壊れているか、読むのを止められています。勝手には消していません。</p><button type="button" class="b" id="rl">もう一度読む</button> <button type="button" class="b red" id="rs">消して見本に戻す</button></div></main>';
   $('#rl').onclick = () => location.reload(); $('#rs').onclick = () => { try { store.reset(today, now); } catch { return toast('戻せませんでした。'); } location.reload(); };
 }
 try { S = store.load(today, now); if (history.state) history.replaceState(null, ''); const k = reji.yomu(); R = parse(); draw(); if (k) toast(k); } catch (e) { if (e.message !== 'broken' && !(e instanceof DOMException)) throw e; broken(); }

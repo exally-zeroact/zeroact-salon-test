@@ -186,6 +186,8 @@ export function reshito(s) {
     pays: ['point', 'qr', 'card', 'genkin'].filter((k) => s.pays[k]).map((k) => [PNAME[k], s.pays[k]]), // 現金を最後に＝お預かり・おつりが続く
     azukari: s.azukari, otsuri: s.otsuri, tarinai: h.toroku === null ? 'toroku' : h.toroku && !h.addr.trim() && !h.tel.trim() ? 'mise' : null };
 }
+// 収入印紙の知らせを出すか：現金・QR・カードで5万円以上（ポイントは受け取ったお金でないので足さない。国税庁 No.7105）
+export const inshi = (s) => s.pays.genkin + s.pays.qr + s.pays.card >= 50000;
 // 1件でも読めない会計が在れば、日に関わらず数を出さない（少ない売上を本当の数に見せない）
 export function daySales(st, date) {
   if (!Array.isArray(st.sales) || !st.sales.every(okSale)) return ng('読めない会計があります。');
