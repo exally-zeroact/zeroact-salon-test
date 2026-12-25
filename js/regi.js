@@ -1,4 +1,4 @@
-// 会計の決まり（定め＝docs/regi-1.md・regi-1b.md・regi-2a2.md・regi-3a.md）。円は整数だけ。読めない数を 0 とは呼ばない。
+// 会計の決まり（定め＝docs/regi-1.md・regi-1b.md・regi-2a2.md・regi-3a.md・regi-3a2.md）。円は整数だけ。読めない数を 0 とは呼ばない。
 import { isDate, LIVE, num, resiOf, TOROKU } from './ops.js';
 const MAX = 9999999, PAYS = ['genkin', 'card', 'qr', 'point'], KBN = ['sejutsu', 'shohin'];
 export const WARI = ['wakeru', 'tantou', 'mise'];
@@ -195,9 +195,9 @@ const onajiYatsu = (a, b) => YATSU.every((k) => k === 'pays' ? PAYS.every((p) =>
 export function naosu(st, a) { // a.today・a.now は保存の時の時計。断る時は1字も変えない
   const s = st.sales.find((v) => v?.id === a.id), YOME = 'この会計は読めません。直していません。', GYOU = '会計の行を確かめてください。', TAN = '担当を選んでください。';
   if (!kichin(s)) return ng(YOME);
-  if (s.ryoshu !== undefined) return ng('領収書を出した会計は、まだ直せません。');
   const ato = naoshiOf(s);
   if (!ato) return ng('直した跡を読めません。直していません。');
+  if (!ryoshuOf(s)) return ng('領収書の控えを読めません。直していません。'); // 枚数を跡に残せない
   if (a.kazu !== ato.length) return ng('ほかの画面で会計が直されています。開き直して確かめてください。');
   if (!isDate(a.today) || !int(a.now, 0, 1439)) return ng('この端末の時計を確かめてください。');
   const ima = (id) => st.staff.find((p) => p.id === id && !p.del), hito = ima(a.hitoId);
@@ -238,8 +238,8 @@ export function naosu(st, a) { // a.today・a.now は保存の時の時計。断
   const ato8 = { staffId: t.id, staffName: t.name, lines, total: c.total, tax: c.tax, pays: Object.fromEntries(PAYS.map((k) => [k, a.pays[k]])), azukari: a.azukari, otsuri: c.otsuri };
   if (onajiYatsu(s, ato8)) return ng('変わった所がありません。');
   const mae = structuredClone(Object.fromEntries(YATSU.map((k) => [k, s[k]])));
-  const naoshi = [...ato, { date: a.today, time: a.now, hitoId: hito.id, hitoName: hito.name, wake: a.wake, ryo: 0, mae }], kari = { ...s, ...ato8, naoshi };
-  if (!kichin(kari) || !naoshiOf(kari)) return ng(YOME); // 読めない会計や跡を、自分で書かない
+  const naoshi = [...ato, { date: a.today, time: a.now, hitoId: hito.id, hitoName: hito.name, wake: a.wake, ryo: s.ryoshu?.length ?? 0, mae }], kari = { ...s, ...ato8, naoshi };
+  if (!kichin(kari) || !ryoshuOf(kari)) return ng(YOME); // 読めない会計・跡・控えを、自分で書かない
   Object.assign(s, ato8, { naoshi });
   return { ok: true };
 }
@@ -311,7 +311,9 @@ export const ryogakuOf = (shop) => shop.ryogaku === undefined ? 'uketori' : RYOG
 export const ryoshuGaku = (s, kata) => kata === 'uketori' ? s.total - s.pays.point : s.total;
 const okKata = (s, kata) => s.pays.point ? RYOGAKU.includes(kata) && ryoshuGaku(s, kata) > 0 : kata === undefined; // ポイントなしの控えには残さない
 const okHikae = (r, i, s) => !!r && okKata(s, r.kata) && isDate(r.date) && int(r.time, 0, 1439) && typeof r.atena === 'string' && r.atena.length <= JI && KEI.includes(r.kei) && typeof r.tadashi === 'string' && !!r.tadashi.trim() && r.tadashi.length <= JI && (i ? typeof r.mae === 'boolean' : r.mae === null) && okSha(r.shop);
-export const ryoshuOf = (s) => s.ryoshu === undefined ? [] : Array.isArray(s.ryoshu) && s.ryoshu.every((r, i) => okHikae(r, i, s)) ? s.ryoshu : null; // null＝壊れ
+// i 枚目（0から）の領収書を出した時の会計（定め＝docs/regi-3a2.md）。会計を直しても、渡した紙は変えない
+export const toki = (s, i) => { const n = naoshiOf(s)?.find((v) => v.ryo > i); return n ? { ...s, ...n.mae } : s; };
+export const ryoshuOf = (s) => !naoshiOf(s) ? null : s.ryoshu === undefined ? [] : Array.isArray(s.ryoshu) && s.ryoshu.every((r, i) => okHikae(r, i, toki(s, i))) ? s.ryoshu : null; // null＝控えか跡の壊れ
 export function ryoshuDaseru(s, kata) { // 釦と保存で同じ1本
   if (!okSale(s)) return ng('この会計は読めません。領収書は出していません。');
   const e = reshito(s);
@@ -329,17 +331,27 @@ export function tadashiHajime(s) {
   const a = (k) => s.lines.some((l) => l.src !== 'disc' && l.price * l.qty && l.kbn === k);
   return [a('sejutsu') && '美容代', a('shohin') && '商品代'].filter(Boolean).join('・');
 }
-export function ryoshuKami(s, n) { // n 枚目（1から）。控えと会計だけから作る＝今の設定は見ない
-  const l = okSale(s) ? ryoshuOf(s) : null, r = l?.[n - 1];
+// 窓を開いた時の、但し書きの初めの字と前の額。何の代金かが前の1枚と同じなら前の字、違えば今の会計から作る。s は ryoshuDaseru を通った会計
+export function ryoshuMae(s) {
+  const l = ryoshuOf(s), m = l.at(-1);
+  if (!m) return { tadashi: tadashiHajime(s), maeGaku: null };
+  const t = toki(s, l.length - 1), nani = (v) => JSON.stringify([...new Set(v.lines.filter((x) => x.src !== 'disc' && x.price * x.qty).map((x) => JSON.stringify([x.kbn, x.name])))].sort());
+  return { tadashi: nani(t) === nani(s) ? m.tadashi : tadashiHajime(s), maeGaku: ryoshuGaku(t, m.kata) };
+}
+export function ryoshuKami(ima, n) { // n 枚目（1から）。控えと、出した時の会計だけから作る＝今の設定は見ない
+  const l = okSale(ima) ? ryoshuOf(ima) : null, r = l?.[n - 1];
   if (!r) return ng('領収書を読めません。');
+  const s = toki(ima, n - 1);
   const sai = l.slice(0, n).some((v) => v.mae === true), { name, addr, tel, toroku } = r.shop; // 1度でも渡っていれば、後は全部「再発行」
   return { ok: true, name, addr, tel, toroku: toroku || '', date: s.date, hakko: sai || r.date !== s.date ? r.date : null, sai, atena: r.atena, kei: r.kei, tadashi: r.tadashi, gaku: ryoshuGaku(s, r.kata), point: s.pays.point, kata: r.kata, total: s.total, tax: s.tax, pays: harai(s), tarinai: tari(r.shop) };
 }
 export function ryoshuDasu(st, a) { // a.today・a.now は保存の時の時計
   const s = st.sales.find((v) => v?.id === a.id);
   if (!okSale(s)) return ng('この会計は読めません。領収書は出していません。');
-  const kazu = Array.isArray(s.ryoshu) ? s.ryoshu.length : 0;
+  if (!ryoshuOf(s)) return ng('領収書の控えを読めません。');
+  const kazu = ryoshuOf(s).length;
   if (kazu !== a.kazu) return ng('ほかの画面で領収書を出しています。開き直して確かめてください。');
+  if (a.nao !== naoshiOf(s).length) return ng('ほかの画面で会計が直されています。開き直して確かめてください。'); // 見せた額と違う額で残さない
   const d = ryoshuDaseru(s, a.kata);
   if (!d.ok) return d;
   const shop = tsukau(s).shop, atena = ji(a.atena), tadashi = ji(ji(a.tadashi).replace(/として$/, ''));
