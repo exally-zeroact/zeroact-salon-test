@@ -85,7 +85,43 @@ try {
     await p.goto(url + '#cal/day/2027-03-17'); await p.locator(`.ev[data-id="${b1.id}"]`).click(); await p.locator('.pn [data-a=kmita]').click(); is('会計済みの予約から会計を見る', await p.locator('.rz').count() === 1 && (await p.locator('.rz').innerText()).includes(Y(T)));
     await naosu(p, 's.sales.at(-1).total += 1'); await p.reload(); is('読めない会計は字で出す', /読めません/.test(await p.locator('main').innerText())); await c.close();
   }
-  await Promise.all([sawaru(), ...[[280, 653], [320, 568], [375, 667], [390, 844], [440, 956], [667, 375], [820, 1180], [1180, 820], [1366, 1000]].map(async ([w, h]) => {
+  // 終えられない訳は、終える釦のすぐ上に1つだけ（定め＝docs/regi-2a3h.md）。5,500＋3,300＝8,800
+  async function wake(w, h) {
+    const KEY = 'salon-touch-1', [p, c] = await mk(w, h), q = await c.newPage(); await q.goto(url);
+    const naosu = (f, a) => q.evaluate(([KEY, f, a]) => { const s = JSON.parse(localStorage.getItem(KEY)); new Function('s', 'a', f)(s, a); localStorage.setItem(KEY, JSON.stringify(s)); }, [KEY, f, a]);
+    const y = (id) => p.locator('#kj-' + id).innerText().then((t) => t.trim()), fin = p.locator('#kj-fin'), azu = p.locator('#kj-azu'), N = `${w} `;
+    const s0 = await st(p), b0 = s0.bookings.find((v) => v.date === '2027-03-17' && v.status === 'kita' && !s0.sales.some((u) => u.bookingId === v.id)), hoka = s0.staff.find((v) => !v.del && v.id !== b0.staffId), OIL = "const m = s.menus.find((m) => m.name === 'ヘアオイル' || m.id === a);";
+    const oil = s0.menus.find((m) => m.name === 'ヘアオイル').id, B = 's.bookings.find((b) => b.id === a)';
+    const machi = async (id, re) => { await p.waitForFunction(([id, r]) => new RegExp(r).test(document.getElementById('kj-' + id)?.textContent ?? ''), [id, re]).catch(() => {}); return new RegExp(re).test(await y(id)); };
+    const mieru = () => p.locator('#kj-msg').evaluate((e) => { const r = e.getBoundingClientRect(); return e.textContent !== '' && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight; });
+    const utsu = async () => { await azu.fill('20000'); await azu.evaluate((e) => { e.focus(); e.setSelectionRange(3, 3); document.getElementById('kj-fin').scrollIntoView({ block: 'center' }); }); };
+    const nokoru = () => azu.evaluate((e) => document.activeElement === e && e.value === '¥20,000' && e.selectionStart === 3);
+    await naosu(B + '.price = 5500', b0.id); await p.goto(url + '#home'); await p.reload(); await p.locator(`.now1 [data-a=kaikei][data-id="${b0.id}"]`).click();
+    if (w < 1100) await p.locator('[data-a=kmise]').click(); await p.locator('.mb:visible', { hasText: 'ヘアオイル' }).click(); if (w < 1100) await p.locator('[data-a=kmise]').click();
+    await p.locator('[data-a=kpay][data-v=genkin]').click(); await utsu(); is(N + '始めは終えられる・訳なし', await fin.isEnabled() && await p.locator('#kj-ue').count() === 1 && await p.locator('#kj-ue').innerText() === '' && await p.locator('.rr .err').count() === 0 && await y('otsuri') === '¥11,200');
+    // 値段・名前・予約が変わる
+    const wait = async (n, f, a, re) => { await naosu(f, a); is(N + n, await machi('msg', re) && await mieru() && await fin.isDisabled() && await nokoru(), await y('msg')); const o = await p.evaluate(look); is(N + n + '・はみ出し', !o.length, o.join(' ／ ')); };
+    const KIN = '^金額が変わりました。一番上の知らせを確かめてください。$', MEN = '^メニューが変わりました。一番上の知らせを確かめてください。$', YOY = '^この予約の会計は、今のままでは終えられません。一番上の知らせを確かめてください。$';
+    await wait('値段が変わると釦の上に字', OIL + 'm.price = 3500', oil, KIN); await p.locator('[data-a=katarashi]').click(); is(N + '新しい金額にすると消える', await fin.isEnabled() && await y('msg') === '' && await y('otsuri') === '¥11,000'); await naosu(OIL + 'm.price = 3300', oil); await machi('msg', KIN); await p.locator('[data-a=katarashi]').click(); await utsu();
+    await wait('名前が変わると釦の上に字', OIL + "m.name = 'つや出しオイル'", oil, MEN); await naosu(OIL + "m.name = 'ヘアオイル'", oil); await machi('msg', '^$'); is(N + '名前が戻ると消える', await fin.isEnabled() && await y('msg') === '');
+    await wait('予約の値段が変わると釦の上に字', B + '.price = 6000', b0.id, KIN); await naosu(B + '.price = 5500', b0.id); await machi('msg', '^$');
+    await wait('予約の担当が変わると釦の上に字', B + `.staffId = '${hoka.id}'`, b0.id, YOY); await naosu(B + `.staffId = '${b0.staffId}'`, b0.id); is(N + '予約が戻ると終えられる', await machi('msg', '^$') && await fin.isEnabled());
+    // メニューが無くなる・行の担当が外れる
+    const ue = async (n, re) => is(N + n, await machi('ue', re) && await y('msg') === '' && await fin.isDisabled() && await nokoru(), await y('ue'));
+    const o2 = () => p.locator('.kg').nth(1); await o2().locator('[data-a=ktan]').click(); await p.locator('.sg .b', { hasText: hoka.name }).click(); await p.locator('.pf .k').click(); await p.locator('.pn').waitFor({ state: 'detached' }); await p.waitForTimeout(150); await utsu();
+    await naosu(`s.staff.find((v) => v.id === '${hoka.id}').del = true`); await ue('行の担当が外れると訳の字', '^ヘアオイルの担当を選び直してください$');
+    await naosu(OIL + 'm.del = true', oil); await ue('訳が2つの時はメニューが先', '^ヘアオイルのメニューが無くなりました。行を外してください$'); { const o = await p.evaluate(look); is(N + '訳の字・はみ出し', !o.length, o.join(' ／ ')); }
+    await p.keyboard.type('5'); is(N + '訳の在る間に打っても落ちない', await azu.inputValue() === '¥205,000' && /行を外して/.test(await y('ue')) && await fin.isDisabled()); if (shots && [375, 1366].includes(w)) await p.screenshot({ path: `${shots}/${w}_reji-wake.png`, fullPage: true }); await utsu();
+    await naosu(OIL + 'm.del = false', oil); await ue('メニューが戻ると次の訳', '^ヘアオイルの担当を選び直してください$');
+    await o2().locator('[data-a=ktan]').click(); await p.locator('.sg .b').first().click(); await p.locator('.pf .k').click(); await p.locator('.pn').waitFor({ state: 'detached' }); await p.waitForTimeout(150); is(N + '担当を選び直すと終えられる', await fin.isEnabled() && await y('ue') === '');
+    // 断られた後
+    await utsu(); await p.evaluate(([KEY, oil]) => { const s = JSON.parse(localStorage.getItem(KEY)); s.menus.find((m) => m.id === oil).price = 3500; localStorage.setItem(KEY, JSON.stringify(s)); }, [KEY, oil]); await fin.click(); await machi('msg', '金額が変わりました'); is(N + '値段で断られると赤字', await p.locator('#kj-msg.err[role=alert]').count() === 1);
+    await naosu(OIL + 'm.price = 3300', oil); is(N + '値段が戻ると赤字が消える', await machi('msg', '^$') && await p.locator('.rr .err').count() === 0 && await fin.isEnabled()); await p.waitForTimeout(850);
+    await p.evaluate((KEY) => { const f = Storage.prototype.setItem; window.modosu = () => { Storage.prototype.setItem = f; }; Storage.prototype.setItem = function (k, v) { if (k === KEY) throw new Error('いっぱい'); return f.call(this, k, v); }; }, KEY); await fin.click(); is(N + '保存できない時の赤字', await machi('msg', '保存でき') && await p.locator('#kj-msg.err[role=alert]').count() === 1, await y('msg'));
+    await naosu("s.customers[0].memo = '別の窓'"); await p.waitForTimeout(300); is(N + '関わりの無い保存では残る', /保存でき/.test(await y('msg'))); await azu.fill('10000'); is(N + '打つと消える', await y('msg') === '' && await fin.isEnabled());
+    await p.evaluate(() => window.modosu()); await naosu(OIL + 'm.del = true', oil); await machi('ue', '行を外して'); await p.waitForTimeout(850); for (let i = 0; i < 2; i++) await o2().locator('[data-a=khiku]').click(); await p.waitForTimeout(150); is(N + '行を外すと終えられる', await fin.isEnabled() && await y('ue') === ''); await fin.click(); await p.locator('.rz').waitFor(); { const u = (await st(p)).sales.at(-1); is(N + '保存は 5,500 の1件', u.bookingId === b0.id && u.total === 5500 && u.azukari === 10000 && u.otsuri === 4500); } await c.close();
+  }
+  await Promise.all([sawaru(), wake(280, 653), wake(375, 667), wake(390, 844), wake(820, 1180), wake(1366, 1000), ...[[280, 653], [320, 568], [375, 667], [390, 844], [440, 956], [667, 375], [820, 1180], [1180, 820], [1366, 1000]].map(async ([w, h]) => {
     const [p, ctx] = await mk(w, h); const id = (await st(p)).bookings.find((x) => x.date === '2027-03-20').id;
     for (const v of ['home', 'cal/day/2027-03-17', 'cal/week/2027-03-17', 'cal/month/2027-03-17', 'kar', 'kar/c25', 'set/menu', 'set/staff', 'set/shop', 'reji']) { await p.goto(url + '#' + v); await p.waitForTimeout(80); const o = await p.evaluate(look); is(`${w} ${v}`, !o.length, o.join(' ／ ')); if (shots && [375, 1366, 820].includes(w)) await p.screenshot({ path: `${shots}/${w}_${v.replaceAll('/', '-')}.png` }); }
     for (const [v, q, n] of [['cal/day/2027-03-20', '.top [data-a=new]', 'new'], ['cal/day/2027-03-20', `.ev[data-id="${id}"]`, 'edit'], ['kar', '[data-a=cnew]', 'cust'], ['set/menu', '.mr:nth-of-type(2)', 'menu'], ['set/staff', '.day[data-d="2027-03-19"]', 'shift'], ['set/staff', '[data-a=staff]', 'staff'], ['set/shop', '[data-a=shop]', 'shop'], ['set/shop', '[data-a=reset]', 'reset'], ['home', '[data-a=qr]', 'qr']]) { await p.goto(url + '#' + v); await p.locator(q).first().evaluate((e) => e.click()); await p.locator('.pn').waitFor(); const o = await p.evaluate(look); is(`${w} 窓 ${n}`, !o.length, o.join(' ／ ')); if (shots && [375, 1366].includes(w)) await p.screenshot({ path: `${shots}/${w}_w-${n}.png` }); await p.locator('.x').click(); await p.waitForTimeout(120); }
@@ -103,4 +139,4 @@ try {
   { const [p, c] = await mk(390, 844); const f = p.locator('.now1 .rw').first(); is('まで は担当と同じ行', / まで$/.test((await f.locator('.g p').innerText()).trim())); const n = await f.locator('.g b').innerText(); await f.getByRole('button', { name: 'カルテ' }).click(); is('ホームからカルテへ', await p.getByRole('heading', { name: n }).isVisible()); await c.close(); }
   is('JSエラー0', !errs.length, errs.slice(0, 3).join(' | '));
 } catch (e) { bad++; console.log('✗ 途中で止まった ' + e.stack.split('\n').slice(0, 9).join('\n')); }
-await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 260 ? 1 : 0);
+await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 400 ? 1 : 0);
