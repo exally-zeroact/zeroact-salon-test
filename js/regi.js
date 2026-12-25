@@ -401,6 +401,17 @@ export function modosu(st, a) {
   s.saihakko = [...s.saihakko, { date: a.today, time: a.now, shop: null }];
   return { ok: true };
 }
+// 載せてはいけない登録番号を、済んだ会計から外せるか（定め＝docs/regi-3e.md）。釦と保存で同じ1本。今の設定は見ない。s は okSale を通った会計
+export const hazuseru = (s) => { const u = tsukau(s); return u.ok && !!u.shop.toroku; }; // 読めない saihakko は tsukau が断る
+export function hazusu(st, a) { // 今使っている写しから番号だけを消した物を、末へ足す
+  const s = st.sales.find((v) => v?.id === a.id);
+  if (!okSale(s) || (s.saihakko !== undefined && !Array.isArray(s.saihakko))) return ng('この会計は読めません。外していません。');
+  if ((s.saihakko ?? []).length !== a.kazu) return ng('ほかの画面で出し直されています。開き直して確かめてください。');
+  if (!hazuseru(s)) return ng('この会計のレシートに、登録番号は載っていません。');
+  const { name, addr, tel } = tsukau(s).shop;
+  s.saihakko = [...(s.saihakko ?? []), { date: a.today, time: a.now, shop: { name, addr, tel, toroku: '' } }];
+  return { ok: true };
+}
 // 店の写し h に足りない物。レシートと領収書で同じ1本
 const tari = (h) => h.toroku === null ? 'toroku' : h.toroku && !h.addr.trim() && !h.tel.trim() ? 'mise' : null;
 const harai = (s) => ['point', 'qr', 'card', 'genkin'].filter((k) => s.pays[k]).map((k) => [PNAME[k], s.pays[k]]); // 現金を最後に＝レシートはお預かり・おつりが続く

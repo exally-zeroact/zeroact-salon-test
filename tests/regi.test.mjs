@@ -1,7 +1,7 @@
 // 会計の決まりに、手で書いた期待値を当てる（定め＝docs/regi-1.md・regi-1b.md）
 import assert from 'node:assert/strict';
 import { apply, addDays } from '../js/ops.js';
-import { henkinKami, ireNaoseru, henRireki, yameHajime, yameMiru, yameOsu, henHajime, henErabu, henKata, henYen, henMiru, henOsu, henkinMise, betsuNoHenkin, henkinYomenai, henkinKazu, kaeseruKata, henkinOf, henkinWake, henkinWari, kaeseru, nokoruGaku, hiTantou, kawari, atoIchiran, hiNoKaikei, calc, goukei, daySales, mikomi, okSale, tantouUri, oshita, shiharai, yoyakuDou, ataru, kouho, nashi as nashiNo, reshito, inshi, misesha, dashinaoseru, modoseru, ryoshuDaseru, tadashiHajime, ryoshuKami, ryoshuNai, ryogakuOf, naosu, madoHajime, madoTan, madoPay, madoMiru, madoOsu, madoTasu, madoAkeru, madoYame, madoIre, madoWakeru, madoKosu, madoHiku, madoModosu, madoBetsu, naoshiOf, kichin, finishSale, ryoshuMae, toki, ryoshuGaku } from '../js/regi.js';
+import { henkinKami, ireNaoseru, henRireki, yameHajime, yameMiru, yameOsu, henHajime, henErabu, henKata, henYen, henMiru, henOsu, henkinMise, betsuNoHenkin, henkinYomenai, henkinKazu, kaeseruKata, henkinOf, henkinWake, henkinWari, kaeseru, nokoruGaku, hiTantou, kawari, atoIchiran, hiNoKaikei, calc, goukei, daySales, mikomi, okSale, tantouUri, oshita, shiharai, yoyakuDou, ataru, kouho, nashi as nashiNo, reshito, inshi, misesha, dashinaoseru, modoseru, hazuseru, ryoshuDaseru, tadashiHajime, ryoshuKami, ryoshuNai, ryogakuOf, naosu, madoHajime, madoTan, madoPay, madoMiru, madoOsu, madoTasu, madoAkeru, madoYame, madoIre, madoWakeru, madoKosu, madoHiku, madoModosu, madoBetsu, naoshiOf, kichin, finishSale, ryoshuMae, toki, ryoshuGaku } from '../js/regi.js';
 import { sample } from '../js/sample.js';
 let n = 0, all = 0; const t = async (name, f) => { all++; try { await f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const D = '2027-03-17', D2 = '2027-03-18'; // 水・木
@@ -268,6 +268,29 @@ await t('戻す：戻せる時の表と断りの文', () => {
   const s = DS(MS(''), MS(BAN1), [SD(MS(BAN1))]), d = (st, o, re) => no(st, DA(st, o), re, null, 'modosu'), YO = /^この会計は読めません。戻していません。$/;
   d(s, { id: 'nai' }, YO); d(DS(MS(''), MS(BAN1), {}), {}, YO); d(s, { kazu: 0 }, /^ほかの画面で出し直されています。開き直して確かめてください。$/); { const k = DS(MS(''), MS(BAN1), [SD(MS(BAN1))]); k.sales[0].total = 1; d(k, {}, YO); }
 });
+// 登録番号を外す（定め＝docs/regi-3e.md）。期待値は手書き
+const HZ = (toroku, o) => ({ date: '2027-03-18', time: 700, shop: MS(toroku, o) });
+await t('番号を外す：末へ1個足すだけ。番号のほかは同じ', () => {
+  const s = DS(MS(BAN1), MS('', { name: '新しい名前' })), mae = structuredClone(s.sales[0]), r = run(s, DA(s), 'hazusu');
+  assert.deepEqual(r.sales, [{ ...mae, saihakko: [HZ('')] }]); assert.deepEqual({ ...r, sales: 0 }, { ...s, sales: 0 }); assert.deepEqual(daySales(r, mae.date), daySales(s, mae.date));
+  const e = reshito(r.sales[0]); assert.deepEqual([e.ok, e.toroku, e.tarinai, e.dashi, e.name, e.total, e.tax], [true, '', null, '2027-03-18', 'x', 16500, 1500]);
+  for (const [na, moto, d, n] of [['写し無し・[T1]', undefined, [SD(MS(BAN1))], 2], ['元T1・[T2]', MS(BAN1), [SD(MS(BAN2, { name: 'y', addr: 'z', tel: '9' }))], 2], ['元T1・[T2・戻した]', MS(BAN1), [SD(MS(BAN2)), SD(null)], 3], ['元T1・空の配列', MS(BAN1), [], 1]]) {
+    const k = DS(moto, MS(BAN2), d), k2 = run(k, DA(k), 'hazusu').sales[0]; assert.deepEqual([k2.saihakko.length, k2.saihakko.slice(0, -1), k2.shop, reshito(k2).toroku], [n, d, moto, ''], na); assert.deepEqual(k2.saihakko.at(-1), na === '元T1・[T2]' ? HZ('', { name: 'y', addr: 'z', tel: '9' }) : HZ(''), na);
+  }
+});
+await t('番号を外す：外した後に戻す・出し直す', () => {
+  for (const d of [undefined, [SD(MS(BAN2))]]) {
+    const s = DS(MS(BAN1), MS(''), d), r = run(s, DA(s), 'hazusu'); no(r, DA(r), /^この会計のレシートに、登録番号は載っていません。$/, null, 'hazusu'); assert.equal(dashinaoseru(r.sales[0], misesha(r.shop)), false);
+    assert.equal(modoseru(r.sales[0]), true); const m = run(r, DA(r), 'modosu'); assert.equal(reshito(m.sales[0]).toroku, BAN1); assert.equal(hazuseru(m.sales[0]), true);
+  }
+  const s = DS(MS(BAN1), MS(BAN1)), r = run(s, DA(s), 'hazusu'); assert.equal(reshito(run(r, DA(r), 'dashinaosu').sales[0]).toroku, BAN1);
+});
+await t('番号を外す：外せる時の表と断りの順', () => {
+  const NAI = /^この会計のレシートに、登録番号は載っていません。$/, YO = /^この会計は読めません。外していません。$/, KA = /^ほかの画面で出し直されています。開き直して確かめてください。$/, d = (st, o, re) => { const mae = JSON.stringify(st); no(st, DA(st, o), re, null, 'hazusu'); assert.equal(JSON.stringify(st), mae); };
+  for (const [na, moto, l, z] of [['元T1', MS(BAN1), undefined, true], ['元なし', MS(''), undefined, false], ['元が未設定', MS(null), undefined, false], ['写し無し', undefined, undefined, false], ['写しが null', null, undefined, false], ['最後が壊れ', MS(BAN1), [null], false], ['最後の日付が壊れ', MS(BAN1), [SD(MS(BAN1), { date: 'x' })], false], ['もう外した', MS(BAN1), [SD(MS(''))], false], ['元の名前が空', MS(BAN1, { name: '' }), undefined, false]]) { const s = DS(moto, MS(BAN1), l); assert.equal(hazuseru(s.sales[0]), z, na); if (z) run(s, DA(s), 'hazusu'); else d(s, {}, NAI); }
+  for (const v of [{}, null, 'x']) { const s = DS(MS(BAN1), MS(BAN1), v); assert.equal(hazuseru(s.sales[0]), false); d(s, { kazu: 9 }, YO); }
+  const s = DS(MS(BAN1), MS(BAN1)); d(s, { id: 'nai', kazu: 9 }, YO); d(DS(MS(''), MS(BAN1)), { kazu: 1 }, KA); const k = structuredClone(s); k.sales[0].total = 1; d(k, { kazu: 9 }, YO);
+});
 // 領収書（定め＝docs/regi-2c3a.md）。額と税は手で出した数
 const RY = (lines, total, tax, o, shop = MISE) => { const s = base(); s.sales.push({ ...UR(lines, total, tax, { genkin: total }, total, 0, shop), ...o }); return s; };
 const RS = () => RY([CUT, COL, ABURA], 16500, 1500), RA = (s, o) => { const v = s.sales[0], k = v.ryoshu?.length ?? 0; return { id: v.id, kazu: k, nao: v.naoshi?.length ?? 0, atena: '石川 美咲', kei: '様', tadashi: '美容代', mae: k ? false : null, shop: v.shop, today: D, now: 970, ...o }; };
@@ -288,6 +311,9 @@ await t('領収書：但し書き', () => {
   const h = (...l) => tadashiHajime({ lines: l }), fee = (kbn) => LN('fee', '料金', 3300, { kbn });
   assert.deepEqual([h(CUT), h(ABURA), h(CUT, COL, ABURA), h(fee('sejutsu'), ABURA), h(fee('shohin')), h(CUT, LN('disc', '値引き', -5500), ABURA), h({ ...CUT, price: 0 }, ABURA)], ['美容代', '商品代', '美容代・商品代', '美容代・商品代', '商品代', '美容代・商品代', '商品代']);
   const s = RS(); for (const [i, z] of [['美容代として', '美容代'], [' 美容代 として ', '美容代'], ['代として', '代'], ['あ'.repeat(40) + 'として', 'あ'.repeat(40)]]) assert.equal(RK(dasu(s, { tadashi: i })).tadashi, z, i);
+});
+await t('領収書：番号を外した後も、前の控えには番号が残り、次の1枚は番号なし', () => {
+  const s = RS(); s.sales[0].shop = MS(BAN1); const a = dasu(s), b = run(a, { id: a.sales[0].id, kazu: 0, today: '2027-03-18', now: 700 }, 'hazusu'), c = dasu(b, { shop: MS('') }); assert.deepEqual([RK(b).toroku, RK(c, 1).toroku, RK(c).toroku], [BAN1, BAN1, '']);
 });
 await t('領収書：店を出し直した後も、前の控えはそのまま', () => {
   const s = DS(MS(null), MS(BAN1)); Object.assign(s.sales[0], { pays: { genkin: 16500, card: 0, qr: 0, point: 0 }, azukari: 20000, otsuri: 3500 });
@@ -1063,6 +1089,10 @@ await t('3b3a 乱数：行の増減でも、通した物は必ず保存でき、
     const c = HS(b, [[0, 1000]], { ...CA, today: D3 }); assert.deepEqual([0, 2, 3].map((v) => KZ(c, v)), [[3000, 273], [6600, 600], [1000, 91]]); // 後ろにもう1件在っても自分の税（627−536）
     assert.deepEqual(KZ(HS(EK(), [[0, 5500], [1, 7700], [2, 3300]], CA), 0), [16500, 1500]);
   });
+  await t('3e 番号を外す：返金の控えから番号・適格・1万円の知らせが消える', () => {
+    const s = HS(EK(), [[0, 5500], [1, 7700]], CA), a = KM(s), r = run(s, { id: s.sales[0].id, kazu: 0, today: D3, now: 1 }, 'hazusu'), b = KM(r);
+    assert.deepEqual([a.yen, a.toroku, a.inv, a.watasu], [13200, 'T1234567890123', true, true]); assert.deepEqual(b, { ...a, toroku: '', inv: false, watasu: false, dashi: D3 });
+  });
   await t('3d3a 4：番号なし・未設定・出し直し・写しなし', () => {
     const inv = (toroku) => { const r = KM(HS(EK({ shop: { ...MISE, toroku } }), [[2, 3300]], CA)); return [r.ok, r.toroku, r.inv, r.tarinai]; };
     assert.deepEqual([inv(''), inv(null)], [[true, '', false, null], [true, '', false, 'toroku']]);
@@ -1096,5 +1126,5 @@ await t('3b3a 乱数：行の増減でも、通した物は必ず保存でき、
     const B = (st) => apply(st, 'henkinSuru', KA(st, [[2, 100]], CA)).ban; assert.deepEqual([B(EK()), B(a), B(KESHI(a))], [0, 1, 1]);
   });
 }
-if (n !== 138 || all !== 138) process.exitCode = 1;
-console.log(`会計の決まり ${n}/138`);
+if (n !== 143 || all !== 143) process.exitCode = 1;
+console.log(`会計の決まり ${n}/143`);

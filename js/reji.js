@@ -1,6 +1,6 @@
 // レジの画面（定め＝docs/regi-2a.md・regi-2a2.md・予約なしは regi-2a3g.md）。計算と断りは regi.js だけ＝ここでは足し引きしない。
 // x＝app.js から借りる物（中身 S・窓 P は替わるので、毎回 x.S() で取る）
-import { atoIchiran, goukei, shiharai, oshita, calc, yoyakuDou, ataru, nashi, okSale, paid, kbnOf, PNAME, kouho, reshito, inshi, misesha, tsukau, dashinaoseru, modoseru, ryoshuOf, ryoshuDaseru, ryoshuNai, ryoshuKami, ryoshuGaku, ryogakuOf, ryoshuMae, naoshiOf, toki, hiNoKaikei, madoHajime, madoTan, madoPay, madoMiru, madoOsu, madoTasu, madoAkeru, madoYame, madoIre, madoWakeru, madoKosu, madoHiku, madoModosu, madoBetsu, henkinMise, henkinKami, betsuNoHenkin, henkinYomenai, gname, henHajime, ireNaoseru, henErabu, henKata, henYen, henMiru, henOsu, henkinKazu, henRireki, yameHajime, yameMiru, yameOsu } from './regi.js';
+import { atoIchiran, goukei, shiharai, oshita, calc, yoyakuDou, ataru, nashi, okSale, paid, kbnOf, PNAME, kouho, reshito, inshi, misesha, tsukau, dashinaoseru, modoseru, hazuseru, ryoshuOf, ryoshuDaseru, ryoshuNai, ryoshuKami, ryoshuGaku, ryogakuOf, ryoshuMae, naoshiOf, toki, hiNoKaikei, madoHajime, madoTan, madoPay, madoMiru, madoOsu, madoTasu, madoAkeru, madoYame, madoIre, madoWakeru, madoKosu, madoHiku, madoModosu, madoBetsu, henkinMise, henkinKami, betsuNoHenkin, henkinYomenai, gname, henHajime, ireNaoseru, henErabu, henKata, henYen, henMiru, henOsu, henkinKazu, henRireki, yameHajime, yameMiru, yameOsu } from './regi.js';
 import { num, raku, kaneji, md, hm, nameOf, isDate, telKey, resiOf, addDays, dow } from './ops.js';
 import { namae } from './raiten.js';
 const KEY = 'salon-kaikei', KS = Object.entries(PNAME), MACHI = 800;
@@ -202,7 +202,7 @@ ${btn(ask === 'yame' ? (nasi() ? '本当にやめる' : '本当にやめる（�
     const kami = ry ? `<div class="kami kmi">${ryoji(ry)}</div>` : e.ok ? `<div class="kami kmi">${kamiji(s, e)}</div>` : '';
     const rbtn = !dase.ok ? `<p class="mut">${dase.msg}</p>` : (hikae.length ? `<p>${nen(hikae.at(-1).date)}に領収書を出しました。</p>` : '') + btn(hikae.length ? '領収書をもう一度出す' : '領収書を出す', 'kryoshu', { id: s.id });
     const hen = henkinMise(s), henji = hen && !hen.gyo.length ? '' : hgyouS(s) + (hen ? l('差し引き', hen.nokori) : ''); // 返金が無ければ何も出さない
-    const naose = dashinaoseru(s, misesha(o)), dbtn = !hen ? '' : (naose ? btn('今のお店の情報で出し直す', 'kdashi', { id: s.id }) : '') + (modoseru(s) ? (e.ok ? `<p>${nen(e.dashi)}に出し直しました。</p>` : '') + btn('会計した時の物に戻す', 'kmodosu', { id: s.id }) : '');
+    const naose = dashinaoseru(s, misesha(o)), dbtn = !hen ? '' : (naose ? btn('今のお店の情報で出し直す', 'kdashi', { id: s.id }) : '') + (modoseru(s) ? (e.ok ? `<p>${nen(e.dashi)}に出し直しました。</p>` : '') + btn('会計した時の物に戻す', 'kmodosu', { id: s.id }) : '') + (hazuseru(s) ? btn('登録番号を外す', 'khazusu', { id: s.id }) : '');
     const suru = ry ? `<section class="card rzp"><h3>レシート・領収書</h3>${btn('領収書を印刷する', 'kinsatsu') + btn('レシートに戻す', 'kreshi')}${INSHI}</section>` : !e.ok ? dbtn && `<section class="card rzp"><h3>レシート・領収書</h3>${dbtn}</section>` : `<section class="card rzp"><h3>レシート・領収書</h3>${btn('レシートを印刷する', 'kinsatsu')}<p class="mut">${s.bookingId || s.custId ? 'あとからでも、予約やカルテから出せます。' : 'あとからでも、「会計を直す」から出せます。'}</p>${INSHI}${rbtn}${dbtn}</section>`;
     return `<div class="rz">${top_('会計が終わりました', btn('次の会計へ', 'kmachi', {}, 'k'))}<section class="card rzk"><div class="rzn"><b>${s.custName ? esc(s.custName) + ' 様' : '名前なし'}</b><span class="mut">担当 ${esc(s.staffName)}・${md(s.date)} ${hm(s.time)}</span></div><div class="g2"><div><span>合計（税込）</span><b class="kei">${yen(s.total)}</b></div>${oto}</div>${uchi}${henji}</section>
 ${suru}<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao && !ry ? '設定を直すと、次の会計から載ります。' : ''}</p>${nao && !ry ? btn('設定を開く', 'nav', { v: 'set/shop' }) : ''}</div>` : ''}${kami}</section>
@@ -390,7 +390,7 @@ ${suru}<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao &&
   };
   const sagasu = (id) => x.S().sales.find((v) => v.id === id);
   const madoDe = (k, s, shop) => { const u = tsukau(s); x.open({ k, d: { id: s.id, date: s.date, shop: { ...shop }, mae: u.ok ? { ...u.shop } : null, kazu: (s.saihakko ?? []).length } }); };
-  async function shaHozon(op, dekita) { // 出し直し・戻すの保存
+  async function shaHozon(op, dekita) { // 出し直し・戻す・番号を外すの保存
     const p = x.P(), { id, shop, kazu } = p.d; x.tomeru(MACHI);
     const r = await x.run(op, { id, shop, kazu }); if (r.busy) return;
     if (r.ok) { if (x.P() === p) x.shut(); else x.draw(true); return x.toast(dekita); }
@@ -419,7 +419,8 @@ ${suru}<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao &&
     // 出し直しと戻す（定め＝docs/regi-2c2b.md・regi-2c2b2.md）。開いた時に写した物だけを出す。押した時に違っていれば op が断る
     kryoshu: () => { const { kazu, nai, noru, kei, mae, kata, point, gaku, maeGaku } = x.P().d, kawatta = maeGaku !== null && maeGaku !== gaku; return ['領収書を出す', (point || kawatta ? `<div class="ryw"><div class="kg2"><span>領収書の額</span><b>${yen(gaku)}</b></div>${!point ? '' : `<p class="mut">${kata === 'uketori' ? `ポイントの ${yen(point)} は入っていません。` : `ポイントの ${yen(point)} も入っています。`}額の決め方は、設定の「お店」で変えられます。</p>`}${kawatta ? `<p>前の領収書は ${yen(maeGaku)} でした。</p>` : ''}</div>` : '') + inp('atena', '宛名', 'maxlength="60"') + '<p class="mut">空のままなら、手で書けます。</p>' + fl('敬称', sg([['様', '様'], ['御中', '御中']], kei, 'kei')) + inp('tadashi', '但し書き', 'maxlength="60"') + (kazu ? fl('前の領収書は？', sg([['watashita', '渡した'], ['mada', '渡していない']], mae, 'mae')) : '') + (nai ? `<p class="note">${nai === 'toroku' ? 'このまま出すと、領収書に登録番号は出ません。' : 'このまま出すと、領収書にお店の住所も電話も出ません。'}${noru ? '載せる時は、この窓を閉じて、先に「今のお店の情報で出し直す」を押してください。' : ''}</p>` : '') + '<p class="note">渡したレシートや領収書がある時は、返してもらってください。</p>', btn('この内容で出す', 'kryodasu', {}, 'k big')]; },
     kdashi: () => { const { shop: a, mae: m, date } = x.P().d; return ['レシートを出し直す', narabe(m, a, '出し直し') + (a.toroku && a.toroku !== m?.toroku ? hiBun(date) : '') + KAESU(sagasu(x.P().d.id), true), btn('この内容で出し直す', 'kdashiru', {}, 'k big')]; },
-    kmodosu: () => { const { shop: a, mae: m, date } = x.P().d; return ['会計した時の物に戻す', narabe(m, a, '戻した後') + ((m && !m.toroku) || m?.toroku === a.toroku ? '' : a.toroku ? hiBun(date) : '<p class="note">戻すと、レシートに登録番号は出ません。</p>') + KAESU(sagasu(x.P().d.id), true), btn('会計した時の物に戻す', 'kmodosuru', {}, 'k big')]; },
+    kmodosu: () => { const { shop: a, mae: m, date } = x.P().d; return ['会計した時の物に戻す', narabe(m, a, '戻した後') + (a.toroku ? (a.toroku !== m?.toroku ? hiBun(date) : '') : m && !m.toroku ? '' : '<p class="note">戻すと、レシートに登録番号は出ません。</p>') + KAESU(sagasu(x.P().d.id), true), btn('会計した時の物に戻す', 'kmodosuru', {}, 'k big')]; },
+    khazusu: () => { const { shop: a, mae: m, date } = x.P().d; return ['登録番号を外す', narabe(m, a, '外した後') + `<p class="note">登録の日より前の会計に、番号を載せていた時に使います。この会計は ${nen(date)}です。外すと、レシートに登録番号は出ません。</p>` + KAESU(sagasu(x.P().d.id), true), btn('登録番号を外す', 'khazusuru', {}, 'k big')]; }, // 定め＝docs/regi-3e.md
     kgyo: () => { const d = x.P().d, w = d.src === 'disc'; return [w ? '割引' : '料金', inp('name', '名前', `maxlength="30" placeholder="${w ? '割引' : '追加料金'}"`) + fl(w ? '引く金額' : '金額（税込）', kane('yen', '金額')) + fl(w ? 'どちらから引く？' : '種類', sg([['sejutsu', '施術'], ['shohin', '商品']], d.kbn, 'kbn')) + (w ? '' : fl('担当', sg(hito().map((s) => [s.id, s.name]), d.staffId, 'staffId'))), btn(d.i === null ? (w ? '割引を足す' : '料金を足す') : 'この内容に変える', 'kgyoset', {}, 'k big')]; },
   };
 
@@ -503,11 +504,13 @@ ${suru}<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao &&
     kbetsu: (d) => kaeta(() => K.betsu.push(...d.ids.split(' '))),
     kdashi: (d) => { const s = sagasu(d.id), shop = misesha(x.S().shop); if (!okSale(s) || !dashinaoseru(s, shop)) return x.draw(); madoDe('kdashi', s, shop); },
     kmodosu: (d) => { const s = sagasu(d.id); if (!okSale(s) || !modoseru(s)) return x.draw(); madoDe('kmodosu', s, s.shop); },
+    khazusu: (d) => { const s = sagasu(d.id); if (!okSale(s) || !hazuseru(s)) return x.draw(); madoDe('khazusu', s, { ...tsukau(s).shop, toroku: '' }); },
     kryoshu: (d) => { const s = sagasu(d.id), kata = ryogakuOf(x.S().shop); if (!s || !ryoshuDaseru(s, kata).ok) return x.draw(); const l = ryoshuOf(s), m = l.at(-1); x.open({ k: 'kryoshu', d: { id: s.id, kazu: l.length, nao: naoshiOf(s).length, atena: m ? m.atena : s.custName ?? '', kei: m?.kei ?? '様', mae: '', shop: { ...tsukau(s).shop }, kata, point: s.pays.point, gaku: ryoshuGaku(s, kata), ...ryoshuMae(s), ...ryoshuNai(s, misesha(x.S().shop)) } }); },
     kryodasu: () => ryoHozon(),
     kreshi: () => { ryo = null; x.draw(); },
     kdashiru: () => shaHozon('dashinaosu', 'レシートを出し直しました'),
     kmodosuru: () => shaHozon('modosu', '会計した時の物に戻しました'),
+    khazusuru: () => shaHozon('hazusu', '登録番号を外しました'),
     kinsatsu: () => { x.tomeru(800); window.print(); x.tomeru(800); }, // iPhone は印刷の前に、ほかは窓を閉じた後に戻る＝どちらの2打目も捨てる
     kmachi: () => x.go('reji'), kyameru: () => { suteru(); x.go('reji', true); }, kyame: () => { if (ask !== 'yame') { ask = 'yame'; return x.draw(); } suteru(); x.go('reji', true); },
     kmae: () => { mae = !mae; x.draw(); }, kkbn: (d) => { kbn = d.v; x.draw(); }, kmise: () => { mise = !mise; x.draw(); },
