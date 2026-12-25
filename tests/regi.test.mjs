@@ -1,7 +1,7 @@
 // 会計の決まりに、手で書いた期待値を当てる（定め＝docs/regi-1.md・regi-1b.md）
 import assert from 'node:assert/strict';
 import { apply, addDays } from '../js/ops.js';
-import { henHajime, henErabu, henKata, henYen, henMiru, henkinMise, betsuNoHenkin, henkinYomenai, henkinKazu, kaeseruKata, henkinOf, henkinWake, henkinWari, kaeseru, nokoruGaku, hiTantou, kawari, atoIchiran, hiNoKaikei, calc, goukei, daySales, mikomi, okSale, tantouUri, oshita, shiharai, yoyakuDou, ataru, kouho, nashi as nashiNo, reshito, inshi, misesha, dashinaoseru, modoseru, ryoshuDaseru, tadashiHajime, ryoshuKami, ryoshuNai, ryogakuOf, naosu, madoHajime, madoTan, madoPay, madoMiru, madoOsu, madoTasu, madoAkeru, madoYame, madoIre, madoWakeru, madoKosu, madoHiku, madoModosu, madoBetsu, naoshiOf, kichin, finishSale, ryoshuMae, toki, ryoshuGaku } from '../js/regi.js';
+import { henHajime, henErabu, henKata, henYen, henMiru, henOsu, henkinMise, betsuNoHenkin, henkinYomenai, henkinKazu, kaeseruKata, henkinOf, henkinWake, henkinWari, kaeseru, nokoruGaku, hiTantou, kawari, atoIchiran, hiNoKaikei, calc, goukei, daySales, mikomi, okSale, tantouUri, oshita, shiharai, yoyakuDou, ataru, kouho, nashi as nashiNo, reshito, inshi, misesha, dashinaoseru, modoseru, ryoshuDaseru, tadashiHajime, ryoshuKami, ryoshuNai, ryogakuOf, naosu, madoHajime, madoTan, madoPay, madoMiru, madoOsu, madoTasu, madoAkeru, madoYame, madoIre, madoWakeru, madoKosu, madoHiku, madoModosu, madoBetsu, naoshiOf, kichin, finishSale, ryoshuMae, toki, ryoshuGaku } from '../js/regi.js';
 import { sample } from '../js/sample.js';
 let n = 0, all = 0; const t = async (name, f) => { all++; try { await f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const D = '2027-03-17', D2 = '2027-03-18'; // 水・木
@@ -976,6 +976,23 @@ await t('3b3a 乱数：行の増減でも、通した物は必ず保存でき、
     const s2 = S([CUT(), CUT({ staffId: 'b' }), CUT()]), h = HJ(s2), r = HM(s2, h.m, ER(h.m, h.d, 1)); assert.deepEqual(r.gyo.map((g) => g.na), ['カット（青木）', 'カット（佐伯）', 'カット（青木） 2つ目']);
     assert.deepEqual([r.wake[0].na, r.ato.tan.map((v) => v.na)], ['カット（佐伯）', ['佐伯']]);
   });
+  // レジ3d2m 返金を押した時に渡す物と、口の mita（定め＝docs/regi-3d2m.md）
+  const OS = (st, m, d, mieta) => { const r = HM(st, m, d), o = henOsu(r, m, d, mieta === undefined ? r.mita : mieta); assert.ok(o.ok, o.msg); return { ...o.a, today: D2, now: 700 }; }, NO = (st, a, re, f) => { const mae = JSON.stringify(st); no(st, a, re, f, 'henkinSuru'); assert.equal(JSON.stringify(st), mae); };
+  const KAWA = /^返金の日か、返金の設定が変わりました。もう一度確かめてください。$/, HOKA = /^ほかの画面で会計が変わっています。/, YOI = (m, d, o) => ({ ...ER(m, d, 2), wake: 'henpin', hito: 'a', tan: true, ...o });
+  await t('3d2m 期待値1・3・4：足りない物は口が断る・揃えば通る・2回目は断る・額の断りは化けない', () => {
+    const st = E3(), { m, d } = HJ(st), y = YOI(m, d);
+    for (const [o, re, f] of [[{ tan: false }, /^カードの端末でも取り消してから、印を付けてください。$/, 'tanmatsu'], [{ wake: '' }, /^返金の訳を選んでください。$/, 'wake'], [{ hito: '' }, /^返金した人を選んでください。$/, 'hito'], [{ kata: '' }, /^返し方を選んでください。$/, 'kata']]) NO(st, OS(st, m, { ...y, ...o }), re, f);
+    const a = OS(st, m, y), go = run(st, a, 'henkinSuru'); assert.deepEqual(BI(go).slice(0, 2), [16500, -3300]); NO(go, a, HOKA);
+    NO(run(st, NAO(st, { staffId: 'b' }), 'naosu'), a, HOKA); const kie = structuredClone(st); kie.sales = []; NO(kie, a, /^この会計は読めません。返金していません。$/);
+    const n2 = HJ(go), y2 = { ...ER(n2.m, n2.d, 0), wake: 'gaku', hito: 'b', tan: true }; assert.equal(nokoruGaku(run(go, OS(go, n2.m, y2), 'henkinSuru').sales[0]), 7700);
+    const e = henYen(ER(m, d, 0, 1), 20000); assert.deepEqual(henOsu(HM(st, m, e), m, e, null), { ok: false, msg: '返せる額は¥13,200までです。', f: 'yen' });
+  });
+  await t('3d2m 期待値2・5：描いた後に設定か日が変わる・出していない時は断る。欄が無い呼びは今のまま', () => {
+    const st = E3(), { m, d } = HJ(st), y = YOI(m, d), mieta = HM(st, m, y).mita;
+    for (const [k, v] of [['henkinDare', 'mise'], ['henkinHi', 'moto']]) { const x = structuredClone(st); x.shop[k] = v; NO(x, OS(x, m, y, mieta), KAWA); assert.ok(run(x, OS(x, m, y), 'henkinSuru')); }
+    NO(st, { ...OS(st, m, y), today: D3 }, KAWA); NO(st, OS(st, m, y, null), KAWA); const r = HM(st, m, y); assert.equal(henOsu(r, m, y).a.mita, null); NO(st, { ...henOsu(r, m, y).a, today: D2, now: 700 }, KAWA);
+    const { mita, ...furui } = OS(st, m, y); assert.ok(mita); assert.equal(run(st, { ...furui, today: D3 }, 'henkinSuru').sales[0].henkin.length, 1);
+  });
 }
-if (n !== 121 || all !== 121) process.exitCode = 1;
-console.log(`会計の決まり ${n}/121`);
+if (n !== 123 || all !== 123) process.exitCode = 1;
+console.log(`会計の決まり ${n}/123`);

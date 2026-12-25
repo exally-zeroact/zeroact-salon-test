@@ -634,6 +634,7 @@ export function henkinSuru(st, a) {
   if (a.shown !== wa) return ng('金額が変わりました。もう一度確かめてください。', 'yen');
   const settei = mo ? { dare: mo.dare, hi: mo.hi } : henkinSettei(st.shop);
   if (!settei) return ng('返金の設定を読めません。設定を確かめてください。');
+  if (a.mita !== undefined && (!a.mita || a.mita.date !== date || a.mita.dare !== settei.dare || a.mita.hi !== settei.hi)) return ng('返金の日か、返金の設定が変わりました。もう一度確かめてください。'); // 窓に出した時の日と設定（定め＝docs/regi-3d2m.md）。欄が無い呼びは比べない
   const henkin = [...(s.henkin ?? []), { nao: ato.length, date, time, hitoId: hito.id, hitoName: hito.name, wake: a.wake, gyo, kata: a.kata, ...settei, ...(ire && { moto: a.moto }) }];
   if (!henkinOf({ ...s, henkin })) return ng('この会計は読めません。' + NAI); // 読めない返金を、自分で書かない
   s.henkin = henkin;
@@ -719,6 +720,8 @@ export function henMiru(st, m, d, today, now) {
     total: moto.total, mae: henkinMise(moto).gyo, ato: k.ok && settei && today >= moto.date ? henAto(m, k.gyo, settei, today, now) : null, mita: settei && { date: today, ...settei },
   };
 }
+// 押した時に henkinSuru へ渡す物（定め＝docs/regi-3d2m.md）。mieta＝最後に画面へ描いた mita。押した時に計算し直した物は渡さない
+export const henOsu = (r, m, d, mieta) => (r.msg ? ng(r.msg, r.f) : { ok: true, a: { id: m.moto.id, kazu: m.kazu, nao: m.nao, hitoId: d.hito, wake: d.wake, gyo: r.wake.map(({ ban, yen }) => ({ ban, yen })), kata: d.kata, tanmatsu: d.tan, shown: d.yen, mita: mieta ?? null } });
 function henAto(m, gyo, settei, today, now) { // 返した後の数。写しへ1件足して、保存した後と同じ henkinWari に当てる。訳・人・返し方は数を変えないので仮の値
   const { moto } = m, s = { ...moto, henkin: [...(moto.henkin ?? []), { nao: m.nao, date: today, time: now, hitoId: moto.staffId, hitoName: moto.staffName, wake: 'gaku', gyo, kata: 'genkin', ...settei }] };
   const h = henkinWari(s)?.at(-1);
