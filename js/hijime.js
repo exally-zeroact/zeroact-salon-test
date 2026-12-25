@@ -39,7 +39,7 @@ export function makeShime(x) {
   const utsuGa = (hi) => atama(hi, true) + `<div id="hj" class="hj"><div id="hj-ue"></div><div class="stack" id="hj-hidari">
 <section class="card" id="hj-uri"></section>
 <section class="card"><h3>端末の合計と合わせる<small>カードとQRの端末に出た合計を打ちます</small></h3><p class="note" id="hj-tanbun"></p>${tan('card', 'カード')}${tan('qr', 'QR決済')}</section>
-<section class="card"><h3>レジから使ったお金</h3><div id="hj-tsu"></div><div class="fl hjh"><label for="hj-hitoko">ひとこと</label><textarea class="ip" id="hj-hitoko" data-hj="hitoko" maxlength="200"></textarea></div></section></div>
+<section class="card"><h3>レジから使ったお金${btn('＋ 足す', 'dstasu', {}, 's')}</h3><div id="hj-tsu"></div><div class="fl hjh"><label for="hj-hitoko">ひとこと</label><textarea class="ip" id="hj-hitoko" data-hj="hitoko" maxlength="200"></textarea></div></section></div>
 <section class="card" id="hj-migi"><h3>レジの現金</h3><p class="err" id="hj-dame" role="alert"></p>
 <div class="kg2 kr" id="hj-karaW"><label for="hj-kara">数え始めた日</label><input type="date" class="ip" id="hj-kara" data-hj="kara"></div><div id="hj-nokori">
 <div class="kg2 kr" id="hj-motoW"><label for="hj-moto">開けた時のお釣り</label>${kane('moto', '開けた時のお釣り')}</div>
@@ -67,8 +67,9 @@ ${gyo('sa', '差額')}<div class="kg2 kr"><label for="hj-asu">明日のお釣り
   }
   function tsuJi(k, hi) {
     if (!k.gyo.length) return '<p class="mut">まだありません。</p>';
-    const l = KIND.flatMap((v) => k.gyo.filter((g) => g.kind === v)), g4 = (c, a, b, d, e) => `<div class="hjt ${c}"><b>${a}</b><span class="m">${b}</span><span class="r">${d}</span><i>${e}</i></div>`;
-    return g4('h', '買った物', '店', '税率', '金額') + l.map((g) => g4('', esc(g.na) + (g.date === hi ? '' : `（${tsukihi(g.date)}）`), g.kind === 'tsukau' ? esc(g.mise ?? '') : g.kind === 'ireru' ? 'レジに足した' : 'レジから抜いた', g.kind === 'tsukau' ? (g.ritsu ? g.ritsu + '%' : '税なし') : '', yen(g.yen))).join('') + g4('go', '合計', '', '', yen(k.genkin.tsu));
+    const l = KIND.flatMap((v) => k.gyo.filter((g) => g.kind === v)), g4 = (c, a, b, d, e, id) => { const t = id ? 'button' : 'div'; return `<${t} class="hjt ${c}"${id ? ` type="button" data-a="dsnao" data-id="${esc(id)}" data-v="${esc(id)}"` : ''}><b>${a}</b><span class="m">${b}</span><span class="r">${d}</span><i>${e}</i></${t}>`; };
+    const hiJi = (d) => (d === hi ? '' : `<span>（${d.slice(0, 4) === hi.slice(0, 4) ? '' : +d.slice(0, 4) + '年'}${tsukihi(d)}）</span>`);
+    return g4('h', '買った物', '店', '税率', '金額') + l.map((g) => g4('', esc(g.na) + hiJi(g.date), g.kind === 'tsukau' ? esc(g.mise ?? '') : g.kind === 'ireru' ? 'レジに足した' : 'レジから抜いた', g.kind === 'tsukau' ? (g.ritsu ? g.ritsu + '%' : '税なし') : '', yen(g.yen), g.id)).join('') + g4('go', '合計', '', '', yen(k.genkin.tsu));
   }
 
   // 今の中身と下書きを、作ってある欄へ写す。zenbu＝画面を作った直後（触った欄の字も入れる）
@@ -139,7 +140,8 @@ ${gyo('sa', '差額')}<div class="kg2 kr"><label for="hj-asu">明日のお釣り
     },
   };
   return {
-    A, input, kaeru, kesu, matsu: (t) => { henkan = t; },
+    A, input, kaeru, kesu, hiraku: () => { if (henkan) input(henkan); return r.ban; }, // 窓を開く前に、変換中の字を下書きへ
+    matsu: (t) => { henkan = t; },
     yomu: () => { try { H = hodoku(sessionStorage.getItem(KEY)); } catch { H = null; } },
     view: (s) => { r = s; henkan = null; const m = miru(); kata = katachi(m); return m.nani === 'utsu' ? utsuGa(m.hi) : kata; },
     egaita: () => { if (!el0()) return; if (kata.startsWith('utsu ')) kaku(r.ban, true); else kaeru(); },

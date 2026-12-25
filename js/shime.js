@@ -13,7 +13,7 @@ const ikiru = (r) => r.torikeshi === undefined;
 export const kaiOf = (l) => [l.length, l.filter(ikiru).length];
 const kawatta = (st, a) => a.kai !== undefined && JSON.stringify(a.kai) !== JSON.stringify(kaiOf(st.shime)) && ng('ほかの画面で日締めが変わりました。閉じて、開き直してください。');
 // 食品の1%は 2027-04-01〜2029-03-31 の領収書だけ（国税庁）
-const ritsuYoi = (ritsu, date) => RITSU.includes(ritsu) && (ritsu !== 1 || (date >= '2027-04-01' && date <= '2029-03-31'));
+export const ritsuYoi = (ritsu, date) => RITSU.includes(ritsu) && (ritsu !== 1 || (date >= '2027-04-01' && date <= '2029-03-31'));
 
 function okGyo(r) {
   if (!r || typeof r !== 'object' || typeof r.id !== 'string' || !r.id || !KIND.includes(r.kind) || !isDate(r.date) || !ji(r.na, 1, 30) || !int(r.yen, 1, MAX)) return false;
