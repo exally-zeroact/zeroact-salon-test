@@ -132,7 +132,7 @@ ${btn(ask === 'yame' ? (nasi() ? '本当にやめる' : '本当にやめる（�
   /* お預かりを打つ画面（定め＝docs/regi-2b.md・絵39） */
   let shin = false, koe = false, kouhoAt = ''; // shin＝次の数字は前の額を消して始める。koe＝7桁を超えた
   const utsuji = (m) => { const j = ji(m); return koe ? { ...j, msg: '9,999,999円までです', aka: true } : j; };
-  const kouhoji = (m) => { const g = m.s.pays.genkin, a = num(K.azu); return [[g, 'ちょうど'], ...kouho(g).map((n) => [n, yen(n)])].map(([n, t]) => `<button type="button" class="b ${a === n ? 'sel' : ''}" aria-pressed="${a === n}" data-a="kbkouho" data-v="${n}">${a === n ? '✓ ' : ''}${t}</button>`).join(''); };
+  const kouhoji = (m) => { const g = m.s.pays.genkin, a = num(K.azu); return [[g, 'ちょうど'], ...kouho(g).map((n) => [n, yen(n)])].map(([n, t]) => `<button type="button" class="b ${a === n ? 'sel' : ''} ${n >= 1e6 ? 'n7' : ''}" aria-pressed="${a === n}" data-a="kbkouho" data-v="${n}">${a === n ? '✓ ' : ''}${t}</button>`).join(''); };
   function ban() {
     if (!el('kj-ban')) { shin = true; koe = false; ask = err = ''; } // この画面に入った時だけ。居る間の描き直しでは変えない
     const m = miru(), j = utsuji(m), p = m.s.pays;
