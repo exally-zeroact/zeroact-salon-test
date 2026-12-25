@@ -192,21 +192,47 @@ export function naoshiOf(s) { // null＝壊れ。欠けた欄を今の会計の�
 }
 // 8つが同じか。欄の並びの違いや知らない欄は「変わった」と数えない
 const onajiYatsu = (a, b) => YATSU.every((k) => k === 'pays' ? PAYS.every((p) => a.pays[p] === b.pays[p]) : k === 'lines' ? a.lines.length === b.lines.length && a.lines.every((l, i) => GYO.every((g) => l[g] === b.lines[i][g])) : a[k] === b[k]);
-export function naosu(st, a) { // a.today・a.now は保存の時の時計。断る時は1字も変えない
-  const s = st.sales.find((v) => v?.id === a.id), YOME = 'この会計は読めません。直していません。', GYOU = '会計の行を確かめてください。', TAN = '担当を選んでください。';
+const YOME = 'この会計は読めません。直していません。', HITO = '直した人を選んでください。', DOUSHITE = '直す訳を選んでください。', ONAJI = '変わった所がありません。';
+// 直せる会計か。a（開いた時の跡の数 kazu・領収書の枚数 mai）が来たら、開いた後に動いていないかも見る
+function naoseru(st, id, a) {
+  const s = st.sales.find((v) => v?.id === id);
   if (!kichin(s)) return ng(YOME);
   const ato = naoshiOf(s);
   if (!ato) return ng('直した跡を読めません。直していません。');
-  if (!ryoshuOf(s)) return ng('領収書の控えを読めません。直していません。'); // 枚数を跡に残せない
-  if (a.kazu !== ato.length) return ng('ほかの画面で会計が直されています。開き直して確かめてください。');
-  if (!isDate(a.today) || !int(a.now, 0, 1439)) return ng('この端末の時計を確かめてください。');
-  const ima = (id) => st.staff.find((p) => p.id === id && !p.del), hito = ima(a.hitoId);
-  if (!hito) return ng('直した人を選んでください。');
-  if (!WAKE.includes(a.wake)) return ng('直す訳を選んでください。');
-
-  const ita = new Map(); // その会計に居た人。名前は写しのまま（今の会計→新しい跡→古い跡）
+  const kami = ryoshuOf(s);
+  if (!kami) return ng('領収書の控えを読めません。直していません。'); // 枚数を跡に残せない
+  if (a && a.kazu !== ato.length) return ng('ほかの画面で会計が直されています。開き直して確かめてください。');
+  if (a && a.mai !== undefined && a.mai !== kami.length) return ng('ほかの画面で領収書を出しています。開き直して確かめてください。'); // 古い額の領収書を回収しないまま直さない
+  return { ok: true, s, ato, mai: kami.length };
+}
+// その会計に居た人。名前は写しのまま（今の会計→新しい跡→古い跡）
+function itaHito(s, ato) {
+  const ita = new Map();
   for (const v of [s, ...ato.map((n) => n.mae).reverse()]) for (const w of [v, ...v.lines]) if (w.staffId && !ita.has(w.staffId)) ita.set(w.staffId, w.staffName);
-  const dare = (id) => ita.has(id) ? { id, name: ita.get(id) } : ima(id);
+  return ita;
+}
+export function naosu(st, a) { // a.today・a.now は保存の時の時計。断る時は1字も変えない
+  const y = naoseru(st, a.id, a);
+  if (!y.ok) return y;
+  const { s, ato } = y;
+  if (!isDate(a.today) || !int(a.now, 0, 1439)) return ng('この端末の時計を確かめてください。');
+  const hito = st.staff.find((p) => p.id === a.hitoId && !p.del);
+  if (!hito) return ng(HITO);
+  if (!WAKE.includes(a.wake)) return ng(DOUSHITE);
+  const n = naoshita(st, s, ato, a);
+  if (!n.ok) return n;
+  const { ato8 } = n;
+  if (onajiYatsu(s, ato8)) return ng(ONAJI);
+  const mae = structuredClone(Object.fromEntries(YATSU.map((k) => [k, s[k]])));
+  const naoshi = [...ato, { date: a.today, time: a.now, hitoId: hito.id, hitoName: hito.name, wake: a.wake, ryo: s.ryoshu?.length ?? 0, mae }], kari = { ...s, ...ato8, naoshi };
+  if (!kichin(kari) || !ryoshuOf(kari)) return ng(YOME); // 読めない会計・跡・控えを、自分で書かない
+  Object.assign(s, ato8, { naoshi });
+  return { ok: true };
+}
+// 直した後の8つの欄。書かない。窓で見せる「変わる所」も保存もこの1本
+export function naoshita(st, s, ato, a) {
+  const GYOU = '会計の行を確かめてください。', TAN = '担当を選んでください。';
+  const ita = itaHito(s, ato), dare = (id) => ita.has(id) ? { id, name: ita.get(id) } : st.staff.find((p) => p.id === id && !p.del);
   if (!Array.isArray(a.lines)) return ng(GYOU, 'lines');
   const lines = [];
   for (const l of a.lines) {
@@ -235,14 +261,35 @@ export function naosu(st, a) { // a.today・a.now は保存の時の時計。断
   const c = calc(lines, a.pays, a.azukari);
   if (!c.ok) return c;
   if (a.shown !== c.total) return ng('金額が変わりました。もう一度確かめてください。', 'lines');
-  const ato8 = { staffId: t.id, staffName: t.name, lines, total: c.total, tax: c.tax, pays: Object.fromEntries(PAYS.map((k) => [k, a.pays[k]])), azukari: a.azukari, otsuri: c.otsuri };
-  if (onajiYatsu(s, ato8)) return ng('変わった所がありません。');
-  const mae = structuredClone(Object.fromEntries(YATSU.map((k) => [k, s[k]])));
-  const naoshi = [...ato, { date: a.today, time: a.now, hitoId: hito.id, hitoName: hito.name, wake: a.wake, ryo: s.ryoshu?.length ?? 0, mae }], kari = { ...s, ...ato8, naoshi };
-  if (!kichin(kari) || !ryoshuOf(kari)) return ng(YOME); // 読めない会計・跡・控えを、自分で書かない
-  Object.assign(s, ato8, { naoshi });
-  return { ok: true };
+  return { ok: true, ato8: { staffId: t.id, staffName: t.name, lines, total: c.total, tax: c.tax, pays: Object.fromEntries(PAYS.map((k) => [k, a.pays[k]])), azukari: a.azukari, otsuri: c.otsuri } };
 }
+// 直す窓（定め＝docs/regi-3b2a.md）。m＝開いた時の写し・d＝打つ値（字）。保存に渡す値を作るのは madoMiru だけ
+export function madoHajime(st, id) {
+  const y = naoseru(st, id);
+  if (!y.ok) return y;
+  const moto = structuredClone(y.s), ita = itaHito(moto, y.ato), ima = st.staff.filter((p) => !p.del);
+  const hito = [...ima.map((p) => [p.id, ita.get(p.id) ?? p.name]), ...[...ita].filter(([k]) => !ima.some((p) => p.id === k))];
+  const on = PAYS.filter((k) => moto.pays[k]), d = { main: moto.staffId, on, azu: moto.azukari === null ? '' : String(moto.azukari), naoHito: ima.length === 1 ? ima[0].id : '', wake: '' };
+  for (const k of PAYS) d['g_' + k] = on.includes(k) && k !== yaku(on) ? String(moto.pays[k]) : '';
+  moto.lines.forEach((l, i) => { d['p' + i] = String(Math.abs(l.price)); d['t' + i] = l.src === 'disc' || l.staffId === moto.staffId ? '' : l.staffId; });
+  return { ok: true, m: { moto, kazu: y.ato.length, mai: y.mai, hito, betsu: moto.lines.length > 1 || moto.lines.some((l) => l.src !== 'disc' && l.staffId !== moto.staffId) }, d };
+}
+export const madoTan = (d, i) => d['t' + i] || d.main; // 行の担当。空＝会計の担当と同じ
+export function madoPay(d, k) {
+  const o = oshita(d.on, Object.fromEntries(PAYS.map((x) => [x, d['g_' + x]])), k);
+  return { ...d, on: o.on, ...Object.fromEntries(PAYS.map((x) => ['g_' + x, o.gaku[x] ?? ''])), azu: o.on.includes('genkin') ? d.azu : '' };
+}
+export function madoMiru(st, m, d) {
+  const { moto } = m, y = naoseru(st, moto.id, m);
+  const lines = moto.lines.map((l, ban) => { const n = num(d['p' + ban]); return { ban, qty: l.qty, price: n !== null && l.src === 'disc' ? -n : n, staffId: l.src === 'disc' ? null : madoTan(d, ban) }; });
+  const g = goukei(moto.lines.map((l, i) => ({ ...l, price: lines[i].price }))), total = g.ok ? g.total : null;
+  const s = shiharai(total, d.on, Object.fromEntries(PAYS.map((k) => [k, d['g_' + k]])), d.azu);
+  const a = { id: moto.id, kazu: m.kazu, mai: m.mai, hitoId: d.naoHito, wake: d.wake, staffId: d.main, lines, pays: s.pays, azukari: s.azukari, shown: total };
+  const n = !y.ok ? y : !g.ok ? g : !s.ok ? s : naoshita(st, y.s, y.ato, a), onaji = n.ok && onajiYatsu(moto, n.ato8);
+  const kami = total !== moto.total || s.azukari !== moto.azukari || PAYS.some((k) => s.pays[k] !== moto.pays[k]) || lines.some((l, i) => l.price !== moto.lines[i].price);
+  return { a, total, s, kotowari: n.ok ? null : n.msg, onaji, kami, kawari: !n.ok ? null : onaji ? [] : kawari(moto, { ...moto, ...n.ato8 }) };
+}
+export const madoOsu = (r, d) => r.kotowari ?? (r.onaji ? ONAJI : !r.kawari ? '変わる所を出せません。' : !d.naoHito ? HITO : !WAKE.includes(d.wake) ? DOUSHITE : null);
 // 今の設定から作る店の写し。会計と出し直しで同じ1本。toroku は null＝登録の有無が未設定・''＝なし。設定が読めなければ null
 export function misesha(shop) {
   const r = resiOf(shop);
