@@ -1323,7 +1323,7 @@ try {
     await mae([...K3, S3()], D14, D15); await a.aku(); await a.osu('石田'); await o.hoka([SHIME('s2', { date: D15 })]); await a.osu('締めを取り消す'); await a.ma(); await a.osu('本当に取り消す'); await a.ma(300); await ko('2 別のタブが次の日を締めた', [(await a.mado()).includes('先に、3月15日の締めを取り消してください。'), await a.st(), await a.kuro()], [true, 's1,s2', '締めを取り消す']); await o.c.close();
     await mae([...K3, S3()], D14); await a.yame(''); await ko('3 人なし', [(await a.mado()).includes('入れた人を選んでください。'), await a.st(), await a.kuro()], [true, 's1', '締めを取り消す']); await a.ma(); await a.osu('石田'); await a.osu('締めを取り消す'); await a.ma(); await a.osu('青木'); await ko('3 人を替えたら1打目', [await a.kuro(), await a.st()], ['締めを取り消す', 's1']);
     await a.nido(p.locator('.pn [data-a=hjyameosu]')); await ko('3 すぐ2回', [await a.kuro(), await a.st()], ['本当に取り消す', 's1']); await o.c.close();
-    await mae([...K3, S3()], D14); await a.nido(p.locator('[data-a=hjyame]')); await ko('3 開いた直後の2打目', [(await a.mado()).startsWith('3月14日の締めを取り消す'), await p.locator('.pn .sel').count(), await a.st()], [true, 0, 's1']); await o.c.close();
+    await mae([...K3, S3()], D14); await p.evaluate(() => { document.querySelector('[data-a=hjyame]').click(); document.querySelector('.pn [data-f=hito]').click(); }); await a.ma(200); await ko('3 開いた直後の2打目', [(await a.mado()).startsWith('3月14日の締めを取り消す'), await p.locator('.pn .sel').count(), await a.st()], [true, 0, 's1']); await o.c.close();
     await mae([...K3, S3()], D14); await p.evaluate(() => { const K = 'salon-touch-1', s = JSON.parse(localStorage.getItem(K)); s.sales[0].total = 5; localStorage.setItem(K, JSON.stringify(s)); }); await p.reload(); await p.locator('#hj').waitFor(); await a.yame(); await ko('4 会計が壊れている', [await a.st(), await o.zen()], ['s1×石田', '読めない会計があります。']); await o.c.close();
     for (const m of ['良い', '人なし', '保存できない']) {
       await mae([...K3, S3()], D15, D15); await o.utsu('kazoe', '777'); await iku(D14); if (m === '保存できない') await p.evaluate(() => { const f = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (this === localStorage) throw new DOMException('x', 'QuotaExceededError'); return f.call(this, k, v); }; });
@@ -1385,4 +1385,4 @@ try {
   { const [p, c] = await mk(390, 844); const f = p.locator('.now1 .rw').first(); is('まで は担当と同じ行', / まで$/.test((await f.locator('.g p').innerText()).trim())); const n = await f.locator('.g b').innerText(); await f.getByRole('button', { name: 'カルテ' }).click(); is('ホームからカルテへ', await p.getByRole('heading', { name: n }).isVisible()); await c.close(); }
   is('JSエラー0', !errs.length, errs.slice(0, 3).join(' | '));
 } catch (e) { bad++; console.log('✗ 途中で止まった ' + e.stack.split('\n').slice(0, 9).join('\n')); }
-await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 5346 ? 1 : 0);
+await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 5418 ? 1 : 0);
