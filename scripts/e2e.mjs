@@ -65,7 +65,7 @@ try {
   // ホームの売上と見込み（定め＝docs/regi-2d.md）。①〜⑩の中身を本物の会計の道で作る
   async function uriage(w, h) {
     const [p, c] = await mk(w, h, { hasTouch: true }), N = `${w} 売上 `, H = 'タップで表示', U = '¥17,600', M = '¥29,700', u = p.locator('.gkm[data-v=uri]'), m = p.locator('.gkm[data-v=miko]'), ji = async () => (await p.locator('.gkm').allInnerTexts()).join('|'), mat = () => p.waitForTimeout(850), nai = async () => !/17,600|29,700/.test(await p.locator('#app').innerHTML());
-    const mie = async () => (await p.evaluate(look)).filter((x) => w !== 900 || !x.startsWith('切れ row rw')); // 幅900の予約の行の切れは前から在る＝次の1押し（docs/junban.md）で直し、この除きを外す
+    const mie = () => p.evaluate(look);
     const kaku = (q, f, a) => q.evaluate(async ([f, a]) => { const K = 'salon-touch-1', { apply } = await import('/js/ops.js'), s = JSON.parse(localStorage.getItem(K)), go = (st, o) => { const r = apply(st, 'finishSale', o); if (!r.ok) throw new Error(r.msg); return r.state; }; localStorage.setItem(K, JSON.stringify(await new Function('s', 'a', 'go', f)(s, a, go) ?? s)); }, [f, a]);
     const NASHI = `const n = (id, yen, d) => ({ id, bookingId: null, custId: null, staffId: 'a', lines: [{ src: 'fee', name: '指名料', price: yen, qty: 1, kbn: 'sejutsu', staffId: 'a' }], pays: { card: yen }, azukari: null, shown: yen, today: d, now: 700 });`;
     await kaku(p, NASHI + `const D = '2027-03-17', E = '2027-03-16', b = (id, price, o) => ({ id, kind: 'cust', date: D, start: 600, len: 60, staffId: 'a', menuId: 'c', menuName: 'カット', price, waitAt: 0, waitLen: 0, custId: 'c1', src: 'TEL', shimei: false, memo: '', status: 'yoyaku', ...o });
