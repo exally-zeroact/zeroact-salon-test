@@ -23,7 +23,7 @@ function yomu(l, h, today) {
 function hani(st, l, today) {
   const p = l.findLastIndex(ikiru), u = ugoki(st, p + 1, l.length);
   if (!u.ok) return u;
-  const hajime = hayai(p >= 0 ? addDays(l[p].date, 1) : u.hi[0] ?? today, today), ato = hayai(u.hi.at(-1) ?? today, today);
+  const hajime = hayai(p >= 0 ? addDays(l[p].date, 1) : u.hi[0] ?? today, today), ato = hayai(u.kinHi.at(-1) ?? u.hi[0] ?? today, today);
   return { ok: true, hajime, shoki: ato < hajime ? hajime : ato, his: u.hi };
 }
 // 日締めの画面で何を出すか。ban＝番地の日（無ければ null）・h＝hodoku の答え。答え H を残し、答え hi が番地と違えば番地を替える

@@ -149,5 +149,22 @@ t('渡す物：13個ちょうど。そのまま締まり、人・ひとこと・
   assert.equal(apply(r.state, 'shimeru', a).state.shime.length, 1);
   const H0 = F(s, null, D, D, {}); assert.equal(apply(s, 'shimeru', wataseru(H0, utsuKazu(s, H0, D, D), D, 1290)).f, 'moto');
 });
-if (n !== 20 || all !== 20) process.exitCode = 1;
-console.log(`日締めの行き先と下書き ${n}/20`);
+t('出し入れを足しても、締める日と数え始めた日は動かない（定め＝docs/regi-4c2n.md）', () => {
+  const NAI = (d) => `${d}までの分は数えていません。入れる時は、数え始めた日を変えてください。`, IRE = (st, id, yen, date, today, now) => run(st, 'tsukaiIre', { id, kind: 'tsukau', date, na: '洗剤', mise: '', ritsu: 10, yen, today, now });
+  // 番地 ban で開いた時の [締める日・数え始めた日・現金の売上・使った・あるはずの額・知らせ]
+  const MI = (st, today, ban = null) => { const m = M(st, ban, null, today); assert.equal(m.nani, 'utsu'); const r = R(st, null, m.hi, today), k = shimeKazu(st, st.shime.length, { date: m.hi, kara: r.ran.kara, moto: r.ran.kara === null ? null : 50000, sumi: null, kazoe: null, asu: null }); assert.ok(k.ok, k.msg); return [m.hi, r.ran.kara, k.genkin.iri, k.genkin.tsu, k.aru, r.bun]; };
+  const u = URI(base(), 'u1', 49500), U1 = [D, 49500, 1280, 98220, ''];
+  for (const date of [D, D2, '2027-02-20']) { const s = IRE(u, 'k1', 1280, date, D2, 10); assert.deepEqual([MI(s, D2), MI(s, D2, D2)], [[D, ...U1], [D2, ...U1]]); }
+  assert.deepEqual(MI(IRE(IRE(base(), 'k1', 1280, D, D, 700), 'k2', 864, D, D2, 10), D2), [D, D, 0, 2144, 47856, '']);
+  assert.deepEqual(MI(IRE(base(), 'k1', 1280, '2027-02-20', D, 700), D), [D, D, 0, 1280, 48720, '']);
+  assert.deepEqual(MI(URI(TSU(base(), 'k1', 500, '2027-03-10'), 'u1', 49500), D), [D, D, 49500, 0, 99500, NAI('3月10日')]);
+  assert.deepEqual(MI(URI(URI(base(), 'u0', 1000, D0), 'u1', 49500), D), [D, D, 49500, 0, 99500, NAI('3月13日')]);
+  const s = SM(URI(base(), 'u0', 1000, D0), 's0', { date: D0, kara: D0, moto: 50000, kazoe: 51000, asu: 50000 }), v = IRE(URI(s, 'u1', 49500), 'k1', 1280, D2, D2, 900);
+  assert.deepEqual([MI(v, D2), MI(v, D2, D2)], [[D, null, 49500, 1280, 98220, ''], [D2, null, 49500, 1280, 98220, '']]);
+  const h = run(u, 'henkinSuru', { id: 'u1', kazu: henkinKazu(u.sales[0]), nao: 0, hitoId: 'a', wake: 'henpin', gyo: [{ ban: 0, yen: 500 }], kata: 'genkin', shown: 500, today: D2, now: 700 }); assert.equal(M(h, null, null, D2).hi, D2);
+  assert.equal(M(TSU(base(), 'k1', 500, D20), null, null, D2).hi, D2);
+  const y = run(IRE(TSU(base(), 'k1', 1280), 'k2', 864, D2, D2, 10), 'tsukaiYame', { id: 'k1', today: D2, now: 20 }); assert.deepEqual(MI(y, D2), [D2, D2, 0, 864, 49136, '']);
+  assert.equal(mi(TSU(URI(base(), 'u1', 49500), 'k1', 500, '2027-03-10'), '2027-03-10', null, D)[1], '2027-03-10'); // 範囲の初めは出し入れの日も入れる
+});
+if (n !== 21 || all !== 21) process.exitCode = 1;
+console.log(`日締めの行き先と下書き ${n}/21`);
