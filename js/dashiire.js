@@ -4,7 +4,7 @@ import { kaiOf, ritsuYoi } from './shime.js';
 const KINDS = [['tsukau', '使った'], ['ireru', '足した'], ['dasu', '抜いた']], RITSU = [['10', '10%'], ['8', '8%'], ['0', '税なし']], MACHI = 800;
 
 export function makeDashiire(x) {
-  const aku = (moto, d) => x.open({ k: 'tsukai', moto, id: x.uid(), kai: kaiOf(x.S().shime), d });
+  const aku = (moto, d, smn) => x.open({ k: 'tsukai', moto, smn, id: x.uid(), kai: kaiOf(x.S().shime), d });
   const ritsu = (d) => x.sg([...RITSU, ...(ritsuYoi(1, d.date) ? [['1', '1%']] : [])], d.ritsu, 'ritsu');
   const yameJi = (p) => (p.ask2 ? '本当に取り消す' : 'この行を取り消す');
   // 窓の字 → 口に渡す物。空や読めない字は null のまま（数にすると、空の税率が 0＝税なしになる）
@@ -28,7 +28,7 @@ export function makeDashiire(x) {
   }
   async function okuru(op, a, dekita) {
     const p = x.P(); x.tomeru(MACHI);
-    const r = await x.run(op, { ...a, kai: p.kai }); if (r.busy) return;
+    const r = await x.run(op, { ...a, kai: p.kai, ...(p.moto && { smn: p.smn }) }); if (r.busy) return;
     if (r.ok) { if (x.P() === p) x.shut(); else x.draw(true); return x.toast(dekita); }
     if (x.P() !== p) { x.toast(r.msg); if (x.yominaosu()) x.draw(true); return; } // 保存の間に窓を閉じた
     p.err = r.msg; p.ask2 = false; if (!x.yominaosu()) return;
@@ -39,7 +39,7 @@ export function makeDashiire(x) {
     dstasu: () => aku(null, { kind: 'tsukau', date: x.hiraku(), na: '', mise: '', ritsu: '', yen: '' }),
     dsnao: ({ id }) => {
       x.hiraku(); const r = x.S().tsukai.find((v) => v.id === id);
-      aku(id, { kind: r.kind, date: r.date, na: r.na, mise: r.mise, ritsu: String(r.ritsu ?? ''), yen: String(r.yen) });
+      aku(id, { kind: r.kind, date: r.date, na: r.na, mise: r.mise, ritsu: String(r.ritsu ?? ''), yen: String(r.yen) }, r.smn);
     },
     dskind: ({ v }) => { const p = x.P(); p.d.kind = v; p.err = ''; p.ask2 = false; x.draw(true); },
     dsyame: () => {

@@ -686,6 +686,9 @@ export function henkinSuru(st, a) {
   s.henkin = henkin;
   return { ok: true, ban: henkin.length - 1 }; // 控えの画面へ移る時の番（定め＝docs/regi-3d3b.md）。後から数えると、別のタブの1件を開く
 }
+// 窓を開いた後に、別のタブがその行を別の締めへ移したか（定め＝docs/regi-4c4a.md）。mita＝開いた時の smn。渡さなければ比べない
+export const utsutta = (mita, smn) => mita !== undefined && mita !== (smn ?? 0);
+export const UTSUTTA = 'この行は、ほかの画面で別の日締めへ移されました。閉じて、確かめてください。';
 // 最後の生きている返金を取り消す（定め＝docs/regi-3c2b.md）。消さずに印を足す。行や額が合わない会計も立て直せるように、形だけを見る
 const TORINAI = '取り消していません。';
 function yameYomu(st, id, a) { // 取り消せる形で読めるか。窓を開く時と、取り消す時で同じ1本。a＝描いた時の kazu と nao
@@ -704,6 +707,7 @@ export function henkinYame(st, a) {
   const y = yameYomu(st, a.id, a);
   if (!y.ok) return y;
   const { s, l, ban } = y;
+  if (utsutta(a.smn, l[ban].smn)) return ng(UTSUTTA);
   if (!isDate(a.today) || !int(a.now, 0, 1439)) return ng('この端末の時計を確かめてください。');
   const hito = st.staff.find((p) => p.id === a.hitoId && !p.del);
   if (!hito) return ng('取り消した人を選んでください。', 'hito');
@@ -728,6 +732,7 @@ function eraYomu(st, id, ban) { // 選び直せる形で読めるか。窓を開
 export function henkinErabi(st, a) { // a＝{id, ban, itsu, hitoId, today, now}
   const y = eraYomu(st, a.id, a.ban), { l, t } = y;
   if (!y.ok) return y;
+  if (utsutta(a.smn, l[a.ban].smn) || utsutta(a.modoSmn, t.smn)) return ng(UTSUTTA);
   if (!isDate(a.today) || !int(a.now, 0, 1439)) return ng('この端末の時計を確かめてください。');
   const hito = st.staff.find((p) => p.id === a.hitoId && !p.del);
   if (!hito) return ng('替えた人を選んでください。', 'hito');
@@ -847,7 +852,7 @@ export function yameHajime(st, id, mita) {
   const y = yameYomu(st, id, mita);
   if (!y.ok) return y;
   const moto = structuredClone(y.s);
-  return { ok: true, m: { moto, kazu: mita.kazu, nao: mita.nao, h: henRireki(moto)[y.ban], kata: y.l[y.ban].kata, mae: y.l.filter(ikiru).length - 1, hito: st.staff.filter((p) => !p.del).map((p) => [p.id, p.name]) }, d: { hito: '', tan: false, itsu: '' } };
+  return { ok: true, m: { moto, kazu: mita.kazu, nao: mita.nao, smn: y.l[y.ban].smn ?? 0, h: henRireki(moto)[y.ban], kata: y.l[y.ban].kata, mae: y.l.filter(ikiru).length - 1, hito: st.staff.filter((p) => !p.del).map((p) => [p.id, p.name]) }, d: { hito: '', tan: false, itsu: '' } };
 }
 // 「お金が戻ったか」を選び直す窓（定め＝docs/regi-4b5.md）。mita は取り消しの窓と同じ
 export function erabiHajime(st, id, ban, mita) {
@@ -855,9 +860,9 @@ export function erabiHajime(st, id, ban, mita) {
   if (!y.ok) return y;
   if (mita?.kazu !== henkinKazu(y.s) || mita.nao !== naoshiOf(y.s)?.length) return ng('ほかの画面で会計が変わっています。開き直して確かめてください。');
   const moto = structuredClone(y.s);
-  return { ok: true, m: { moto, ban, h: henRireki(moto)[ban], itsu: y.t.itsu, hito: st.staff.filter((p) => !p.del).map((p) => [p.id, p.name]) }, d: { hito: '', itsu: y.t.itsu } };
+  return { ok: true, m: { moto, ban, smn: y.l[ban].smn ?? 0, modoSmn: y.t.smn ?? 0, h: henRireki(moto)[ban], itsu: y.t.itsu, hito: st.staff.filter((p) => !p.del).map((p) => [p.id, p.name]) }, d: { hito: '', itsu: y.t.itsu } };
 }
-export const erabiOsu = (m, d) => ({ id: m.moto.id, ban: m.ban, itsu: d.itsu, hitoId: d.hito });
+export const erabiOsu = (m, d) => ({ id: m.moto.id, ban: m.ban, smn: m.smn, modoSmn: m.modoSmn, itsu: d.itsu, hitoId: d.hito });
 export function yameMiru(m) { // 取り消した後の数。ato＝戻る1件（今の控えが読めない時は null）・nokoru＝残る返金（まだ読めない時は null）
   const { moto, h } = m, w = okSale(moto) ? henkinWari(moto)?.at(-1) : null, gyaku = (n) => (n ? -n : 0);
   const s = { ...moto, henkin: shirushi(moto.henkin, h.ban, { date: h.date, time: h.time, hitoId: moto.staffId, hitoName: moto.staffName }) }; // 印の日と人は数を変えないので仮の値
@@ -866,7 +871,7 @@ export function yameMiru(m) { // 取り消した後の数。ato＝戻る1件（�
     ato: w ? { yen: w.yen, hiku: w.hi, dare: w.h.dare, tan: tanNarabe(moto, w).map((v) => ({ ...v, yen: gyaku(v.yen) })), mise: gyaku(w.mise) } : null,
   };
 }
-export const yameOsu = (m, d) => ({ id: m.moto.id, kazu: m.kazu, nao: m.nao, hitoId: d.hito, tanmatsu: d.tan, ...(d.itsu && { itsu: d.itsu }) });
+export const yameOsu = (m, d) => ({ id: m.moto.id, kazu: m.kazu, nao: m.nao, smn: m.smn, hitoId: d.hito, tanmatsu: d.tan, ...(d.itsu && { itsu: d.itsu }) });
 // 返した後に残る額。null＝読めない
 // 返金の控えの紙（定め＝docs/regi-3d3a.md・知らせは regi-3d3n.md）。watasu＝番号が在って、この会計の生きている返金の和が1万円以上（返還インボイスを渡す義務は元の会計の単位で見る）。会計に残った物だけから作る。ban＝s.henkin の番。税は henkinWari の同じ返金から取る＝何番目かで引くと、取り消した物が在る時にずれる
 export function henkinKami(s, ban) {
