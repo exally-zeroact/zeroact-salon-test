@@ -84,6 +84,7 @@ main{padding:0 14px 90px}.top{padding:14px 0 12px}.top h2{font-size:20px;width:1
 @media(min-width:900px){.ph0{display:none!important}}
 /* 横2列のホームは札が細い＝予約の行の釦を下の段へ */
 @media(min-width:900px) and (max-width:1199px){.two .rw{flex-wrap:wrap}.two .rw .ac{flex:1 1 100%;min-width:0;flex-wrap:wrap;gap:8px 12px;padding-left:56px}.two .rw .ac .tag{margin-right:auto}}
+.kht{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 0 12px}.khi{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}.khi .w{font-size:14px;color:var(--sub)}.khi .b{padding:0;height:40px;min-width:0}.khi .ima{font-weight:700;text-decoration:underline;text-underline-offset:4px}
 .yj{display:inline-flex;gap:6px}.yj .b{font-size:15px;font-weight:400;padding:0 12px}
 .qc{text-align:center}.qc>h3{justify-content:center}.qc .b{margin-top:12px}.qr{display:block;width:min(225px,60vw);height:auto;margin:6px auto;fill:var(--ink);stroke:none}.qt{text-align:center}
 .pn.mid{inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(400px,calc(100% - 32px));max-height:calc(100dvh - 32px);border-radius:16px;overflow:hidden}.pn.mid .pf{border-top:0}

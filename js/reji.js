@@ -1,7 +1,8 @@
 // レジの画面（定め＝docs/regi-2a.md・regi-2a2.md・予約なしは regi-2a3g.md）。計算と断りは regi.js だけ＝ここでは足し引きしない。
 // x＝app.js から借りる物（中身 S・窓 P は替わるので、毎回 x.S() で取る）
-import { goukei, shiharai, oshita, calc, yoyakuDou, ataru, nashi, okSale, paid, kbnOf, PNAME, kouho, reshito, inshi, misesha, tsukau, dashinaoseru, modoseru, ryoshuOf, ryoshuDaseru, ryoshuNai, ryoshuKami, ryoshuGaku, ryogakuOf, ryoshuMae, naoshiOf, toki } from './regi.js';
-import { num, raku, kaneji, md, hm, nameOf, isDate, telKey, resiOf } from './ops.js';
+import { goukei, shiharai, oshita, calc, yoyakuDou, ataru, nashi, okSale, paid, kbnOf, PNAME, kouho, reshito, inshi, misesha, tsukau, dashinaoseru, modoseru, ryoshuOf, ryoshuDaseru, ryoshuNai, ryoshuKami, ryoshuGaku, ryogakuOf, ryoshuMae, naoshiOf, toki, hiNoKaikei } from './regi.js';
+import { num, raku, kaneji, md, hm, nameOf, isDate, telKey, resiOf, addDays, dow } from './ops.js';
+import { namae } from './raiten.js';
 const KEY = 'salon-kaikei', KS = Object.entries(PNAME), MACHI = 800;
 const okYen = (n) => Number.isInteger(n) && n >= 0 && n <= 9999999;
 
@@ -184,7 +185,23 @@ ${btn(ask === 'yame' ? (nasi() ? '本当にやめる' : '本当にやめる（�
 ${suru}<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao && !ry ? '設定を直すと、次の会計から載ります。' : ''}</p>${nao && !ry ? btn('設定を開く', 'nav', { v: 'set/shop' }) : ''}</div>` : ''}${kami}</section>
 <section class="card rzt${suru ? '' : ' un'}"><h3>次の予約</h3>${btn('次の予約を入れる', 'new', s.custId && x.custs().some((c) => c.id === s.custId) ? { c: s.custId } : {})}</section></div>`;
   };
+  // 日ごとの会計（定め＝docs/regi-3b1.md）。読むだけ
+  const yobu = (s) => typeof s.custName === 'string' && s.custName.trim() ? esc(s.custName) + ' 様' : '名前なし';
+  const kgyou = ({ s, yomeru }) => `<div class="row rw"><div class="g"><b>${yobu(s)}</b><p>${yomeru ? [hm(s.time), namae(s), '担当 ' + s.staffName].filter(Boolean).map(esc).join('・') : 'この会計は読めません。'}</p></div><span class="ac"><b class="yn">${yomeru ? yen(s.total) : '—'}</b></span></div>`;
+  const hinichi = (d) => {
+    const { gyo: l, fumei } = hiNoKaikei(x.S(), d);
+    return top_(`会計を直す<span class="yj">${btn('‹', 'knhi', { d: addDays(d, -1) })}${btn(md(d), 'knmado', { d })}${btn('›', 'knhi', { d: addDays(d, 1) })}</span>`, btn('‹ レジへ戻る', 'knmodoru'))
+      + `<div class="stack"><section class="card" id="kn-hi"><h3>この日の会計<small>${l.length}件</small></h3>${fumei ? `<p class="err">日にちを読めない会計が ${fumei}件 あります。</p>` : ''}${l.map(kgyou).join('') || '<p class="mut">この日の会計はありません。</p>'}</section></div>`;
+  };
+  // 日を選ぶ窓。見ている月は P.m（P.d に入れると「まだ保存していません」が出る）
+  const hiMado = () => {
+    const { m, d: { d } } = x.P(), a = m + '-01', yo = [...'月火水木金土日'];
+    let h = yo.map((w) => `<span class="w">${w}</span>`).join('') + '<span></span>'.repeat((dow(a) + 6) % 7);
+    for (let v = a; v.slice(0, 7) === m; v = addDays(v, 1)) h += `<button type="button" class="b ${v === d ? 'sel' : ''} ${v === x.today() ? 'ima' : ''}" data-a="knhi" data-d="${v}" aria-label="${md(v)}"${v === d ? ' aria-current="date"' : ''}>${+v.slice(8)}</button>`;
+    return ['日にちを選ぶ', `<div class="kht">${btn('‹', 'kntsuki', { v: -1 })}<b>${+m.slice(0, 4)}年${+m.slice(5)}月</b>${btn('›', 'kntsuki', { v: 1 })}</div><div class="khi">${h}</div>`, ''];
+  };
   const view = (R) => {
+    if (R.n) return hinichi(R.n);
     if (R.z) { const h = owari(R.z); if (h) return h; }
     if (R.a && K && miru().s.pays.genkin > 0) return ban();
     if (R.a) { history.replaceState(null, '', '#reji/k'); R.a = false; R.k = true; } // 現金の無い会計では打てない
@@ -218,6 +235,7 @@ ${suru}<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao &&
 
   /* 窓 */
   const PN = {
+    knhi: hiMado,
     ktochu: () => ['途中の会計があります', `<p>${K && meimei() ? `${meimei()}の会計が、まだ終わっていません。` : 'まだ終わっていない会計があります。'}</p>${K && nasi() ? '' : '<p class="mut">やめると、足した行と支払いは消えます。予約はそのままです。</p>'}`, btn('やめて新しく開く', 'katarashiku', {}, 'red big') + btn('途中の会計を続ける', 'ktsuzuku', {}, 'k big')],
     kkyaku: () => ['お客さま', inp('q', 'お客さまを探す', 'type="search" placeholder="名前・よみ・電話番号"') + `<div class="res" id="res">${x.resHtml()}</div>`, btn('新しいお客さま', 'kshin', {}, 'big') + btn('名前なしにする', 'kerabu', { v: '' }, 'big')],
     kshin: () => ['新しいお客さま', btn('いるお客さまから探す', 'ksagasu') + inp('name', 'お名前', 'maxlength="40"') + inp('yomi', 'よみ（ひらがな）', 'maxlength="40"') + inp('tel', '電話', 'type="tel" inputmode="tel" maxlength="20"') + `<div class="res" id="onaji">${onaji()}</div>`, btn('足して選ぶ', 'ktasuk', {}, 'k big')],
@@ -265,6 +283,10 @@ ${suru}<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao &&
   const uchikake = () => { if (!x.dirty()) return false; x.P().leave = true; x.draw(true); return true; }; // 予約の窓が打ちかけなら動かない
   const modoru = () => { ask = err = ''; x.go('reji/k'); }; // 離れる前の「もう一度押すと」を残さない
   const A = {
+    knhi: (d) => { const w = x.P(); x.go('reji/n/' + d.d, true); if (w) x.tomeru(MACHI); }, // 窓を閉じた後の2打目を捨てる。矢印は続けて押せる
+    knmado: (d) => x.open({ k: 'knhi', m: d.d.slice(0, 7), d: { d: d.d } }),
+    kntsuki: (d) => { const P = x.P(), a = P.m + '-01'; P.m = addDays(a, +d.v < 0 ? -1 : 31).slice(0, 7); x.draw(true); },
+    knmodoru: () => { x.go('reji'); x.tomeru(MACHI); },
     kaikei: (d) => { if (uchikake()) return; if (K?.bookingId === d.id) return modoru(); if (K && !kara()) return x.open({ k: 'ktochu', d: { id: d.id } }); hiraku(d.id); },
     khajime: () => { if (uchikake()) return; if (K && !kara()) return x.open({ k: 'ktochu', d: { id: null } }); hajime(); },
     kmita: (d) => { if (!uchikake()) mitemiru(d.id); },

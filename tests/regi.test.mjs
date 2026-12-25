@@ -1,7 +1,7 @@
 // 会計の決まりに、手で書いた期待値を当てる（定め＝docs/regi-1.md・regi-1b.md）
 import assert from 'node:assert/strict';
 import { apply, addDays } from '../js/ops.js';
-import { calc, goukei, daySales, mikomi, okSale, tantouUri, oshita, shiharai, yoyakuDou, ataru, kouho, nashi as nashiNo, reshito, inshi, misesha, dashinaoseru, modoseru, ryoshuDaseru, tadashiHajime, ryoshuKami, ryoshuNai, ryogakuOf, naosu, naoshiOf, kichin, finishSale, ryoshuMae, toki, ryoshuGaku } from '../js/regi.js';
+import { hiNoKaikei, calc, goukei, daySales, mikomi, okSale, tantouUri, oshita, shiharai, yoyakuDou, ataru, kouho, nashi as nashiNo, reshito, inshi, misesha, dashinaoseru, modoseru, ryoshuDaseru, tadashiHajime, ryoshuKami, ryoshuNai, ryogakuOf, naosu, naoshiOf, kichin, finishSale, ryoshuMae, toki, ryoshuGaku } from '../js/regi.js';
 import { sample } from '../js/sample.js';
 let n = 0, all = 0; const t = async (name, f) => { all++; try { await f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const D = '2027-03-17', D2 = '2027-03-18'; // 水・木
@@ -472,5 +472,16 @@ await t('渡した紙：但し書きの初めの字', () => {
 await t('渡した紙：印紙の知らせは、見せている紙の会計の額', () => {
   const s = nao(dasu(PT(0, { genkin: 50000 }, [LN('fee', '料金', 50000)], 50000, 4545)), { lines: [{ ban: 0, price: 40000, qty: 1, staffId: 'a' }], pays: PY({ genkin: 40000 }), azukari: 40000, shown: 40000 }).sales[0]; assert.deepEqual([inshi(toki(s, 0)), inshi(s)], [true, false]);
 });
-if (n !== 74 || all !== 74) process.exitCode = 1;
-console.log(`会計の決まり ${n}/74`);
+// レジ3b1（定め＝docs/regi-3b1.md）。日ごとの一覧
+await t('日ごとの一覧：その日だけ・時刻の早い順・読めない会計は末に残る・日にちを読めない数', () => {
+  const s0 = CASH().sales[0], K = (id, date, time, o) => ({ ...structuredClone(s0), id, date, time, ...o }), F = (st, d) => { const r = hiNoKaikei(st, d); return [r.gyo.map((g) => g.s.id + (g.yomeru ? '' : '×')).join(), r.fumei]; };
+  const st = { sales: [K('a', '2027-03-10', 660), K('b', '2027-03-10', 600), K('c', '2027-03-11', 600), K('d', '2027-03-10', 660)] };
+  assert.deepEqual(F(st, '2027-03-10'), ['b,a,d', 0]); assert.deepEqual(F(st, '2027-03-12'), ['', 0]);
+  st.sales.unshift(K('w', '2027-03-10', 1, { total: 3300 }), K('n', '2027-03-10', 2, { staffName: '' }));
+  assert.deepEqual(F(st, '2027-03-10'), ['b,a,d,w×,n×', 0]); assert.deepEqual(F(st, '2027-03-11'), ['c', 0]);
+  st.sales.push(K('z', null, 600), null, K('y', '2027-02-30', 600));
+  for (const d of ['2027-03-10', '2027-03-11', '2027-03-12', '2027-02-30']) assert.equal(F(st, d)[1], 3);
+  assert.equal(F(st, '2027-02-30')[0], ''); const mae = JSON.stringify(st); hiNoKaikei(st, '2027-03-10'); assert.equal(JSON.stringify(st), mae);
+});
+if (n !== 75 || all !== 75) process.exitCode = 1;
+console.log(`会計の決まり ${n}/75`);

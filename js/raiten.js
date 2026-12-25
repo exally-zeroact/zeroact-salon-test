@@ -22,7 +22,7 @@ export function raiten(st, today) {
 }
 
 // 会計の行の名前。割引は出さない。1つも読めなければ空
-const namae = (s) => (Array.isArray(s.lines) ? s.lines : []).filter((l) => l && l.src !== 'disc' && typeof l.name === 'string' && l.name).map((l) => l.name + (l.qty > 1 ? `×${l.qty}` : '')).join('、');
+export const namae = (s) => (Array.isArray(s.lines) ? s.lines : []).filter((l) => l && l.src !== 'disc' && typeof l.name === 'string' && l.name).map((l) => l.name + (l.qty > 1 ? `×${l.qty}` : '')).join('、');
 
 // カルテの「来店の記録」。gyo＝新しい順（日にちが読めない物は最後）、goukei＝会計の和（会計が無ければ undefined・1件でも読めない、結べない、二重なら null）
 // 行の gaku も同じ（会計なし＝undefined・読めない＝null）

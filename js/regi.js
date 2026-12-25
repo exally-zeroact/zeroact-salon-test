@@ -367,6 +367,12 @@ export function ryoshuDasu(st, a) { // a.today・a.now は保存の時の時計
 // 収入印紙の知らせを出すか：現金・QR・カードで5万円以上（ポイントは受け取ったお金でないので足さない。国税庁 No.7105）
 export const inshi = (s) => s.pays.genkin + s.pays.qr + s.pays.card >= 50000;
 // 1件でも読めない会計が在れば、日に関わらず数を出さない（少ない売上を本当の数に見せない）
+// その日の会計の一覧（定め＝docs/regi-3b1.md）。読めない会計も抜かずに末へ。fumei＝日にちが読めない数
+export function hiNoKaikei(st, date) {
+  const gyo = st.sales.filter((s) => s?.date === date && isDate(date)).map((s) => ({ s, yomeru: kichin(s) }));
+  return { gyo: gyo.sort((a, b) => b.yomeru - a.yomeru || (a.yomeru ? a.s.time - b.s.time : 0)), fumei: st.sales.filter((s) => !isDate(s?.date)).length };
+}
+
 export function daySales(st, date) {
   if (!Array.isArray(st.sales) || !st.sales.every(okSale)) return ng('読めない会計があります。');
   const l = st.sales.filter((s) => s.date === date);
