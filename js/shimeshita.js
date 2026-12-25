@@ -46,6 +46,15 @@ export function michi(st, ban, h, today) {
   return naka ? utsu(d) : shimeta(n.shoki) ?? utsu(n.shoki);
 }
 
+// ‹ › の行き先 [前, 次]。無ければ ''（定め＝docs/regi-4c3c.md）。締めた日どうしは、間の締めの無い日を飛ばす
+export function tonari(st, hi, h, today) {
+  const l = shimeYomu(st); if (!l) return ['', ''];
+  const hiru = l.filter(ikiru).map((r) => r.date), owari = hiru.at(-1);
+  const iku = (v) => { const m = michi(st, v, h, today); return m.hi === v && (['utsu', 'betsu'].includes(m.nani) || m.shimeBan !== undefined) ? v : ''; };
+  if (owari === undefined || hi > owari) return [iku(addDays(hi, -1)), iku(addDays(hi, 1))];
+  return [hiru.findLast((v) => v < hi) ?? '', hiru.find((v) => v > hi) ?? iku(addDays(owari, 1))];
+}
+
 // 数え始めた日と開けた時のお釣りの、触っていない時の元。前の生きた締めが在れば、どちらも無い（口が前の締めから取る）
 function moto(st, l, hi, today) {
   const mae = l.findLast(ikiru), n = hani(st, l, today);

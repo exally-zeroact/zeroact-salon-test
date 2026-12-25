@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { apply } from '../js/ops.js';
 import { shimeKazu, shimeYomu } from '../js/shime.js';
 import { henkinKazu, yameHajime, yameOsu } from '../js/regi.js';
-import { fureru, genkinGyo, hodoku, kataOsu, michi, ran, tanJi, utsuKazu, wataseru } from '../js/shimeshita.js';
+import { fureru, genkinGyo, hodoku, kataOsu, michi, ran, tanJi, tonari, utsuKazu, wataseru } from '../js/shimeshita.js';
 let n = 0, all = 0; const t = (name, f) => { all++; try { f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const D0 = '2027-03-13', D = '2027-03-14', D2 = '2027-03-15', D3 = '2027-03-16', D20 = '2027-03-20';
 const base = () => ({ v: 1, shop: { name: 'x', open: 600, close: 1200, closedDow: [], waitDouble: true }, staff: [{ id: 'a', name: '青木', start: 600, end: 1200, offDow: [] }], menus: [], customers: [], bookings: [], shifts: {}, sales: [], shime: [], tsukai: [] });
@@ -217,5 +217,13 @@ t('打ち直し10・11・12：明日のお釣りは、別の日を開いても�
   const a = TORI(KT(), 's1', { ikasu: true }), b = YAME(TORI(a, 's2', { date: D2, kazoe: 50000, asu: 30000, hitoko: '雪' }), 's1');
   assert.deepEqual([E(b, D), E(b, D2)], [['50000', '', '雨'], ['50000', '', '雪']]);
 });
-if (n !== 28 || all !== 28) process.exitCode = 1;
-console.log(`日締めの行き先と下書き ${n}/28`);
+t('‹ › の行き先（docs/regi-4c3c.md 1〜10・手書き）', () => {
+  let s = SM(URI(base(), 'u0', 1000, D0), 's1', { date: D0, kara: D0, moto: 50000, kazoe: 51000, asu: 50000 }); s = SM(URI(URI(s, 'u1', 2000, D), 'u2', 3000, D2), 's2', { date: D2, kazoe: 55000, asu: 50000 });
+  s = YAME(SM(s, 's3', { date: D3, kazoe: 50000, asu: 50000 }), 's3', D3); const Y = (st, hi, h = null, today = D20) => { const m = JSON.stringify([st, h]), r = tonari(st, hi, h, today); assert.equal(JSON.stringify([st, h]), m); return r; }, D17 = '2027-03-17', D18 = '2027-03-18';
+  assert.deepEqual([D3, D2, D, D0, '2027-03-10'].map((v) => Y(s, v)), [[D2, D17], [D0, D3], [D0, D2], ['', D2], ['', D0]]);
+  assert.deepEqual(Y(s, D2, null, D2), [D0, '']); const H = F(s, null, D17, D20, { kazoe: '777' }); assert.deepEqual([Y(s, D2, H), Y(s, D17, H)], [[D0, D3], [D3, D18]]);
+  const u = structuredClone(s), w = structuredClone(s); u.sales[0].pays = null; w.shime = [{}]; assert.deepEqual([Y(u, D2), Y(w, D2)], [[D0, ''], ['', '']]);
+  const k = URI(URI(base(), 'u1', 2000, D), 'u2', 3000, D2); assert.deepEqual([Y(k, D, null, D2), Y(k, D2, null, D2)], [['', D2], [D, '']]);
+});
+if (n !== 29 || all !== 29) process.exitCode = 1;
+console.log(`日締めの行き先と下書き ${n}/29`);

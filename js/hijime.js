@@ -2,7 +2,7 @@
 // ★数も行き先もここで決めない★ 行き先＝michi・欄の字＝ran・数＝utsuKazu・渡す物＝wataseru（js/shimeshita.js）
 import { addDays, hm, isDate, kaneji, md, raku } from './ops.js';
 import { KIND, shimeMiru, tsukihi } from './shime.js';
-import { fureru, genkinGyo, hodoku, kataOsu, michi, tanJi, utsuKazu, wataseru } from './shimeshita.js';
+import { fureru, genkinGyo, hodoku, kataOsu, michi, tanJi, tonari, utsuKazu, wataseru } from './shimeshita.js';
 const KEY = 'salon-shime', OKANE = ['moto', 'sumi', 'kazoe', 'asu', 'card', 'qr'], RAN = ['kara', ...OKANE, 'hitoko'];
 const KATA = [['dashita', 'レジから出した'], ['tashita', 'レジに足した'], ['mada', 'まだ']];
 
@@ -28,14 +28,13 @@ export function makeShime(x) {
   // ［締めを取り消す］は、最後の生きた締めの日だけ
   const ikita = () => x.S().shime.findLast((v) => v.torikeshi === undefined);
   const yameB = (m) => (m.shimeBan !== undefined && x.S().shime[m.shimeBan] === ikita() ? btn('締めを取り消す', 'hjyame', {}, 'red') : '');
-  const saki = (hi, n) => { const d = addDays(hi, n), m = michi(x.S(), d, H, x.today()); return ['utsu', 'betsu'].includes(m.nani) && m.hi === d ? d : ''; };
   const ya = (id, ji, na) => `<button type="button" class="b" id="hj-${id}" data-a="hjhi" aria-label="${na}" disabled>${ji}</button>`;
-  const atama = (hi, yaji) => top_(`日締め${isDate(hi) ? `<span class="yj">${yaji ? ya('mae', '‹', '前の日') : ''}<span>${md(hi)}</span>${yaji ? ya('ato', '›', '次の日') : ''}</span>` : ''}`, btn('会計を直す', 'knmodoru'));
+  const atama = (hi, yaji) => top_(`日締め${isDate(hi) ? `<span class="yj">${yaji ? ya('mae', '‹', yaji === 1 ? '前へ' : '前の日') : ''}<span>${md(hi)}</span>${yaji ? ya('ato', '›', yaji === 1 ? '次へ' : '次の日') : ''}</span>` : ''}`, btn('会計を直す', 'knmodoru'));
   const modoruB = (m) => (m.nani === 'dame' || !m.H ? '' : btn(tsukihi(m.H.hi) + 'に戻る', 'hjmodoru', {}, 'k'));
   const ichigyo = (m) => { // 打つ画面でない時の1行
     const modoru = modoruB(m);
     const oku = modoru + yameB(m) + (m.nani === 'betsu' ? btn(`消して${tsukihi(m.hi)}を打つ`, 'hjkesu', { d: m.hi }, 'red') : '');
-    return atama(m.hi, m.nani === 'betsu') + `<div id="hj" class="hj1"><section class="card"><p>${esc(m.msg)}</p>${m.dame ? `<p>${esc(m.dame)}</p>` : ''}${oku ? `<div class="hjb">${oku}</div>` : ''}</section></div>`;
+    return atama(m.hi, m.nani === 'shimeta' ? 1 : m.nani === 'betsu') + `<div id="hj" class="hj1"><section class="card"><p>${esc(m.msg)}</p>${m.dame ? `<p>${esc(m.dame)}</p>` : ''}${oku ? `<div class="hjb">${oku}</div>` : ''}</section></div>`;
   };
 
   // 打つ画面。★欄は初めに全部作り、あとは隠すか出すかと字だけ★
@@ -85,7 +84,7 @@ ${gyo('sa', '差額')}<div class="kg2 kr"><label for="hj-asu">明日のお釣り
   // 今の中身と下書きを、作ってある欄へ写す。zenbu＝画面を作った直後（触った欄の字も入れる）
   function kaku(hi, zenbu) {
     const today = x.today(), K = ima = utsuKazu(x.S(), H, hi, today), k = K.ok ? K.k : null, ok = !!k?.ok, v = K.ok ? K.r.ran : {}, hiNa = hi === today ? '今日' : tsukihi(hi);
-    for (const [id, d] of [['mae', saki(hi, -1)], ['ato', saki(hi, 1)]]) { el(id).disabled = !d; el(id).dataset.d = d; }
+    yajirushi(hi);
     const n = (t, b = '') => `<div class="note"><p>${esc(t)}</p>${b}</div>`;
     haru('ue', (bun ? n(bun) : '') + (r.furui && H ? n(tsukihi(H.tsukutta) + 'に打ちかけた物です。', btn('初めから打つ', 'hjkesu', {}, 's')) : '') + (H && !nokoseru ? n('打ちかけを残せません。このまま締めてください。') : '') + (ok && K.r.bun ? n(K.r.bun) : ''));
     deru('hidari', ok); deru('nokori', ok); bunG('dame', ok ? '' : K.ok ? k.msg : K.msg);
@@ -115,7 +114,7 @@ ${gyo('sa', '差額')}<div class="kg2 kr"><label for="hj-asu">明日のお釣り
     if (!M.ok) return ichigyo({ ...m, dame: M.msg });
     const k = M.kazu, modoru = modoruB(m), tan1 = (f, na) => `<div class="hjm"><b>${na}</b><span class="a">アプリ　<i>${yen(k.app[f])}</i></span><span class="f"><span>端末</span><b>${k.tan[f] === null ? '打っていません' : yen(k.tan[f])}</b></span><span class="s">差　<b>${zou(k.tanSa[f])}</b></span></div>`;
     const karaJi = k.kara === null ? '' : krJi('数え始めた日', (k.kara.slice(0, 4) === k.date.slice(0, 4) ? '' : +k.kara.slice(0, 4) + '年') + tsukihi(k.kara), 'kara');
-    return atama(m.hi, false) + `<div id="hj" class="hj"><div id="hj-ue">${M.kawariHi ? `<p class="note">${esc(M.kawariHi)}</p>` : ''}<section class="card hj1" id="hj-sumi"><p>${esc(m.msg)}</p><p class="mut">${tsukihi(t.iretaDate)} ${hm(t.iretaTime)}　${esc(t.hitoName)}</p>${modoru + yameB(m) ? `<div class="hjb">${modoru + yameB(m)}</div>` : ''}</section></div><div class="stack" id="hj-hidari">
+    return atama(m.hi, 1) + `<div id="hj" class="hj"><div id="hj-ue">${M.kawariHi ? `<p class="note">${esc(M.kawariHi)}</p>` : ''}<section class="card hj1" id="hj-sumi"><p>${esc(m.msg)}</p><p class="mut">${tsukihi(t.iretaDate)} ${hm(t.iretaTime)}　${esc(t.hitoName)}</p>${modoru + yameB(m) ? `<div class="hjb">${modoru + yameB(m)}</div>` : ''}</section></div><div class="stack" id="hj-hidari">
 <section class="card" id="hj-uri">${uriJi(k.uri, tsukihi(m.hi))}</section>
 <section class="card" id="hj-tan"><h3>端末の合計</h3>${k.hoka.length ? `<p class="note" id="hj-tanbun">${k.hoka.map(tsukihi).join('・')}の分も入っています。</p>` : ''}${tan1('card', 'カード')}${tan1('qr', 'QR決済')}</section>
 <section class="card"><h3>レジから使ったお金</h3><div id="hj-tsu">${tsuJi(k, m.hi, false)}</div>${t.hitoko ? `<div class="fl hjh"><span class="l">ひとこと</span><p class="hjn" id="hj-hitoko">${esc(t.hitoko)}</p></div>` : ''}</section></div>
@@ -126,11 +125,11 @@ ${gyo('sa', '差額')}<div class="kg2 kr"><label for="hj-asu">明日のお釣り
   function kaeru() {
     if (!el0()) return false;
     const m = miru(); if (katachi(m) !== kata) return false;
-    if (m.nani === 'utsu') kaku(m.hi, false); else yajirushi(m);
+    if (m.nani === 'utsu') kaku(m.hi, false); else yajirushi(m.hi);
     return true;
   }
   const el0 = () => document.getElementById('hj');
-  const yajirushi = (m) => { if (m.nani === 'betsu') for (const [id, n] of [['mae', -1], ['ato', 1]]) { const d = saki(m.hi, n); el(id).disabled = !d; el(id).dataset.d = d; } };
+  const yajirushi = (hi) => { if (el('mae')) tonari(x.S(), hi, H, x.today()).forEach((d, i) => { const b = el(i ? 'ato' : 'mae'); b.disabled = !d; b.dataset.d = d; }); };
   const naosu = () => { if (!kaeru()) x.draw(); };
   function utta(j) { // 人が触った物だけを下書きに足す
     const h = fureru(x.S(), H, { id: x.uid(), hi: r.ban, today: x.tokei() }, j);
