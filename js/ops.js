@@ -1,6 +1,6 @@
 // 予約の決まり（画面から切り離した計算だけ・同じ入力なら同じ答え）。
 // 倉庫につなぐ時（作る順番の3）は、この ops を倉庫の関数に置き換える＝画面は変えない。
-import { dashinaosu, finishSale, kbnOf, modosu, paid, ryoshuDasu, WARI } from './regi.js';
+import { dashinaosu, finishSale, kbnOf, modosu, paid, RYOGAKU, ryoshuDasu, WARI } from './regi.js';
 export const STEP = 30;
 export const LIVE = ['yoyaku', 'kita']; // 時間を使う予約（取り消し・来なかった は使わない）
 const DAY = 86400000;
@@ -238,7 +238,7 @@ export const OPS = {
   },
   saveShop(st, a) {
     const s = { name: text(a.name, 30), open: a.open, close: a.close, closedDow: [...new Set(a.closedDow)].sort(), waitDouble: !!a.waitDouble, waribiki: a.waribiki ?? st.shop.waribiki ?? 'wakeru' };
-    for (const k of RESI) if (k in st.shop) s[k] = st.shop[k]; // レシートの4つは saveResi だけが変える
+    for (const k of [...RESI, 'ryogaku']) if (k in st.shop) s[k] = st.shop[k]; // レシートの4つと領収書の額は saveResi だけが変える
     if (!s.name) return ng('お店の名前を入れてください。');
     if (!WARI.includes(s.waribiki)) return ng('割引した分を、だれの売上から引くか選んでください。');
     if (!(s.open < s.close)) return ng('閉店を、開店より後にしてください。');
@@ -263,7 +263,8 @@ export const OPS = {
       toroku = han(a.toroku).replace(YOKO, '').replace(/\s/g, '').toUpperCase().replace(/^(?=\d{13}$)/, 'T');
       if (!TOROKU.test(toroku)) return ng('登録番号は、Tと13桁の数字で入れてください。');
     }
-    Object.assign(st.shop, { addr, tel, inv: a.inv, toroku });
+    if (a.ryogaku !== undefined && !RYOGAKU.includes(a.ryogaku)) return ng('ポイントを使った時の領収書の額を選んでください。');
+    Object.assign(st.shop, { addr, tel, inv: a.inv, toroku }, a.ryogaku === undefined ? {} : { ryogaku: a.ryogaku }); // 欄の来ない古い画面では、前の値を残す
     return { ok: true };
   },
 };

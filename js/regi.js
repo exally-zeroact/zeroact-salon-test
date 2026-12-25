@@ -230,14 +230,20 @@ export function reshito(s) {
 }
 // 領収書（定め＝docs/regi-2c3a.md）。控え sale.ryoshu は末へ足すだけ。mae＝前のを客に渡したか（1枚目は null）
 const KEI = ['様', '御中'], JI = 40, ji = (v) => typeof v === 'string' ? v.trim() : '';
-const okHikae = (r, i) => !!r && isDate(r.date) && int(r.time, 0, 1439) && typeof r.atena === 'string' && r.atena.length <= JI && KEI.includes(r.kei) && typeof r.tadashi === 'string' && !!r.tadashi.trim() && r.tadashi.length <= JI && (i ? typeof r.mae === 'boolean' : r.mae === null) && okSha(r.shop);
-export const ryoshuOf = (s) => s.ryoshu === undefined ? [] : Array.isArray(s.ryoshu) && s.ryoshu.every(okHikae) ? s.ryoshu : null; // null＝壊れ
-export function ryoshuDaseru(s) { // 釦と保存で同じ1本
+// ポイントを使った会計の領収書の額（定め＝docs/regi-2c3c.md）。uketori＝受け取った額・goukei＝合計。税はどちらでも会計のまま
+export const RYOGAKU = ['uketori', 'goukei'];
+export const ryogakuOf = (shop) => shop.ryogaku === undefined ? 'uketori' : RYOGAKU.includes(shop.ryogaku) ? shop.ryogaku : null; // null＝読めない
+export const ryoshuGaku = (s, kata) => kata === 'uketori' ? s.total - s.pays.point : s.total;
+const okKata = (s, kata) => s.pays.point ? RYOGAKU.includes(kata) && ryoshuGaku(s, kata) > 0 : kata === undefined; // ポイントなしの控えには残さない
+const okHikae = (r, i, s) => !!r && okKata(s, r.kata) && isDate(r.date) && int(r.time, 0, 1439) && typeof r.atena === 'string' && r.atena.length <= JI && KEI.includes(r.kei) && typeof r.tadashi === 'string' && !!r.tadashi.trim() && r.tadashi.length <= JI && (i ? typeof r.mae === 'boolean' : r.mae === null) && okSha(r.shop);
+export const ryoshuOf = (s) => s.ryoshu === undefined ? [] : Array.isArray(s.ryoshu) && s.ryoshu.every((r, i) => okHikae(r, i, s)) ? s.ryoshu : null; // null＝壊れ
+export function ryoshuDaseru(s, kata) { // 釦と保存で同じ1本
   if (!okSale(s)) return ng('この会計は読めません。領収書は出していません。');
   const e = reshito(s);
   if (!e.ok) return e;
   if (s.total < 1) return ng('受け取ったお金が無いので、領収書は出せません。');
-  if (s.pays.point) return ng('ポイントで払った会計の領収書は、まだ出せません。');
+  if (s.pays.point && !RYOGAKU.includes(kata)) return ng('領収書の額の設定を読めません。設定を確かめてください。');
+  if (s.pays.point && ryoshuGaku(s, kata) < 1) return ng('ポイントだけで払った会計です。受け取ったお金が無いので、領収書は出せません。合計の額で出す時は、設定の「お店」で変えてください。');
   return ryoshuOf(s) ? { ok: true } : ng('領収書の控えを読めません。');
 }
 export function ryoshuNai(s, ima) { // 出す前の知らせ（定め＝docs/regi-2c3b.md）。noru＝今すぐ出し直せば本当に載る。s は ryoshuDaseru を通った会計
@@ -252,14 +258,14 @@ export function ryoshuKami(s, n) { // n 枚目（1から）。控えと会計だ
   const l = okSale(s) ? ryoshuOf(s) : null, r = l?.[n - 1];
   if (!r) return ng('領収書を読めません。');
   const sai = l.slice(0, n).some((v) => v.mae === true), { name, addr, tel, toroku } = r.shop; // 1度でも渡っていれば、後は全部「再発行」
-  return { ok: true, name, addr, tel, toroku: toroku || '', date: s.date, hakko: sai || r.date !== s.date ? r.date : null, sai, atena: r.atena, kei: r.kei, tadashi: r.tadashi, total: s.total, tax: s.tax, pays: harai(s), tarinai: tari(r.shop) };
+  return { ok: true, name, addr, tel, toroku: toroku || '', date: s.date, hakko: sai || r.date !== s.date ? r.date : null, sai, atena: r.atena, kei: r.kei, tadashi: r.tadashi, gaku: ryoshuGaku(s, r.kata), point: s.pays.point, kata: r.kata, total: s.total, tax: s.tax, pays: harai(s), tarinai: tari(r.shop) };
 }
 export function ryoshuDasu(st, a) { // a.today・a.now は保存の時の時計
   const s = st.sales.find((v) => v?.id === a.id);
   if (!okSale(s)) return ng('この会計は読めません。領収書は出していません。');
   const kazu = Array.isArray(s.ryoshu) ? s.ryoshu.length : 0;
   if (kazu !== a.kazu) return ng('ほかの画面で領収書を出しています。開き直して確かめてください。');
-  const d = ryoshuDaseru(s);
+  const d = ryoshuDaseru(s, a.kata);
   if (!d.ok) return d;
   const shop = tsukau(s).shop, atena = ji(a.atena), tadashi = ji(ji(a.tadashi).replace(/として$/, ''));
   if (!onaji(shop, a.shop)) return ng('レシートが出し直されています。開き直して確かめてください。');
@@ -268,7 +274,7 @@ export function ryoshuDasu(st, a) { // a.today・a.now は保存の時の時計
   if (tadashi.length > JI) return ng('但し書きは40字までで入れてください。');
   if (!KEI.includes(a.kei)) return ng('敬称を選んでください。');
   if (kazu && typeof a.mae !== 'boolean') return ng('前の領収書を渡したか選んでください。');
-  s.ryoshu = [...(s.ryoshu ?? []), { date: a.today, time: a.now, atena, kei: a.kei, tadashi, mae: kazu ? a.mae : null, shop: { ...shop } }];
+  s.ryoshu = [...(s.ryoshu ?? []), { date: a.today, time: a.now, atena, kei: a.kei, tadashi, mae: kazu ? a.mae : null, shop: { ...shop }, ...(s.pays.point ? { kata: a.kata } : {}) }];
   return { ok: true };
 }
 // 収入印紙の知らせを出すか：現金・QR・カードで5万円以上（ポイントは受け取ったお金でないので足さない。国税庁 No.7105）

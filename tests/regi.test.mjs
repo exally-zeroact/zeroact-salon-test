@@ -1,7 +1,7 @@
 // 会計の決まりに、手で書いた期待値を当てる（定め＝docs/regi-1.md・regi-1b.md）
 import assert from 'node:assert/strict';
 import { apply, addDays } from '../js/ops.js';
-import { calc, goukei, daySales, mikomi, okSale, tantouUri, oshita, shiharai, yoyakuDou, ataru, kouho, nashi as nashiNo, reshito, inshi, misesha, dashinaoseru, modoseru, ryoshuDaseru, tadashiHajime, ryoshuKami, ryoshuNai } from '../js/regi.js';
+import { calc, goukei, daySales, mikomi, okSale, tantouUri, oshita, shiharai, yoyakuDou, ataru, kouho, nashi as nashiNo, reshito, inshi, misesha, dashinaoseru, modoseru, ryoshuDaseru, tadashiHajime, ryoshuKami, ryoshuNai, ryogakuOf } from '../js/regi.js';
 import { sample } from '../js/sample.js';
 let n = 0, all = 0; const t = async (name, f) => { all++; try { await f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const D = '2027-03-17', D2 = '2027-03-18'; // 水・木
@@ -274,7 +274,7 @@ const RS = () => RY([CUT, COL, ABURA], 16500, 1500), RA = (s, o) => { const v = 
 const dasu = (s, o) => run(s, RA(s, o), 'ryoshuDasu'), RK = (s, n = s.sales[0].ryoshu.length) => ryoshuKami(s.sales[0], n);
 await t('領収書：紙に出す物と、会計が変わらない事', () => {
   const s = RS(), a = dasu(s, { atena: ' 株式会社 見本 ', kei: '御中', tadashi: '美容代・商品代として' });
-  assert.deepEqual(RK(a), { ok: true, name: 'サンプルサロン', addr: MISE.addr, tel: MISE.tel, toroku: MISE.toroku, date: D, hakko: null, sai: false, atena: '株式会社 見本', kei: '御中', tadashi: '美容代・商品代', total: 16500, tax: 1500, pays: [['現金', 16500]], tarinai: null });
+  assert.deepEqual(RK(a), { ok: true, name: 'サンプルサロン', addr: MISE.addr, tel: MISE.tel, toroku: MISE.toroku, date: D, hakko: null, sai: false, atena: '株式会社 見本', kei: '御中', tadashi: '美容代・商品代', gaku: 16500, point: 0, kata: undefined, total: 16500, tax: 1500, pays: [['現金', 16500]], tarinai: null });
   const { ryoshu, ...hoka } = a.sales[0]; assert.deepEqual(hoka, s.sales[0]); assert.equal(ryoshu.length, 1); assert.equal(s.sales[0].ryoshu, undefined);
   const w = dasu(RY([CUT, COL, ABURA, LN('disc', '値引き', -1500)], 15000, 1363)); assert.deepEqual([RK(w).total, RK(w).tax], [15000, 1363]);
   assert.equal(RK(dasu(s, { today: D2 })).hakko, D2); assert.equal(RK(dasu(s, { atena: '  ' })).atena, ''); assert.match(RK(a, 2).msg, /^領収書を読めません。$/); assert.equal(RK(a, 0).ok, false);
@@ -297,7 +297,7 @@ await t('領収書：店を出し直した後も、前の控えはそのまま',
 });
 await t('領収書：断りの文と順', () => {
   const s = RS(), d = (st, o, re) => { const mae = JSON.stringify(st); no(st, RA(st, o), re, null, 'ryoshuDasu'); assert.equal(JSON.stringify(st), mae); }, W = { shop: MISE, atena: 'あ'.repeat(41), tadashi: ' として ', kei: 'さん' };
-  const YO = /^この会計は読めません。領収書は出していません。$/, HOKA = /^ほかの画面で領収書を出しています。開き直して確かめてください。$/, PO = /^ポイントで払った会計の領収書は、まだ出せません。$/, KO = /^領収書の控えを読めません。$/;
+  const YO = /^この会計は読めません。領収書は出していません。$/, HOKA = /^ほかの画面で領収書を出しています。開き直して確かめてください。$/, PO = /^領収書の額の設定を読めません。設定を確かめてください。$/, KO = /^領収書の控えを読めません。$/;
   d(s, { id: 'nai', kazu: 9 }, YO); { const k = RS(); k.sales[0].total = 1; d(k, { kazu: 9 }, YO); }
   const p = base(); p.sales.push(E24()); d(p, { kazu: 1 }, HOKA); d(p, { shop: null }, PO); assert.match(ryoshuDaseru(p.sales[0]).msg, PO);
   const z = RY([CUT, LN('disc', '値引き', -5500)], 0, 0, { azukari: null, otsuri: null }); d(z, {}, /^受け取ったお金が無いので、領収書は出せません。$/);
@@ -312,5 +312,31 @@ await t('領収書：出す前の知らせの表', () => {
     if (noru) assert.equal(reshito(run(s, DA(s), 'dashinaosu').sales[0]).tarinai, null, na + '（押せば載る）');
   }
 });
-if (n !== 52 || all !== 52) process.exitCode = 1;
-console.log(`会計の決まり ${n}/52`);
+// ポイントを使った会計の領収書（定め＝docs/regi-2c3c.md）
+const PT = (point, o, lines = [CUT, COL, ABURA], total = 16500, tax = 1500) => RY(lines, total, tax, { pays: { genkin: 0, card: 0, qr: 0, point, ...o }, azukari: o?.genkin ? o.genkin : null, otsuri: o?.genkin ? 0 : null });
+const KG = (s, n) => { const k = RK(s, n); assert.equal(k.ok, true, k.msg); return [k.gaku, k.point, k.total, k.tax]; };
+await t('領収書：受け取った額と合計', () => {
+  for (const [na, s, u, p] of [['500と現金', PT(500, { genkin: 16000 }), 16000, 500], ['1とカード', PT(1, { card: 16499 }), 16499, 1], ['16,499と現金1', PT(16499, { genkin: 1 }), 1, 16499]]) {
+    assert.deepEqual(KG(dasu(s, { kata: 'uketori' })), [u, p, 16500, 1500], na); assert.deepEqual(KG(dasu(s, { kata: 'goukei' })), [16500, p, 16500, 1500], na);
+  }
+  assert.deepEqual(RK(dasu(PT(500, { genkin: 16000 }), { kata: 'uketori' })).pays, [['ポイント', 500], ['現金', 16000]]);
+  assert.deepEqual(KG(dasu(PT(16500), { kata: 'goukei' })), [16500, 16500, 16500, 1500]);
+  for (const kata of ['uketori', 'goukei', null, undefined]) { const a = dasu(RS(), { kata }); assert.deepEqual(KG(a), [16500, 0, 16500, 1500]); assert.equal('kata' in a.sales[0].ryoshu[0], false); }
+  assert.equal(inshi(PT(10000, { genkin: 49999 }, [LN('fee', '料金', 59999, { kbn: 'sejutsu' })], 59999, 5454).sales[0]), false);
+});
+await t('領収書：額の決め方を替えても、前の紙は変わらない', () => {
+  const s = PT(500, { genkin: 16000 }), a = dasu(s, { kata: 'goukei' }), b = dasu(a, { kata: 'uketori', mae: true });
+  assert.deepEqual([KG(b, 1)[0], KG(b, 2)[0], RK(b, 2).sai], [16500, 16000, true]); assert.deepEqual({ ...b.sales[0], ryoshu: undefined }, { ...s.sales[0], ryoshu: undefined });
+});
+await t('領収書：ポイントの断りと、控えの壊れ', () => {
+  const d = (st, o, re) => { const mae = JSON.stringify(st); no(st, RA(st, o), re, null, 'ryoshuDasu'); assert.equal(JSON.stringify(st), mae); }, YO = /^領収書の額の設定を読めません。設定を確かめてください。$/;
+  const s = PT(500, { genkin: 16000 }); for (const kata of [null, undefined, '', 'x']) d(s, { kata }, YO);
+  d(PT(16500), { kata: 'uketori' }, /^ポイントだけで払った会計です。受け取ったお金が無いので、領収書は出せません。合計の額で出す時は、設定の「お店」で変えてください。$/);
+  const h = dasu(s, { kata: 'uketori' }).sales[0].ryoshu[0], KO = /^領収書の控えを読めません。$/;
+  for (const [st, r] of [[s, { ...h, kata: undefined }], [s, { ...h, kata: 'x' }], [s, { ...h, kata: null }], [PT(16500), h], [RS(), h]]) { const k = structuredClone(st); k.sales[0].ryoshu = [r]; assert.equal(RK(k, 1).ok, false); d(k, { kata: 'goukei', mae: false }, KO); }
+});
+await t('領収書の額の設定', () => {
+  assert.deepEqual([{}, { ryogaku: undefined }, { ryogaku: 'uketori' }, { ryogaku: 'goukei' }, { ryogaku: null }, { ryogaku: '' }, { ryogaku: 1 }].map(ryogakuOf), ['uketori', 'uketori', 'uketori', 'goukei', null, null, null]);
+});
+if (n !== 56 || all !== 56) process.exitCode = 1;
+console.log(`会計の決まり ${n}/56`);
