@@ -161,14 +161,16 @@ export function finishSale(st, a) { // a.today・a.now は store.run が保存�
 
   if (b) { b.status = 'kita'; if (!b.custId) b.custId = v.custId; }
   st.sales.push({ id: v.id, type: 'uri', date: a.today, time: a.now, bookingId: v.bookingId, custId: v.custId, custName: cust?.name ?? '', staffId: tantou.id, staffName: tantou.name, lines, total: c.total, tax: c.tax, pays: v.pays, azukari: v.azukari, otsuri: c.otsuri, waribiki,
-    shop: misesha(st.shop) }); // 会計した時の店の写し
+    shop: misesha(st.shop), smn: st.shime.length }); // 会計した時の店の写しと、何回目の締めの後か（定め＝docs/regi-4a.md）
   return { ok: true };
 }
 
+// 何回目の締めの後に動いたお金か。無い＝0（印が出来る前の物）。在るのに数でなければ読めない（定め＝docs/regi-4a.md）
+const smnYomeru = (v) => v.smn === undefined || (Number.isSafeInteger(v.smn) && v.smn >= 0);
 // 残っている会計を読んでよいか（計算し直して照らす）
 export function okSale(s) {
   if (!s || s.type !== 'uri' || typeof s.id !== 'string' || !s.id || !isDate(s.date) || !int(s.time, 0, 1439)) return false;
-  if (typeof s.staffId !== 'string' || !s.staffId || !WARI.includes(s.waribiki) || !Array.isArray(s.lines)) return false;
+  if (typeof s.staffId !== 'string' || !s.staffId || !WARI.includes(s.waribiki) || !Array.isArray(s.lines) || !smnYomeru(s)) return false;
   if (s.lines.some((l) => !l || typeof l.name !== 'string' || l.rate !== 10 || (l.src === 'disc' ? l.staffId !== null : typeof l.staffId !== 'string' || !l.staffId))) return false;
   const c = calc(s.lines, s.pays, s.azukari);
   return c.ok && c.total === s.total && c.tax === s.tax && c.otsuri === s.otsuri;
@@ -504,11 +506,20 @@ export function hiNoKaikei(st, date) {
 }
 
 export function daySales(st, date) {
-  if (!Array.isArray(st.sales) || !st.sales.every(okSale)) return ng('読めない会計があります。');
-  const l = st.sales.filter((s) => s.date === date), modoshi = st.sales.map(henkinWari);
-  if (modoshi.includes(null)) return ng(YOMENAI);
-  return { ok: true, count: l.length, total: l.reduce((n, s) => n + s.total, 0) - modoshi.flat().reduce((n, h) => (h.hi === date ? n + h.yen : n), 0) };
+  const k = kikan(st, date, date);
+  return k.ok ? { ok: true, count: k.count, total: k.total } : k;
 }
+// a〜z の日の売上を、払い方ごとに（定め＝docs/regi-4a.md）。返金は、会社の設定で決まる日に、返した払い方から引く。ken＝その払い方が1円以上の会計の数
+function kikan(st, a, z) {
+  if (!Array.isArray(st.sales) || !st.sales.every(okSale)) return ng('読めない会計があります。');
+  const l = st.sales.filter((s) => s.date >= a && s.date <= z), modoshi = st.sales.map(henkinWari), naka = (h) => h.hi >= a && h.hi <= z;
+  if (modoshi.includes(null)) return ng(YOMENAI);
+  const h = modoshi.flat().filter(naka), wa = (v, f) => v.reduce((n, x) => n + f(x), 0), goto = (f) => Object.fromEntries(PAYS.map((k) => [k, f(k)]));
+  return { ok: true, count: l.length, total: wa(l, (s) => s.total) - wa(h, (x) => x.yen),
+    kata: goto((k) => wa(l, (s) => s.pays[k] ?? 0) - wa(h, (x) => (x.h.kata === k ? x.yen : 0))), ken: goto((k) => l.filter((s) => s.pays[k] > 0).length) };
+}
+export const hiKata = (st, date) => kikan(st, date, date);
+export const tsukiKei = (st, date) => kikan(st, date.slice(0, 8) + '01', date); // 月初〜その日
 // 行ごとの額と、その行の割引の分 e（施術は施術、商品は商品の中で、額の割合。切り捨て→余りの大きい順→上の行）。割引の行は出さない
 function gyoGaku(s) {
   const out = [];
@@ -560,7 +571,7 @@ function henkinKatachi(s) {
   const moto = new Set(); // 入れ直しに使った番
   let m = 0;
   for (const [i, h] of l.entries()) {
-    if (!itsuDare(h) || !int(h.nao, m, ato.length) || !HWAKE.includes(h.wake) || !PAYS.includes(h.kata) || !DARE.includes(h.dare) || !HI.includes(h.hi)) return null;
+    if (!itsuDare(h) || !int(h.nao, m, ato.length) || !HWAKE.includes(h.wake) || !PAYS.includes(h.kata) || !DARE.includes(h.dare) || !HI.includes(h.hi) || !smnYomeru(h)) return null;
     if (h.torikeshi !== undefined && !itsuDare(h.torikeshi)) return null;
     if (h.moto !== undefined && (!int(h.moto, 0, i - 1) || ikiru(l[h.moto]) || moto.has(h.moto))) return null;
     moto.add(h.moto);
@@ -625,7 +636,7 @@ export function henkinSuru(st, a) {
   if (!isDate(a.today) || !int(a.now, 0, 1439)) return ng('この端末の時計を確かめてください。');
   const ire = a.moto !== undefined, mo = ire ? s.henkin?.[a.moto] : null; // 入れ直しは、日・時刻・だれから・どの日からを前の返金から写す＝数が動かない
   if (ire && (!mo || ikiru(mo) || s.henkin.some((h) => h.moto === a.moto))) return ng('入れ直す返金を選び直してください。', 'moto');
-  const { date, time } = mo ?? { date: a.today, time: a.now };
+  const { date, time } = mo ?? { date: a.today, time: a.now }, smn = mo ? mo.smn ?? 0 : st.shime.length;
   if (date < s.date) return ng('会計の日より前の日付です。この端末の時計を確かめてください。');
   const hito = st.staff.find((p) => p.id === a.hitoId && !p.del);
   if (!hito) return ng('返金した人を選んでください。', 'hito');
@@ -646,7 +657,7 @@ export function henkinSuru(st, a) {
   const settei = mo ? { dare: mo.dare, hi: mo.hi } : henkinSettei(st.shop);
   if (!settei) return ng('返金の設定を読めません。設定を確かめてください。');
   if (a.mita !== undefined && (!a.mita || a.mita.date !== date || a.mita.dare !== settei.dare || a.mita.hi !== settei.hi)) return ng('返金の日か、返金の設定が変わりました。もう一度確かめてください。'); // 窓に出した時の日と設定（定め＝docs/regi-3d2m.md）。欄が無い呼びは比べない
-  const henkin = [...(s.henkin ?? []), { nao: ato.length, date, time, hitoId: hito.id, hitoName: hito.name, wake: a.wake, gyo, kata: a.kata, ...settei, ...(ire && { moto: a.moto }) }];
+  const henkin = [...(s.henkin ?? []), { nao: ato.length, date, time, hitoId: hito.id, hitoName: hito.name, wake: a.wake, gyo, kata: a.kata, smn, ...settei, ...(ire && { moto: a.moto }) }];
   if (!henkinOf({ ...s, henkin })) return ng('この会計は読めません。' + NAI); // 読めない返金を、自分で書かない
   s.henkin = henkin;
   return { ok: true, ban: henkin.length - 1 }; // 控えの画面へ移る時の番（定め＝docs/regi-3d3b.md）。後から数えると、別のタブの1件を開く

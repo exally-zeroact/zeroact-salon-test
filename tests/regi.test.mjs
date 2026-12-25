@@ -1,5 +1,6 @@
 // 会計の決まりに、手で書いた期待値を当てる（定め＝docs/regi-1.md・regi-1b.md）
 import assert from 'node:assert/strict';
+import { hiKata, tsukiKei } from '../js/regi.js';
 import { apply, addDays } from '../js/ops.js';
 import { henkinKami, ireNaoseru, henRireki, yameHajime, yameMiru, yameOsu, henHajime, henErabu, henKata, henYen, henMiru, henOsu, henkinMise, betsuNoHenkin, henkinYomenai, henkinKazu, kaeseruKata, henkinOf, henkinWake, henkinWari, kaeseru, nokoruGaku, hiTantou, kawari, atoIchiran, hiNoKaikei, calc, goukei, daySales, mikomi, okSale, tantouUri, oshita, shiharai, yoyakuDou, ataru, kouho, nashi as nashiNo, reshito, inshi, misesha, dashinaoseru, modoseru, hazuseru, ryoshuDaseru, tadashiHajime, ryoshuKami, ryoshuNai, ryogakuOf, naosu, madoHajime, madoTan, madoPay, madoMiru, madoOsu, madoTasu, madoAkeru, madoYame, madoIre, madoWakeru, madoKosu, madoHiku, madoModosu, madoBetsu, naoshiOf, kichin, finishSale, ryoshuMae, toki, ryoshuGaku } from '../js/regi.js';
 import { sample } from '../js/sample.js';
@@ -8,7 +9,7 @@ const D = '2027-03-17', D2 = '2027-03-18'; // 水・木
 const bk = (o) => ({ id: 'k1', kind: 'cust', date: D, start: 840, len: 60, staffId: 'a', menuId: 'cut', menuName: 'カット', price: 5500, waitAt: 0, waitLen: 0, custId: 'c1', src: 'TEL', shimei: false, memo: '', status: 'yoyaku', ...o });
 const base = (...b) => ({ v: 1, shop: { name: 'x', open: 600, close: 1200, closedDow: [2], waitDouble: true }, staff: [{ id: 'a', name: '青木', start: 600, end: 1200, offDow: [] }, { id: 'b', name: '佐伯', start: 600, end: 1200, offDow: [] }],
   menus: [{ id: 'cut', name: 'カット', price: 6000, min: 60, kbn: 'sejutsu' }, { id: 'co', name: 'カラー', price: 7700, min: 60 }, { id: 'ho', name: 'ヘアオイル', price: 3300, min: 0, kbn: 'shohin' }, { id: 'old', name: '前の品', price: 100, min: 0, del: true }],
-  customers: [{ id: 'c1', name: '石川 美咲' }, { id: 'c2', name: '新井 涼' }, { id: 'cx', name: '消した 人', del: true }], bookings: b.length ? b : [bk()], shifts: {}, sales: [] });
+  customers: [{ id: 'c1', name: '石川 美咲' }, { id: 'c2', name: '新井 涼' }, { id: 'cx', name: '消した 人', del: true }], bookings: b.length ? b : [bk()], shifts: {}, sales: [], shime: [] });
 const L = (o) => ({ src: 'bk', menuId: 'cut', qty: 1, staffId: 'a', ...o }), M = (o) => ({ src: 'menu', menuId: 'ho', qty: 1, staffId: 'a', ...o });
 const F = (o) => ({ src: 'fee', name: '指名料', price: 1000, qty: 1, kbn: 'sejutsu', staffId: 'a', ...o }), W = (o) => ({ src: 'disc', name: '値引き', price: -500, qty: 1, kbn: 'sejutsu', ...o });
 const uri = (o) => ({ id: 'u1', bookingId: 'k1', custId: 'c1', staffId: 'a', lines: [L()], pays: { card: 5500 }, azukari: null, shown: 5500, today: D, now: 900, ...o });
@@ -135,6 +136,8 @@ await t('置き場＝会計の無い古い中身を読む・配列でなけれ�
   let v = null; globalThis.localStorage = { getItem: () => v, setItem: (k, x) => { v = x; } };
   const { store, clock } = await import('../js/store.js'), c = clock(), put = (s) => { v = JSON.stringify(s); };
   const s = base(bk({ date: c.today })); delete s.sales; put(s); assert.deepEqual(store.load().sales, []);
+  const s4 = base(bk({ date: c.today })); delete s4.shime; put(s4); assert.deepEqual(store.load().shime, []); for (const x of [null, {}, 'a', 0]) { put({ ...base(), shime: x }); const mae = v; assert.throws(() => store.load(), /broken/); assert.equal((await store.run('finishSale', uri())).ok, false); assert.equal(v, mae); }
+  put(s);
   const r = await store.run('finishSale', uri({ today: '2020-01-01', now: 1 })); assert.ok(r.ok, r.msg); assert.equal(JSON.parse(v).sales.length, 1); assert.ok(r.state.sales[0].date >= c.today); assert.notEqual(r.state.sales[0].date, '2020-01-01');
   for (const x of [null, {}, 'a']) { put({ ...base(), sales: x }); const mae = v; assert.throws(() => store.load(), /broken/); assert.equal((await store.run('finishSale', uri())).ok, false); assert.equal(v, mae); }
   put({ ...base(bk({ date: c.today })), customers: [null] }); const mae = v, e = await store.run('finishSale', uri()); assert.equal(e.ok, false); assert.match(e.msg, /何も変えていません/); assert.equal(v, mae);
@@ -822,7 +825,7 @@ await t('3b3a 乱数：行の増減でも、通した物は必ず保存でき、
   });
   await t('3c2 書いた物の形・設定の写し・設定を変えても前の返金は動かない', () => {
     const st = S([CUT(), COL(), M()], { card: 16500 }), a = HS(st, [[2, 3300]], { kata: 'card', wake: 'hoka', hitoId: 'b' });
-    assert.deepEqual(a.sales[0].henkin, [{ nao: 0, date: D2, time: 700, hitoId: 'b', hitoName: '佐伯', wake: 'hoka', gyo: [{ ban: 2, yen: 3300 }], kata: 'card', dare: 'tantou', hi: 'kaeshita' }]); assert.deepEqual({ ...a.sales[0], henkin: 0 }, { ...st.sales[0], henkin: 0 }); assert.deepEqual({ ...a, sales: 0 }, { ...st, sales: 0 });
+    assert.deepEqual(a.sales[0].henkin, [{ nao: 0, date: D2, time: 700, hitoId: 'b', hitoName: '佐伯', wake: 'hoka', gyo: [{ ban: 2, yen: 3300 }], kata: 'card', smn: 0, dare: 'tantou', hi: 'kaeshita' }]); assert.deepEqual({ ...a.sales[0], henkin: 0 }, { ...st.sales[0], henkin: 0 }); assert.deepEqual({ ...a, sales: 0 }, { ...st, sales: 0 });
     Object.assign(a.shop, { henkinDare: 'mise', henkinHi: 'moto' }); const b = HS(a, [[0, 1000]], { today: D3 }); assert.deepEqual(b.sales[0].henkin.map((h) => [h.dare, h.hi]), [['tantou', 'kaeshita'], ['mise', 'moto']]); assert.deepEqual([D, D2, D3].map((d) => daySales(b, d).total), [15500, -3300, 0]); assert.deepEqual(hiTantou(b, D).mise, -1000);
     for (const o of [{ henkinDare: 'x' }, { henkinHi: 'x' }, { henkinDare: null }]) { const k = structuredClone(st); Object.assign(k.shop, o); HN(k, [[0, 1]], /返金の設定を読めません/); }
   });
@@ -882,7 +885,7 @@ await t('3b3a 乱数：行の増減でも、通した物は必ず保存でき、
   });
   await t('3c2b 期待値4・5：入れ直しは日・時刻・設定を前の返金から写す', () => {
     const st = E3(), a = HS(st, [[0, 3000]], { kata: 'card' }), c = YM(a), g = [[0, 3300]], o = { kata: 'card', today: D3, now: 900, hitoId: 'b' };
-    assert.deepEqual(BI(c), [16500, 0, 0]); const m = HS(c, g, { ...o, moto: 0 }); assert.deepEqual(m.sales[0].henkin[1], { nao: 0, date: D2, time: 700, hitoId: 'b', hitoName: '佐伯', wake: 'henpin', gyo: [{ ban: 0, yen: 3300 }], kata: 'card', dare: 'tantou', hi: 'kaeshita', moto: 0 });
+    assert.deepEqual(BI(c), [16500, 0, 0]); const m = HS(c, g, { ...o, moto: 0 }); assert.deepEqual(m.sales[0].henkin[1], { nao: 0, date: D2, time: 700, hitoId: 'b', hitoName: '佐伯', wake: 'henpin', gyo: [{ ban: 0, yen: 3300 }], kata: 'card', smn: 0, dare: 'tantou', hi: 'kaeshita', moto: 0 });
     assert.deepEqual(BI(m), [16500, -3300, 0]); assert.deepEqual(HT(m, D2), [{ a: -3300 }, 0]); const s = HS(c, g, o); assert.deepEqual(BI(s), [16500, 0, -3300]); assert.ok(!('moto' in s.sales[0].henkin[1]));
     for (const w of [{ henkinDare: 'mise', henkinHi: 'moto' }, { henkinDare: 'x' }]) { const k = structuredClone(c); Object.assign(k.shop, w); const r = HS(k, g, { ...o, moto: 0 }); assert.deepEqual(BI(r), [16500, -3300, 0]); assert.deepEqual(HT(r, D2), [{ a: -3300 }, 0]); }
     assert.ok(HS(c, g, { ...o, today: '2027-03-16', moto: 0 })); HN(c, g, /端末の時計を確かめて/, { ...o, moto: 0, today: 'x' });
@@ -1125,6 +1128,39 @@ await t('3b3a 乱数：行の増減でも、通した物は必ず保存でき、
     assert.deepEqual(X(EK({ shop: undefined }), 13200), { msg: 'この会計には、お店の情報が残っていません。', watasu: false }); assert.deepEqual(X(EK({ shop: { ...MISE, name: '' } }), 13200), { msg: 'レシートを読めません。', watasu: false });
     const B = (st) => apply(st, 'henkinSuru', KA(st, [[2, 100]], CA)).ban; assert.deepEqual([B(EK()), B(a), B(KESHI(a))], [0, 1, 1]);
   });
+  // レジ4a（定め＝docs/regi-4a.md）
+  const U4 = (st, id, today, pays) => { const p = PY(pays), yen = p.genkin + p.card + p.qr + p.point; return run(st, nashi({ id, today, lines: [F({ price: yen })], pays: p, azukari: p.genkin || null, shown: yen })); };
+  const HI4 = (st) => [['g1', 12000], ['g2', 12500], ['g3', 5000], ['g4', 20000]].reduce((k, [id, genkin]) => U4(k, id, '2027-03-14', { genkin }), [['c1', 1900], ['c2', 10000], ['c3', 15000], ['c4', 5000]].reduce((k, [id, card]) => U4(k, id, '2027-03-14', { card }), [['q1', 800], ['q2', 30000]].reduce((k, [id, qr]) => U4(k, id, '2027-03-14', { qr }), st)));
+  const NA4 = { genkin: 0, card: 0, qr: 0, point: 0 };
+  await t('4a 期待値1・2・7：日と月の売上を払い方ごとに・件数', () => {
+    const a = HI4(base()), z = { ok: true, count: 10, total: 112200, kata: { genkin: 49500, card: 31900, qr: 30800, point: 0 }, ken: { genkin: 4, card: 4, qr: 2, point: 0 } }; assert.deepEqual(hiKata(a, '2027-03-14'), z); assert.deepEqual(daySales(a, '2027-03-14'), { ok: true, count: 10, total: 112200 });
+    assert.deepEqual(hiKata(U4(base(), 'p', D, { genkin: 16000, point: 500 }), D), { ok: true, count: 1, total: 16500, kata: { ...NA4, genkin: 16000, point: 500 }, ken: { ...NA4, genkin: 1, point: 1 } });
+    const m = U4(U4(U4(a, 'x1', '2027-03-01', { genkin: 1000 }), 'x2', '2027-02-28', { genkin: 9999 }), 'x3', '2027-03-15', { genkin: 500 });
+    assert.deepEqual(tsukiKei(m, '2027-03-14'), { ok: true, count: 11, total: 113200, kata: { genkin: 50500, card: 31900, qr: 30800, point: 0 }, ken: { genkin: 5, card: 4, qr: 2, point: 0 } }); assert.deepEqual(hiKata(m, '2027-03-14'), z);
+    assert.deepEqual(hiKata(m, '2027-03-13'), { ok: true, count: 0, total: 0, kata: NA4, ken: NA4 });
+  });
+  await t('4a 期待値3：カードの会計を、後の日に現金で返す（返した日の店・会計の日の店）', () => {
+    for (const [hi, moto, ato] of [['kaeshita', [5500, { ...NA4, card: 5500 }], [-5500, { ...NA4, genkin: -5500 }]], ['moto', [0, { ...NA4, genkin: -5500, card: 5500 }], [0, NA4]]]) {
+      const st = S([CUT()], PY({ card: 5500 })); st.shop.henkinHi = hi; const a = HS(st, [[0, 5500]], { today: D3 }), g = (d) => { const k = hiKata(a, d); return [k.total, k.kata]; };
+      assert.deepEqual([g(D), g(D3)], [moto, ato], hi); assert.deepEqual([hiKata(a, D).count, hiKata(a, D).ken.card, hiKata(a, D3).count, hiKata(a, D3).ken.genkin], [1, 1, 0, 0]); assert.deepEqual([tsukiKei(a, D3).total, tsukiKei(a, D3).kata], [0, { ...NA4, genkin: -5500, card: 5500 }]);
+    }
+  });
+  await t('4a 期待値4・5：印は入れた時の締めの数。直す・戻す・外す・取り消すでは動かず、入れ直しは前の印を写す', () => {
+    const st = base(); st.shime = [{}, {}]; assert.equal(U4(st, 'a1', D, { genkin: 100 }).sales[0].smn, 2); assert.equal(U4(base(), 'a1', D, { genkin: 100 }).sales[0].smn, 0);
+    const e = E3(); e.sales[0].smn = 2; e.shime = [{}, {}, {}]; const nk = run(e, NAO(e, { pays: PY({ genkin: 16500 }), azukari: 16500 }), 'naosu'); assert.equal(nk.sales[0].naoshi.length, 1); assert.deepEqual([nk.sales[0].smn, hiKata(nk, D).kata], [2, { ...NA4, genkin: 16500 }]);
+    for (const [op, k] of [['modosu', DS(MS(null), MS(BAN1), [SD(MS(BAN1))])], ['hazusu', DS(MS(BAN1), MS(''))]]) { k.sales[0].smn = 2; k.shime = [{}, {}, {}]; const r = run(k, DA(k), op); assert.notDeepEqual(r.sales[0], k.sales[0]); assert.equal(r.sales[0].smn, 2, op); }
+    const b = E3(); b.shime = [{}]; const h = HS(b, [[0, 3000]], { kata: 'card' }); assert.deepEqual([h.sales[0].smn, h.sales[0].henkin[0].smn], [0, 1]); h.shime = [{}, {}]; const y = YM(h); assert.equal(y.sales[0].henkin[0].smn, 1);
+    const i = HS(y, [[0, 3000]], { kata: 'card', today: D3, moto: 0 }); assert.deepEqual(i.sales[0].henkin.map((x) => x.smn), [1, 1]); assert.deepEqual(HS(i, [[1, 100]], { kata: 'card', today: D3 }).sales[0].henkin.map((x) => x.smn), [1, 1, 2]);
+    const f = structuredClone(y); delete f.sales[0].henkin[0].smn; assert.equal(HS(f, [[0, 3000]], { kata: 'card', today: D3, moto: 0 }).sales[0].henkin[1].smn, 0); // 印の無い古い返金の入れ直しは0
+  });
+  await t('4a 期待値6：印が数でない会計・返金は読めない。印の無い古い物は読める', () => {
+    const h = HS(E3(), [[0, 3000]], { kata: 'card' });
+    for (const [x, z] of [[-1, false], ['x', false], [1.5, false], [null, false], [0, true], [3, true], [undefined, true]]) {
+      const a = structuredClone(h), b = structuredClone(h); a.sales[0].smn = x; b.sales[0].henkin[0].smn = x;
+      assert.equal(okSale(a.sales[0]), z, 'uri ' + x); assert.equal(henkinOf(b.sales[0]) !== null, z, 'hen ' + x); for (const k of [a, b]) for (const g of [hiKata, tsukiKei, daySales]) assert.equal(g(k, D).ok, z);
+    }
+    const a = structuredClone(h); a.sales[0].smn = -1; assert.equal(hiKata(a, D3).msg, '読めない会計があります。');
+  });
 }
-if (n !== 143 || all !== 143) process.exitCode = 1;
-console.log(`会計の決まり ${n}/143`);
+if (n !== 147 || all !== 147) process.exitCode = 1;
+console.log(`会計の決まり ${n}/147`);

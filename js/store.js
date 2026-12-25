@@ -4,7 +4,7 @@ import { sample } from './sample.js';
 const KEY = 'salon-touch-1';
 // 今の時計（端末の日にちと、0時からの分）
 export const clock = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return { today: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, now: d.getHours() * 60 + d.getMinutes() }; };
-const okShape = (s) => s && s.v === 1 && s.shop && ['staff', 'menus', 'customers', 'bookings', 'sales'].every((k) => Array.isArray(s[k])) && s.shifts;
+const okShape = (s) => s && s.v === 1 && s.shop && ['staff', 'menus', 'customers', 'bookings', 'sales', 'shime'].every((k) => Array.isArray(s[k])) && s.shifts;
 export const store = {
   load(today, now) {
     const raw = localStorage.getItem(KEY);
@@ -12,6 +12,7 @@ export const store = {
     let s = null;
     try { s = JSON.parse(raw); } catch { /* 下で読めないとして止める */ }
     if (s && s.sales === undefined) s.sales = []; // 会計が出来る前に入れた中身
+    if (s && s.shime === undefined) s.shime = []; // 日締めが出来る前に入れた中身
     if (!okShape(s)) throw new Error('broken'); // 読めない時に見本で上書きしない
     return s;
   },
