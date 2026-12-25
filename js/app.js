@@ -233,7 +233,7 @@ const A = {
   tog: (x) => { const a = P.d[x.f]; P.d[x.f] = a.includes(x.v) ? a.filter((y) => y !== x.v) : [...a, x.v]; clr(); draw(true); },
   flip: (x) => { P.d[x.f] = !P.d[x.f]; clr(); draw(true); }, len: (x) => { const n = (P.d.len ?? 0) + +x.v; if (n >= STEP && n <= 720) P.d.len = n; clr(); draw(true); },
   cmode: (x) => { P.d.mode = x.v; P.d.custId = null; if (x.v === 'new' && P.d.q && !P.d.nname) P.d[telKey(P.d.q).length > 5 ? 'ntel' : 'nname'] = P.d.q; clr(); draw(true); $(x.v === 'new' ? '#f-nname' : '#f-q')?.focus(); },
-  cpick: (x) => { P.d.custId = x.v || null; P.d.q = ''; clr(); draw(true); }, save: () => save(false), force: () => save(true),
+  cpick: (x) => { P.d.custId = x.v || null; P.d.q = ''; clr(); draw(true); }, save: () => save(false), force: () => { if (P.force) save(true); },
   bcancel: () => { if (!P.ask2) { P.ask2 = true; return draw(true); } stat(P.d.id, 'torikeshi', P.d.kind === 'block' ? '予定を消しました' : '予約を取り消しました'); },
   cnew: () => open({ k: 'cust', isNew: true, d: { id: uid(), name: telKey(ui.q) ? '' : ui.q, yomi: '', tel: telKey(ui.q) ? ui.q : '', note: '', memo: '' } }), cedit: (x) => open({ k: 'cust', d: { ...S.customers.find((c) => c.id === x.id) } }),
   mnew: () => open({ k: 'menu', isNew: true, d: { id: uid(), name: '', price: '', min: '', waitAt: '', waitLen: '', line: true, desc: '', kbn: 'sejutsu' } }), menu: (x) => { const m = S.menus.find((y) => y.id === x.id); open({ k: 'menu', d: { ...m, kbn: m.kbn ?? 'sejutsu', min: m.min || '', waitAt: m.waitLen ? m.waitAt : '', waitLen: m.waitLen || '' } }); },
@@ -264,7 +264,8 @@ app.addEventListener('input', (e) => {
   if (t.dataset.kg) return reji.input(t);
   if (!P || !t.dataset.f) return;
   if (P.k === 'kshin') return reji.utta(t.dataset.f, t.value);
-  P.d[t.dataset.f] = t.dataset.n ? +t.value : t.dataset.kane !== undefined ? raku(t.value) : t.value; clr();
+  const v = t.dataset.n ? +t.value : t.dataset.kane !== undefined ? raku(t.value) : t.value; if (P.d[t.dataset.f] === v) return;
+  P.d[t.dataset.f] = v; clr(); document.querySelectorAll('.pf .err, .pf [data-a=force]').forEach((e) => e.remove()); // 古い断りの釦で、知らせずに入れない（定め＝docs/soredemo.md）
   if (t.dataset.f === 'q') $('#res').innerHTML = resHtml(); // 打っている途中の字を消さないよう、結果だけ描き直す
 });
 app.addEventListener('change', (e) => { const t = e.target; if (P && (t.tagName === 'SELECT' || t.type === 'date')) draw(true); });
