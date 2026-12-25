@@ -56,11 +56,17 @@ const ng = (msg, x) => ({ ok: false, msg, ...x });
 const text = (v, n) => String(v ?? '').trim().slice(0, n);
 // 断りは、画面に出して認めた文だけを通す。true は全部通す（定め＝docs/soredemo-2.md）
 const mita = (force, msg) => force === true || (Array.isArray(force) && force.includes(msg));
+// 日にちと時間が読めない予約は、どの様子でも残さない（定め＝docs/hizuke-kara.md）
+function katachi(b) {
+  if (!isDate(b.date)) return ng('日にちを選んでください。');
+  if (!Number.isInteger(b.start) || b.start < 0 || !Number.isInteger(b.len) || b.len < 5 || b.start + b.len > 1440) return ng('時間を確かめてください。');
+  return null;
+}
 function put(st, b, force) {
   const p = st.staff.find((x) => x.id === b.staffId);
   if (!p || p.del) return ng('担当を選んでください。');
-  if (!isDate(b.date)) return ng('日にちを選んでください。');
-  if (!Number.isInteger(b.start) || b.start < 0 || !Number.isInteger(b.len) || b.len < 5 || b.start + b.len > 1440) return ng('時間を確かめてください。');
+  const k = katachi(b);
+  if (k) return k;
   const w = workOf(st, b.date, b.staffId);
   if (!w) return ng(`${md(b.date)}は ${p.name} が休みです。`);
   const c = clash(st, b);
@@ -121,6 +127,9 @@ export const OPS = {
     if (LIVE.includes(b.status)) {
       const r = put(st, b, a.force);
       if (!r.ok) return r;
+    } else { // 済んだ事の記録＝休み・重なり・担当は見ない
+      const k = katachi(b);
+      if (k) return k;
     }
     if (old) Object.assign(old, b); else st.bookings.push(b);
     return { ok: true };

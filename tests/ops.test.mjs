@@ -56,6 +56,17 @@ t('断りが2つ在る時は、認めた文の断りだけ通す', () => {
   const kasa = run(base(), 'saveBooking', bk({ id: 'k0', start: 1080 })); const r = apply(kasa, 'saveBooking', bk({ start: 1140, force: [D, H] })); assert.equal(r.ok, false); assert.match(r.msg, /重なります/); assert.ok(!r.canForce);
   assert.ok(apply(base(), 'saveCustomer', { ...nc, isNew: true, force: [D] }).ok); no(base(), 'saveCustomer', { ...nc, isNew: true, force: [H] }, /同じ電話/);
 });
+t('日にちと時間が読めない予約は、来なかった・取り消しでも残さない', () => {
+  const s = run(base(), 'saveBooking', bk()), nao = (o, st = s) => apply(st, 'saveBooking', bk({ isNew: false, ...o }));
+  for (const status of ['konai', 'torikeshi']) {
+    for (const date of ['', undefined, null, '2027-02-30']) { const r = nao({ status, date }); assert.equal(r.msg, '日にちを選んでください。'); assert.equal(r.state, undefined); assert.ok(!r.canForce); }
+    for (const o of [{ start: null }, { len: 0 }, { start: 1380 }]) { const r = nao({ status, ...o }); assert.equal(r.msg, '時間を確かめてください。'); assert.equal(r.state, undefined); }
+    const y = nao({ status, date: '2027-03-16' }); assert.ok(y.ok, y.msg); assert.equal(y.state.bookings[0].date, '2027-03-16'); assert.equal(y.state.bookings[0].status, status);
+    const g = structuredClone(s); g.staff[0].del = true; assert.ok(nao({ status }, g).ok);
+  }
+  const f = structuredClone(s); Object.assign(f.bookings[0], { date: '', status: 'konai' });
+  assert.equal(nao({ status: 'konai', date: W }, f).state.bookings[0].date, W); assert.equal(run(f, 'setStatus', { id: 'k1', status: 'torikeshi' }).bookings[0].status, 'torikeshi');
+});
 t('休みにする時・スタッフとお客さまを外す時は残った予約で止まる', () => {
   const s = run(base(), 'saveBooking', bk());
   no(s, 'setShift', { date: W, staffId: 'a', val: { off: true }, today: T }, /石川/); no(s, 'saveStaff', { ...s.staff[0], offDow: [3], today: T }, /石川/);
@@ -79,5 +90,5 @@ t('見本の予約に重なりも休みの日の予約も無い（7つの曜日�
     for (const a of live) for (const b of live) if (a.id < b.id && a.date === b.date && a.staffId === b.staffId) assert.ok(a.start + a.len <= b.start || b.start + b.len <= a.start, a.id + b.id);
   }
 });
-if (n < 15) process.exitCode = 1;
-console.log(`予約の決まり ${n}/15`);
+if (n < 16) process.exitCode = 1;
+console.log(`予約の決まり ${n}/16`);
