@@ -102,9 +102,9 @@ export function ataru(st, { custId, betsu, today }) {
   const yoi = Array.isArray(betsu) ? betsu : [];
   return st.bookings.filter((b) => b.kind === 'cust' && b.date === today && LIVE.includes(b.status) && !paid(st, b.id) && (!b.custId || b.custId === custId) && !yoi.includes(b.id)).sort((p, q) => p.start - q.start);
 }
-// 予約の会計の時に知らせる、予約なしの会計（予約の日から今日まで）。違う名前どうしの時だけ出さない。止めるのには使わない
+// 予約の会計の時に知らせる、予約なしの会計（予約の日から今日まで。日にちの読めない物も黙って落とさない）。違う名前どうしの時だけ出さない。止めるのには使わない
 export function nashi(st, b, today) {
-  return b ? st.sales.filter((s) => !s.bookingId && b.date <= s.date && s.date <= today && (!s.custId || !b.custId || s.custId === b.custId)) : [];
+  return b ? st.sales.filter((s) => !s.bookingId && (!isDate(s.date) || (b.date <= s.date && s.date <= today)) && (!s.custId || !b.custId || s.custId === b.custId)) : [];
 }
 export function finishSale(st, a) { // a.today・a.now は store.run が保存の時に取り直した時計
   const n = seiri(a);

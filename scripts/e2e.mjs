@@ -121,6 +121,32 @@ try {
     await naosu("s.customers[0].memo = '別の窓'"); await p.waitForTimeout(300); is(N + '関わりの無い保存では残る', /保存でき/.test(await y('msg'))); await azu.fill('10000'); is(N + '打つと消える', await y('msg') === '' && await fin.isEnabled());
     await p.evaluate(() => window.modosu()); await naosu(OIL + 'm.del = true', oil); await machi('ue', '行を外して'); await p.waitForTimeout(850); for (let i = 0; i < 2; i++) await o2().locator('[data-a=khiku]').click(); await p.waitForTimeout(150); is(N + '行を外すと終えられる', await fin.isEnabled() && await y('ue') === ''); await fin.click(); await p.locator('.rz').waitFor(); { const u = (await st(p)).sales.at(-1); is(N + '保存は 5,500 の1件', u.bookingId === b0.id && u.total === 5500 && u.azukari === 10000 && u.otsuri === 4500); } await c.close();
   }
+  // 予約の会計の時に、予約なしの会計を全部知らせる（定め＝docs/regi-2a3n.md）。止めない
+  async function nashi(w, h) {
+    const KEY = 'salon-touch-1', [p, c] = await mk(w, h), q = await c.newPage(); await q.goto(url); const N = `${w} 予約なし `;
+    const s0 = await st(p), b0 = s0.bookings.find((v) => v.date === '2027-03-17' && v.status === 'kita' && v.custId && !s0.sales.some((u) => u.bookingId === v.id)), me = b0.custId;
+    const uri = (id, date, time, yen, custId, custName, o) => ({ id, type: 'uri', date, time, bookingId: null, custId, custName, staffId: b0.staffId, staffName: 'あ', lines: [{ src: 'fee', menuId: null, kbn: 'shohin', name: '商品', price: yen, qty: 1, staffId: b0.staffId, staffName: 'あ', rate: 10 }], total: yen, tax: Math.floor(yen / 11), pays: { genkin: 0, card: yen, qr: 0, point: 0 }, azukari: null, otsuri: null, waribiki: 'wakeru', ...o });
+    const ireru = (l) => q.evaluate(([KEY, l, id]) => { const s = JSON.parse(localStorage.getItem(KEY)); s.sales = s.sales.filter((v) => v.bookingId).concat(l); const b = s.bookings.find((v) => v.id === id); b.price = 5500; b.date = '2027-03-15'; localStorage.setItem(KEY, JSON.stringify(s)); }, [KEY, l, b0.id]);
+    const box = p.locator('#kj-nashi'), gyo = () => box.locator('p').allInnerTexts().then((l) => l.map((t) => t.trim())), fin = p.locator('#kj-fin');
+    const hiraku = async (l) => { await ireru(l); await p.evaluate(() => sessionStorage.clear()); await p.goto(url + '#reji'); await p.reload(); const k = p.locator(`[data-a=kaikei][data-id="${b0.id}"]`); if (!await k.count()) await p.locator('[data-a=kmae]').click(); await k.click(); await p.locator('[data-a=kpay][data-v=genkin]').click(); await p.fill('#kj-azu', '10000'); };
+    const onaji = async (n, l) => { const g = await gyo(); is(N + n, JSON.stringify(g) === JSON.stringify(l.length ? ['予約なしの会計があります', ...l] : []) && await fin.isEnabled(), g.join('／')); const o = await p.evaluate(look); is(N + n + '・はみ出し', !o.length, o.join(' ／ ')); };
+    const na = (id, d, t, y) => uri(id, d, t, y, null, ''), mine = (id, d, t, y, o) => uri(id, d, t, y, me, '山田', o), D5 = '2027-03-15', D6 = '2027-03-16', D7 = '2027-03-17', M6 = '3月16日（火）', M7 = '3月17日（水）';
+    await hiraku([]); await onaji('0件は空', []);
+    await hiraku([na('n1', D7, 660, 1000)]); await onaji('1件', [M7 + ' ¥1,000 名前なし']);
+    await hiraku([na('n1', D6, 600, 1000), na('n2', D7, 660, 2000), na('n3', D6, 700, 3000)]); await onaji('3件は新しい順に全部', [M7 + ' ¥2,000 名前なし', M6 + ' ¥3,000 名前なし', M6 + ' ¥1,000 名前なし']);
+    await hiraku([mine('m1', D6, 600, 3300), na('n1', D6, 700, 1000), na('n2', D7, 660, 1000)]); await onaji('本人が先頭', [M6 + ' ¥3,300 山田 様', M7 + ' ¥1,000 名前なし', M6 + ' ¥1,000 名前なし']);
+    await hiraku([na('n0', D6, 600, 5500), na('n1', D6, 700, 1000), na('n2', D7, 660, 1000)]); await onaji('名前なしで払った 5,500 も隠れない', [M7 + ' ¥1,000 名前なし', M6 + ' ¥1,000 名前なし', M6 + ' ¥5,500 名前なし']);
+    await hiraku([mine('m1', D5, 600, 1100), mine('m2', D7, 600, 2200), mine('m3', D6, null, 3300), mine('m4', D6, 500, 4400)]); await onaji('本人は全部・時の読めない物はその日の最後', [M7 + ' ¥2,200 山田 様', M6 + ' ¥4,400 山田 様', M6 + ' — 山田 様', '3月15日（月） ¥1,100 山田 様']);
+    await hiraku([na('x1', null, 600, 1000), na('n1', D7, 660, 1000), na('x2', '2026-13-40', 600, 2000)]); await onaji('壊れた日にちは最後に出る', [M7 + ' ¥1,000 名前なし', '日にちが読めません — 名前なし', '日にちが読めません — 名前なし']);
+    for (const [n, o, t] of [['合計が無い', { total: undefined }, M7], ['合計が行と合わない', { total: 9999 }, M7], ['日にちが無い', { date: undefined }, '日にちが読めません']]) { await hiraku([mine('m1', D7, 600, 3300, o)]); await onaji(n + 'は —', [t + ' — 山田 様']); }
+    // 打っている間に増える・訳や支払いの字と一緒に出る
+    await hiraku([]); const azu = p.locator('#kj-azu'); await azu.fill('100'); await azu.evaluate((e) => { e.focus(); e.setSelectionRange(2, 2); }); await ireru([uri('z1', D7, 660, 1000, null, ''), mine('m9', D7, 700, 1000, { custName: '<b>山田' })]); await box.locator('p').first().waitFor();
+    is(N + '打っている間に増えても字は残る・支払いの字も隠れない', (await gyo())[1] === M7 + ' ¥1,000 <b>山田 様' && await azu.evaluate((e) => document.activeElement === e && e.value === '¥100' && e.selectionStart === 2) && /足りません/.test(await p.locator('#kj-msg').innerText()));
+    await p.evaluate(() => { window.moto = document.querySelector('#kj-nashi').firstElementChild; }); await azu.fill('10000'); is(N + '同じ字の時は作り直さない', await p.evaluate(() => window.moto.isConnected));
+    // 12件でも下まで送って終えられる
+    await hiraku(Array.from({ length: 12 }, (_, i) => na('k' + i, D7, 600 + i, 1000 + i))); is(N + '12件とも出る', (await gyo()).length === 13); if (shots && [375, 1366].includes(w)) await p.screenshot({ path: `${shots}/${w}_reji-nashi.png`, fullPage: true });
+    const n = (await st(p)).sales.length; await p.locator('#kj-azu').fill('10000'); await fin.click(); await p.locator('.rz').waitFor(); { const s = await st(p), u = s.sales.at(-1); is(N + '知らせが在っても終えられる・1件だけ', s.sales.length === n + 1 && u.bookingId === b0.id && u.total === 5500); } await c.close();
+  }
   await Promise.all([sawaru(), ...[[280, 653], [320, 568], [375, 667], [390, 844], [440, 956], [667, 375], [820, 1180], [1180, 820], [1366, 1000]].map(async ([w, h]) => {
     const [p, ctx] = await mk(w, h); const id = (await st(p)).bookings.find((x) => x.date === '2027-03-20').id;
     for (const v of ['home', 'cal/day/2027-03-17', 'cal/week/2027-03-17', 'cal/month/2027-03-17', 'kar', 'kar/c25', 'set/menu', 'set/staff', 'set/shop', 'reji']) { await p.goto(url + '#' + v); await p.waitForTimeout(80); const o = await p.evaluate(look); is(`${w} ${v}`, !o.length, o.join(' ／ ')); if (shots && [375, 1366, 820].includes(w)) await p.screenshot({ path: `${shots}/${w}_${v.replaceAll('/', '-')}.png` }); }
@@ -131,7 +157,7 @@ try {
     }
     await ctx.close();
   }), reji()]);
-  await Promise.all([wake(280, 653), wake(375, 667), wake(390, 844), wake(820, 1180), wake(1366, 1000)]); // 上と同時に走らせると WebKit で画面が16になり、釦を待つ間に時間が切れる
+  await Promise.all([wake(280, 653), wake(375, 667), wake(390, 844), wake(820, 1180), wake(1366, 1000), nashi(280, 653), nashi(375, 667), nashi(1366, 1000)]); // 上と同時に走らせると WebKit で画面が16になり、釦を待つ間に時間が切れる
   { const [p, c] = await mk(1366, 1000); await p.goto(url + '#cal/day/2027-03-17'); await p.locator('.ev').first().waitFor(); is('今の線が出る', await p.locator('.now').count() === 3 && await p.locator('.nw').count() === 1); await c.close(); }
   { const [p, c] = await mk(390, 844); is('QRは最初は出ない', await p.locator('.qr').count() === 0); { const [x, y] = await Promise.all(['予約を入れる', 'QRを出す'].map((n) => p.getByRole('button', { name: n, exact: true }).boundingBox())); is('QRを出すは予約を入れるの右', Math.abs(x.y - y.y) < 2 && y.x >= x.x + x.width); } await p.getByRole('button', { name: 'QRを出す' }).click(); is('押すとQRが出る', await p.locator('.pn .qr').isVisible()); await p.locator('.pf .k').click(); await p.locator('.pn').waitFor({ state: 'detached' }); is('閉じるとQRは消える', await p.locator('.qr').count() === 0); await p.waitForTimeout(150); await p.getByRole('button', { name: 'QRを出す' }).click(); await p.goBack(); await p.locator('.pn').waitFor({ state: 'detached' }); is('戻るでも閉じる', await p.locator('.qr').count() === 0); await c.close(); }
   { const [p, c] = await mk(390, 844); await p.goto(url + '#kar'); const nm = () => p.locator('.lr').count(), ks = p.locator('.ks .b:visible'), all = await nm(); is('スマホは10の行だけ', await ks.count() === 10); await ks.first().click(); const a = await nm(); is('あ行で絞れる', a > 0 && a < all); await p.fill('#q', 'さき'); is('探す時は行の絞りを外す', /ささき/.test(await p.locator('.lr').first().innerText()) && await ks.count() === 0); is('当たった字に色', await p.locator('.lr mark').first().innerText() === 'さき'); is('人数が出る', await p.locator('.qn').innerText() === await nm() + '人');
@@ -140,4 +166,4 @@ try {
   { const [p, c] = await mk(390, 844); const f = p.locator('.now1 .rw').first(); is('まで は担当と同じ行', / まで$/.test((await f.locator('.g p').innerText()).trim())); const n = await f.locator('.g b').innerText(); await f.getByRole('button', { name: 'カルテ' }).click(); is('ホームからカルテへ', await p.getByRole('heading', { name: n }).isVisible()); await c.close(); }
   is('JSエラー0', !errs.length, errs.slice(0, 3).join(' | '));
 } catch (e) { bad++; console.log('✗ 途中で止まった ' + e.stack.split('\n').slice(0, 9).join('\n')); }
-await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 400 ? 1 : 0);
+await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 480 ? 1 : 0);

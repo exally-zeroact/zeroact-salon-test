@@ -171,6 +171,7 @@ await t('予約の会計で、予約の日から今日までの予約なしの�
   assert.equal(g(D, 'c1', D, null), 1); assert.equal(g(D, null, D, 'c2'), 1); assert.equal(g(D, 'c1', D, 'c1'), 1); assert.equal(g(D, 'c1', D, 'c2'), 0);
   assert.equal(g('2027-03-15', 'c1', '2027-03-16', 'c1'), 1); assert.equal(g('2027-03-16', 'c1', '2027-03-16', 'c1'), 1); assert.equal(g('2027-03-16', 'c1', D, null), 1);
   assert.equal(g('2027-03-16', 'c1', '2027-03-15', 'c1'), 0); assert.equal(g(D, 'c1', D2, 'c1'), 0); assert.equal(g(D, 'c1', D, 'c1', { bookingId: 'k5' }), 0); assert.deepEqual(nashiNo({ sales: [] }, undefined, D), []);
+  for (const d of [null, undefined, '', '2026-13-40']) { assert.equal(g(D, 'c1', d, 'c1'), 1); assert.equal(g(D, 'c1', d, null), 1); assert.equal(g(D, 'c1', d, 'c2'), 0); assert.equal(g(D, 'c1', d, 'c1', { bookingId: 'k5' }), 0); } // 日にちの読めない会計も黙って落とさない
 });
 if (n !== 32 || all !== 32) process.exitCode = 1;
 console.log(`会計の決まり ${n}/32`);

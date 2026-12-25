@@ -1,7 +1,7 @@
 // レジの画面（定め＝docs/regi-2a.md・regi-2a2.md）。計算と断りは regi.js だけ＝ここでは足し引きしない。
 // x＝app.js から借りる物（中身 S・窓 P は替わるので、毎回 x.S() で取る）
-import { goukei, shiharai, oshita, calc, yoyakuDou, okSale, paid, kbnOf, PNAME } from './regi.js';
-import { num, raku, kaneji, md, hm, nameOf } from './ops.js';
+import { goukei, shiharai, oshita, calc, yoyakuDou, nashi, okSale, paid, kbnOf, PNAME } from './regi.js';
+import { num, raku, kaneji, md, hm, nameOf, isDate } from './ops.js';
 const KEY = 'salon-kaikei', KS = Object.entries(PNAME), MACHI = 800;
 const okYen = (n) => Number.isInteger(n) && n >= 0 && n <= 9999999;
 
@@ -59,6 +59,13 @@ export function makeReji(x) {
     if (m.kawari.length) return `<div class="note kw" role="alert">${m.kawari.map((l) => { const i = chigau(l); return `<p>${i.price === l.price ? `メニューが変わりました　${esc(l.name)}→${esc(i.name)}` : `金額が変わりました　${esc(i.name)} ${yen(l.price)}→${yen(i.price)}`}</p>`; }).join('')}${btn('新しい金額にする', 'katarashi')}</div>`;
     return '';
   };
+  // 予約なしの会計の知らせ（定め＝docs/regi-2a3n.md）。本人の会計が先・全部出す・止めない
+  const nashiji = () => {
+    const b = yoyaku(), hi = (s) => (isDate(s.date) ? s.date : ''), ji = (s) => (Number.isInteger(s.time) && s.time >= 0 && s.time <= 1439 ? s.time : -1);
+    const l = nashi(x.S(), b, x.today()).map((s, i) => ({ s, i, me: !!b.custId && s.custId === b.custId })).sort((p, q) => q.me - p.me || (hi(p.s) === hi(q.s) ? ji(q.s) - ji(p.s) || q.i - p.i : hi(p.s) < hi(q.s) ? 1 : -1));
+    return l.length ? `<div class="note"><p>予約なしの会計があります</p>${l.map(({ s }) => `<p>${hi(s) ? md(s.date) : '日にちが読めません'} ${yen(okSale(s) ? s.total : null)} ${s.custName ? esc(s.custName) + ' 様' : '名前なし'}</p>`).join('')}</div>` : '';
+  };
+  let nashiAt = ''; // 今出ている知らせ。同じなら作り直さない
   // 終える釦のすぐ上の字（定め＝docs/regi-2a3h.md）。ue＝行の訳を1つだけ、msg＝断り・知らせ・支払いの字のどれか1つ
   const wake = () => { const n = (l) => l.name || 'この行', k = K.lines.find(kie), t = K.lines.find(inai); return k ? n(k) + 'のメニューが無くなりました。行を外してください' : t ? n(t) + 'の担当を選び直してください' : ''; };
   function ji(m) {
@@ -80,6 +87,7 @@ ${pay ? `<p class="mut">支払い（2つ以上に分けられます）</p><div c
 ${KS.filter(([k]) => K.on.includes(k)).sort(([p], [q]) => (p === m.s.y) - (q === m.s.y)).map(([k, n]) => `<div class="kg2 kr"><${k === m.s.y ? 'span' : `label for="kj-${k}"`}>${n}</${k === m.s.y ? 'span' : 'label'}>${k === m.s.y ? `<b id="kj-y">${yen(m.s.pays[k])}</b>` : `<input class="ip" id="kj-${k}" data-kg="${k}" data-kane value="${esc(kaneji(K.gaku[k]))}" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="¥">`}</div>`).join('')}
 <div class="kg2 kr"><span>残り</span><b id="kj-nokori">${yen(m.s.nokori)}</b></div>
 ${K.on.includes('genkin') ? `<div id="kj-azur" ${m.s.pays.genkin ? '' : 'hidden'}><div class="kg2 kr"><label for="kj-azu">お預かり</label><input class="ip az" id="kj-azu" data-kg="azu" data-kane value="${esc(kaneji(K.azu))}" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="¥"></div><div class="kg2 kr"><span>おつり</span><b id="kj-otsuri">${yen(m.s.otsuri)}</b></div></div>` : ''}` : ''}
+<div id="kj-nashi" role="status">${nashiAt = nashiji()}</div>
 <p id="kj-ue" class="${j.ue ? 'err' : ''}" role="status">${esc(j.ue)}</p>
 <p id="kj-msg" class="${j.aka ? 'err' : 'mut'}" role="${j.role}">${esc(j.msg)}</p>
 <button type="button" class="b k big" data-a="kowaru" id="kj-fin" ${m.ok ? '' : 'disabled'}>会計を終える</button>
@@ -88,7 +96,7 @@ ${btn(ask === 'yame' ? '本当にやめる（予約はそのまま）' : 'この
   // 打っている欄を作り直さずに、額と字だけを変える
   function kaeru() {
     const m = miru(), j = ji(m), el = (id) => document.getElementById(id), set = (id, v) => { const e = el(id); if (e && e.textContent !== v) e.textContent = v; };
-    set('kj-y', yen(m.s.y ? m.s.pays[m.s.y] : null)); set('kj-nokori', yen(m.s.nokori)); set('kj-otsuri', yen(m.s.otsuri)); set('kj-ue', j.ue); set('kj-msg', j.msg);
+    set('kj-y', yen(m.s.y ? m.s.pays[m.s.y] : null)); set('kj-nokori', yen(m.s.nokori)); set('kj-otsuri', yen(m.s.otsuri)); set('kj-ue', j.ue); { const h = nashiji(); if (h !== nashiAt) el('kj-nashi').innerHTML = nashiAt = h; } set('kj-msg', j.msg);
     el('kj-ue').className = j.ue ? 'err' : ''; el('kj-msg').className = j.aka ? 'err' : 'mut'; el('kj-msg').setAttribute('role', j.role); document.getElementById('kj-fin').disabled = !m.ok; document.getElementById('kj-shirase').innerHTML = shirase(m);
     const z = document.getElementById('kj-azur'); if (z) z.hidden = !m.s.pays.genkin;
   }
