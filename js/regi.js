@@ -1,4 +1,4 @@
-// 会計の決まり（定め＝docs/regi-1.md・regi-1b.md・regi-2a2.md）。円は整数だけ。読めない数を 0 とは呼ばない。
+// 会計の決まり（定め＝docs/regi-1.md・regi-1b.md・regi-2a2.md・regi-3a.md）。円は整数だけ。読めない数を 0 とは呼ばない。
 import { isDate, LIVE, num, resiOf, TOROKU } from './ops.js';
 const MAX = 9999999, PAYS = ['genkin', 'card', 'qr', 'point'], KBN = ['sejutsu', 'shohin'];
 export const WARI = ['wakeru', 'tantou', 'mise'];
@@ -76,6 +76,8 @@ export function yoyakuDou(st, a, today) {
   return null;
 }
 
+// 料金と割引の名前の整え方。会計と直しで同じ1本
+const NAGAI = '名前は30字までで入れてください。', namae = (l) => String(l.name ?? '').trim() || (l.src === 'fee' ? '追加料金' : '割引');
 // 入力を、残す物と同じ形に整える（押し直しを比べる・計算する・残すのは、全部この値）
 function seiri(a) {
   if (typeof a.id !== 'string' || !a.id) return ng('会計を開き直してください。');
@@ -85,8 +87,8 @@ function seiri(a) {
     if (!l || !['bk', 'menu', 'fee', 'disc'].includes(l.src)) return ng('会計の行を確かめてください。', 'lines');
     if (l.src === 'bk' || l.src === 'menu') { lines.push({ src: l.src, menuId: l.menuId ?? null, qty: l.qty, staffId: l.staffId ?? null }); }
     else {
-      const name = String(l.name ?? '').trim() || (l.src === 'fee' ? '追加料金' : '割引');
-      if (name.length > 30) return ng('名前は30字までで入れてください。', 'lines');
+      const name = namae(l);
+      if (name.length > 30) return ng(NAGAI, 'lines');
       lines.push({ src: l.src, menuId: null, kbn: l.kbn, name, price: l.price, qty: l.qty, staffId: l.src === 'disc' ? null : (l.staffId ?? null) });
     }
     if (l.src !== 'menu' && l.qty !== 1) return ng('個数を確かめてください。', 'lines');
@@ -112,7 +114,10 @@ export function finishSale(st, a) { // a.today・a.now は store.run が保存�
   const n = seiri(a);
   if (!n.ok) return n;
   const v = n.v, old = st.sales.find((s) => s.id === v.id);
-  if (old) return kagi(old) === kagi(v) ? { ok: true, dup: true } : ng('この会計は、もう違う中身で終わっています。');
+  if (old) { // 直した後に元の押し直しが来ても、初めの会計と比べる
+    const nl = naoshiOf(old);
+    return nl && kagi(nl.length ? { ...old, ...nl[0].mae } : old) === kagi(v) ? { ok: true, dup: true } : ng('この会計は、もう違う中身で終わっています。');
+  }
   if (!isDate(a.today) || !int(a.now, 0, 1439)) return ng('この端末の時計を確かめてください。');
   const waribiki = st.shop.waribiki ?? 'wakeru';
   if (!WARI.includes(waribiki)) return ng('割引の設定を読めません。設定を確かめてください。');
@@ -167,6 +172,76 @@ export function okSale(s) {
   if (s.lines.some((l) => !l || typeof l.name !== 'string' || l.rate !== 10 || (l.src === 'disc' ? l.staffId !== null : typeof l.staffId !== 'string' || !l.staffId))) return false;
   const c = calc(s.lines, s.pays, s.azukari);
   return c.ok && c.total === s.total && c.tax === s.tax && c.otsuri === s.otsuri;
+}
+// 終えた会計を直す（定め＝docs/regi-3a.md）。会計は新しい値に替え、直す前の8つを跡 sale.naoshi の末へ足す。跡を消す口は無い
+const YATSU = ['staffId', 'staffName', 'lines', 'total', 'tax', 'pays', 'azukari', 'otsuri'], GYO = ['src', 'menuId', 'kbn', 'name', 'price', 'qty', 'staffId', 'staffName', 'rate'];
+const WAKE = ['oshi', 'gaku', 'wasure'], aru = (v) => typeof v === 'string' && !!v.trim();
+// 直す時の読めるか。直す前・直した後・跡の、どれにもこの1本を当てる。okSale は変えない＝名だけ無い会計の売上は今まで通り出る
+export const kichin = (s) => okSale(s) && aru(s.staffName) && s.lines.every((l) => l.src === 'disc' || aru(l.staffName));
+export function naoshiOf(s) { // null＝壊れ。欠けた欄を今の会計の値で埋めない
+  const l = s.naoshi, mai = s.ryoshu === undefined ? 0 : Array.isArray(s.ryoshu) ? s.ryoshu.length : null;
+  if (l === undefined) return [];
+  if (!Array.isArray(l) || !l.length || mai === null) return null;
+  let m = 0;
+  for (const n of l) {
+    if (!n || !isDate(n.date) || !int(n.time, 0, 1439) || !aru(n.hitoId) || !aru(n.hitoName) || !WAKE.includes(n.wake) || !int(n.ryo, m, mai)) return null;
+    if (!n.mae || typeof n.mae !== 'object' || YATSU.some((k) => !Object.hasOwn(n.mae, k)) || !kichin({ ...s, ...n.mae })) return null;
+    m = n.ryo;
+  }
+  return l;
+}
+// 8つが同じか。欄の並びの違いや知らない欄は「変わった」と数えない
+const onajiYatsu = (a, b) => YATSU.every((k) => k === 'pays' ? PAYS.every((p) => a.pays[p] === b.pays[p]) : k === 'lines' ? a.lines.length === b.lines.length && a.lines.every((l, i) => GYO.every((g) => l[g] === b.lines[i][g])) : a[k] === b[k]);
+export function naosu(st, a) { // a.today・a.now は保存の時の時計。断る時は1字も変えない
+  const s = st.sales.find((v) => v?.id === a.id), YOME = 'この会計は読めません。直していません。', GYOU = '会計の行を確かめてください。', TAN = '担当を選んでください。';
+  if (!kichin(s)) return ng(YOME);
+  if (s.ryoshu !== undefined) return ng('領収書を出した会計は、まだ直せません。');
+  const ato = naoshiOf(s);
+  if (!ato) return ng('直した跡を読めません。直していません。');
+  if (a.kazu !== ato.length) return ng('ほかの画面で会計が直されています。開き直して確かめてください。');
+  if (!isDate(a.today) || !int(a.now, 0, 1439)) return ng('この端末の時計を確かめてください。');
+  const ima = (id) => st.staff.find((p) => p.id === id && !p.del), hito = ima(a.hitoId);
+  if (!hito) return ng('直した人を選んでください。');
+  if (!WAKE.includes(a.wake)) return ng('直す訳を選んでください。');
+
+  const ita = new Map(); // その会計に居た人。名前は写しのまま（今の会計→新しい跡→古い跡）
+  for (const v of [s, ...ato.map((n) => n.mae).reverse()]) for (const w of [v, ...v.lines]) if (w.staffId && !ita.has(w.staffId)) ita.set(w.staffId, w.staffName);
+  const dare = (id) => ita.has(id) ? { id, name: ita.get(id) } : ima(id);
+  if (!Array.isArray(a.lines)) return ng(GYOU, 'lines');
+  const lines = [];
+  for (const l of a.lines) {
+    if (!l || (l.ban !== undefined && l.src !== undefined)) return ng(GYOU, 'lines');
+    let x;
+    if (l.ban !== undefined) { // 前から在る行。今のメニューとは比べない
+      x = Number.isInteger(l.ban) ? s.lines[l.ban] : null;
+      if (!x) return ng(GYOU, 'lines');
+    } else if (l.src === 'menu') {
+      const m = st.menus.find((y) => y.id === l.menuId && !y.del);
+      if (!m) return ng('消したメニューです。選び直してください。', 'lines');
+      x = { src: 'menu', menuId: m.id, kbn: kbnOf(m), name: m.name, rate: 10 };
+    } else if (l.src === 'fee' || l.src === 'disc') {
+      const name = namae(l);
+      if (name.length > 30) return ng(NAGAI, 'lines');
+      x = { src: l.src, menuId: null, kbn: l.kbn, name, rate: 10 };
+    } else return ng(GYOU, 'lines');
+    if (!int(l.qty, 1, x.src === 'menu' ? 99 : 1)) return ng(GYOU, 'lines');
+    const p = x.src === 'disc' ? null : dare(l.staffId);
+    if (x.src !== 'disc' && !p) return ng(TAN, 'lines');
+    lines.push({ src: x.src, menuId: x.menuId, kbn: x.kbn, name: x.name, price: l.price, qty: l.qty, staffId: p?.id ?? null, staffName: p?.name ?? null, rate: x.rate });
+  }
+  const t = dare(a.staffId);
+  if (!t) return ng(TAN, 'staff');
+  if (Object.keys(a.pays ?? {}).some((k) => !PAYS.includes(k))) return ng('支払いの金額を確かめてください。', 'pays');
+  const c = calc(lines, a.pays, a.azukari);
+  if (!c.ok) return c;
+  if (a.shown !== c.total) return ng('金額が変わりました。もう一度確かめてください。', 'lines');
+  const ato8 = { staffId: t.id, staffName: t.name, lines, total: c.total, tax: c.tax, pays: Object.fromEntries(PAYS.map((k) => [k, a.pays[k]])), azukari: a.azukari, otsuri: c.otsuri };
+  if (onajiYatsu(s, ato8)) return ng('変わった所がありません。');
+  const mae = structuredClone(Object.fromEntries(YATSU.map((k) => [k, s[k]])));
+  const naoshi = [...ato, { date: a.today, time: a.now, hitoId: hito.id, hitoName: hito.name, wake: a.wake, ryo: 0, mae }], kari = { ...s, ...ato8, naoshi };
+  if (!kichin(kari) || !naoshiOf(kari)) return ng(YOME); // 読めない会計や跡を、自分で書かない
+  Object.assign(s, ato8, { naoshi });
+  return { ok: true };
 }
 // 今の設定から作る店の写し。会計と出し直しで同じ1本。toroku は null＝登録の有無が未設定・''＝なし。設定が読めなければ null
 export function misesha(shop) {

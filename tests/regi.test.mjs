@@ -1,7 +1,7 @@
 // 会計の決まりに、手で書いた期待値を当てる（定め＝docs/regi-1.md・regi-1b.md）
 import assert from 'node:assert/strict';
 import { apply, addDays } from '../js/ops.js';
-import { calc, goukei, daySales, mikomi, okSale, tantouUri, oshita, shiharai, yoyakuDou, ataru, kouho, nashi as nashiNo, reshito, inshi, misesha, dashinaoseru, modoseru, ryoshuDaseru, tadashiHajime, ryoshuKami, ryoshuNai, ryogakuOf } from '../js/regi.js';
+import { calc, goukei, daySales, mikomi, okSale, tantouUri, oshita, shiharai, yoyakuDou, ataru, kouho, nashi as nashiNo, reshito, inshi, misesha, dashinaoseru, modoseru, ryoshuDaseru, tadashiHajime, ryoshuKami, ryoshuNai, ryogakuOf, naosu, naoshiOf, kichin, finishSale } from '../js/regi.js';
 import { sample } from '../js/sample.js';
 let n = 0, all = 0; const t = async (name, f) => { all++; try { await f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const D = '2027-03-17', D2 = '2027-03-18'; // 水・木
@@ -338,5 +338,98 @@ await t('領収書：ポイントの断りと、控えの壊れ', () => {
 await t('領収書の額の設定', () => {
   assert.deepEqual([{}, { ryogaku: undefined }, { ryogaku: 'uketori' }, { ryogaku: 'goukei' }, { ryogaku: null }, { ryogaku: '' }, { ryogaku: 1 }].map(ryogakuOf), ['uketori', 'uketori', 'uketori', 'goukei', null, null, null]);
 });
-if (n !== 56 || all !== 56) process.exitCode = 1;
-console.log(`会計の決まり ${n}/56`);
+
+// レジ3a（定め＝docs/regi-3a.md）。会計を直す口はまだ画面に無いので、naosu を直に呼ぶ
+const PY = (o) => ({ genkin: 0, card: 0, qr: 0, point: 0, ...o }), HI = '2027-03-19';
+const NS = (lines, pays, azukari, shown, o) => { // 予約なしの会計を1つ終えた状態。水野（c）も居る
+  const s = base(); s.bookings = []; s.staff.push({ id: 'c', name: '水野', start: 600, end: 1200, offDow: [] }); s.menus[0].price = 5500; s.menus.push({ id: 'sp', name: 'シャンプー', price: 5500, min: 0, kbn: 'shohin' });
+  return run(s, uri({ bookingId: null, custId: null, lines, pays, azukari, shown, ...o }));
+};
+const KAT = (o) => M({ menuId: 'cut', ...o }), CASH = () => NS([KAT()], { genkin: 5500 }, 10000, 5500);
+const NA = (st, o) => { const s = st.sales[0]; return { id: 'u1', kazu: s.naoshi?.length ?? 0, hitoId: 'a', wake: 'gaku', staffId: s.staffId, lines: s.lines.map((l, i) => ({ ban: i, price: l.price, qty: l.qty, staffId: l.staffId })), pays: PY(s.pays), azukari: s.azukari, shown: s.total, today: HI, now: 610, ...o }; };
+const nao = (st, o) => { const k = structuredClone(st), v = naosu(k, NA(st, o)); assert.deepEqual(v, { ok: true }, v.msg); const j = JSON.parse(JSON.stringify(k)); assert.ok(kichin(j.sales[0])); assert.ok(naoshiOf(j.sales[0])); return j; }; // 保存して読み直した形で見る
+const nn = (st, o, msg) => { const mae = JSON.stringify(st), v = naosu(st, NA(st, o)); assert.deepEqual([v.ok, v.msg], [false, msg]); assert.equal(JSON.stringify(st), mae); };
+const YOM = 'この会計は読めません。直していません。', GYOU = '会計の行を確かめてください。', TAN = '担当を選んでください。', HOKA = 'ほかの画面で会計が直されています。開き直して確かめてください。', PAYM = '支払いの金額を確かめてください。', TOK = 'この端末の時計を確かめてください。';
+const TU = (st) => tantouUri(st.sales[0]).staff;
+await t('直す：現金→カード・跡に前の中身が残る・変えない欄', () => {
+  const a = CASH(), b = nao(a, { pays: PY({ card: 5500 }), azukari: null }), s = b.sales[0], v = s.naoshi[0];
+  assert.deepEqual([s.total, s.tax, s.pays, s.azukari, s.otsuri], [5500, 500, PY({ card: 5500 }), null, null]);
+  assert.deepEqual([s.naoshi.length, v.date, v.time, v.hitoId, v.hitoName, v.wake, v.ryo], [1, '2027-03-19', 610, 'a', '青木', 'gaku', 0]);
+  assert.deepEqual(Object.keys(v.mae).sort(), ['azukari', 'lines', 'otsuri', 'pays', 'staffId', 'staffName', 'tax', 'total']);
+  assert.deepEqual([v.mae.staffId, v.mae.staffName, v.mae.total, v.mae.tax, v.mae.pays, v.mae.azukari, v.mae.otsuri], ['a', '青木', 5500, 500, PY({ genkin: 5500 }), 10000, 4500]); assert.deepEqual(v.mae.lines, a.sales[0].lines);
+  for (const k of ['id', 'type', 'date', 'time', 'bookingId', 'custId', 'custName', 'waribiki', 'shop']) assert.deepEqual(s[k], a.sales[0][k], k);
+  assert.equal(reshito(s).pays[0][0], 'カード');
+});
+await t('直す：割引を足す・個数を増やす・足した行の名前と区分', () => {
+  const a = NS([M({ menuId: 'co' })], { card: 7700 }, null, 7700), b = nao(a, { lines: [{ ban: 0, price: 7700, qty: 1, staffId: 'a' }, { src: 'disc', name: ' ', kbn: 'sejutsu', price: -1100, qty: 1 }], pays: PY({ card: 6600 }), shown: 6600 }).sales[0];
+  assert.deepEqual([b.total, b.tax, b.lines[1].name, b.lines[1].staffId], [6600, 600, '割引', null]);
+  const c = NS([M({ menuId: 'sp' })], { card: 5500 }, null, 5500), d = nao(c, { lines: [{ ban: 0, price: 5500, qty: 2, staffId: 'a' }], pays: PY({ card: 11000 }), shown: 11000 }).sales[0]; assert.deepEqual([d.total, d.tax], [11000, 1000]);
+  const e = nao(c, { lines: [{ ban: 0, price: 5500, qty: 1, staffId: 'a' }, { src: 'menu', menuId: 'ho', price: 3000, qty: 1, staffId: 'b' }, { src: 'fee', name: ' 指名料 ', kbn: 'sejutsu', price: 500, qty: 1, staffId: 'c' }], pays: PY({ card: 9000 }), shown: 9000 }).sales[0]; // 値段は窓の額（メニューは3,300）
+  assert.deepEqual(e.lines.slice(1).map((l) => [l.src, l.menuId, l.kbn, l.name, l.price, l.staffName, l.rate]), [['menu', 'ho', 'shohin', 'ヘアオイル', 3000, '佐伯', 10], ['fee', null, 'sejutsu', '指名料', 500, '水野', 10]]); assert.deepEqual([e.total, e.tax], [9000, 818]);
+});
+await t('直す：担当を替える・外した人へ戻せる・主だけ替えても数は行のまま', () => {
+  const a = NS([KAT({ staffId: 'b' })], { card: 5500 }, null, 5500, { staffId: 'b' }), mi = (id) => ({ staffId: id, lines: [{ ban: 0, price: 5500, qty: 1, staffId: id }] });
+  const b = nao(a, mi('c')); assert.deepEqual([b.sales[0].total, b.sales[0].tax, b.sales[0].staffName, TU(b)], [5500, 500, '水野', { c: 5500 }]);
+  b.staff[1].del = true; b.staff[1].name = '名前替え'; const c = nao(b, mi('b')); assert.deepEqual([TU(c), c.sales[0].staffName, c.sales[0].lines[0].staffName], [{ b: 5500 }, '佐伯', '佐伯']);
+  a.staff[1].name = '新しい名'; assert.equal(nao(a, { staffId: 'c' }).sales[0].lines[0].staffName, '佐伯'); a.staff[1].name = '佐伯'; // 今いる人でも、会計に居た人の名前は写しのまま
+  const d = nao(a, { staffId: 'c' }); assert.deepEqual([d.sales[0].staffName, TU(d)], ['水野', { b: 5500 }]);
+  a.staff[2].del = true; nn(a, { staffId: 'c' }, TAN); nn(a, { lines: [{ ban: 0, price: 5500, qty: 1, staffId: 'c' }] }, TAN); // 居なかった外した人は選べない
+});
+await t('直す：売上は会計した日のまま変わる', () => {
+  const b = nao(CASH(), { lines: [{ ban: 0, price: 4400, qty: 1, staffId: 'a' }], pays: PY({ genkin: 4400 }), azukari: 5000, shown: 4400 });
+  assert.deepEqual([daySales(b, D).total, daySales(b, D).count, daySales(b, HI).count, b.sales[0].otsuri], [4400, 1, 0, 600]);
+});
+await t('直す：現金→カード→現金で初めと同じ額・跡は2件', () => {
+  const a = CASH(), b = nao(a, { pays: PY({ card: 5500 }), azukari: null }), c = nao(b, { pays: PY({ genkin: 5500 }), azukari: 10000 }), s = c.sales[0];
+  assert.deepEqual({ ...s, naoshi: undefined }, { ...a.sales[0], naoshi: undefined }); assert.deepEqual(s.naoshi.map((v) => [v.mae.pays.genkin, v.mae.pays.card, v.mae.otsuri]), [[5500, 0, 4500], [0, 5500, null]]);
+});
+await t('直す：消したメニューの2個を、1個ずつ別の担当に分ける', () => {
+  const a = NS([M({ menuId: 'sp', qty: 2, staffId: 'b' })], { card: 11000 }, null, 11000, { staffId: 'b' }); a.menus.find((m) => m.id === 'sp').del = true;
+  const b = nao(a, { lines: ['b', 'c'].map((q) => ({ ban: 0, price: 5500, qty: 1, staffId: q })) }), s = b.sales[0];
+  assert.deepEqual([s.total, TU(b)], [11000, { b: 5500, c: 5500 }]); assert.deepEqual(s.lines.map((l) => [l.name, l.kbn, l.menuId]), [['シャンプー', 'shohin', 'sp'], ['シャンプー', 'shohin', 'sp']]);
+  nn(a, { lines: [{ src: 'menu', menuId: 'sp', price: 5500, qty: 2, staffId: 'b' }] }, '消したメニューです。選び直してください。');
+});
+await t('直す：断りの文と、断る順', () => {
+  const s = CASH(), l = { ban: 0, price: 5500, qty: 1, staffId: 'a' };
+  nn(s, { id: 'x' }, YOM); nn(s, { kazu: 1 }, HOKA); nn(s, { kazu: undefined }, HOKA);
+  for (const o of [{ today: 'x' }, { now: null }, { now: 1440 }]) nn(s, o, TOK);
+  for (const hitoId of [null, undefined, 'x']) nn(s, { hitoId }, '直した人を選んでください。'); const k = CASH(); k.staff[1].del = true; nn(k, { hitoId: 'b' }, '直した人を選んでください。');
+  for (const wake of [undefined, null, 'x']) nn(s, { wake }, '直す訳を選んでください。');
+  for (const lines of [null, 'x', [], [null], [{ ...l, ban: 1 }], [{ ...l, ban: -1 }], [{ ...l, ban: '0' }], [{ ...l, ban: null }], [{ ...l, ban: 0.5 }], [{ ...l, src: 'menu' }], [{ ...l, ban: undefined }], [{ ...l, ban: undefined, src: 'bk' }], [{ ...l, qty: 0 }], [{ ...l, qty: 100 }], [{ ...l, qty: '1' }], [l, { src: 'fee', name: 'x', kbn: 'sejutsu', price: 1, qty: 2, staffId: 'a' }], Array(51).fill(l)]) nn(s, { lines }, GYOU);
+  nn(s, { lines: [l, { src: 'menu', menuId: 'old', price: 100, qty: 1, staffId: 'a' }] }, '消したメニューです。選び直してください。'); nn(s, { lines: [l, { src: 'fee', name: 'あ'.repeat(31), kbn: 'sejutsu', price: 1, qty: 1, staffId: 'a' }] }, '名前は30字までで入れてください。');
+  for (const id of [null, undefined, 'x']) { nn(s, { staffId: id }, TAN); nn(s, { lines: [{ ...l, staffId: id }] }, TAN); }
+  for (const price of [null, '5500', -1, 1.5, 10000000]) nn(s, { lines: [{ ...l, price }] }, '金額を確かめてください。');
+  nn(s, { lines: [l, { src: 'disc', name: '', kbn: 'sejutsu', price: -5501, qty: 1 }] }, '割引が、施術の金額より大きくなっています。');
+  for (const pays of [null, undefined, 5500, {}, { genkin: 5500 }, { ...PY({ genkin: 5500 }), gift: 0 }, PY({ genkin: '5500' })]) nn(s, { pays }, PAYM);
+  nn(s, { pays: PY({ genkin: 5499 }) }, '支払いの合計が、会計の合計と合いません。'); nn(s, { azukari: 5499 }, 'お預かりを、現金の金額以上で入れてください。'); nn(s, { pays: PY({ card: 5500 }) }, '現金が無い会計に、お預かりは入れられません。');
+  nn(s, { shown: 5499, azukari: 6000 }, '金額が変わりました。もう一度確かめてください。');
+  nn(s, {}, '変わった所がありません。'); nn(s, { pays: { point: 0, qr: 0, card: 0, genkin: 5500 } }, '変わった所がありません。'); // 欄の並びの違いは数えない
+  const b = nao(s, { azukari: 6000 }); nn(b, { kazu: 0, azukari: 7000 }, HOKA); // 二重押し・2つの窓
+  nn(s, { kazu: 9, today: 'x', hitoId: 'x', wake: 'x', lines: null }, HOKA); nn(s, { today: 'x', hitoId: 'x', wake: 'x', lines: null }, TOK); nn(s, { hitoId: 'x', wake: 'x', lines: null }, '直した人を選んでください。'); nn(s, { wake: 'x', lines: null }, '直す訳を選んでください。');
+});
+await t('直す：領収書の在る会計は断る', () => {
+  const s = dasu(RS()), RY = '領収書を出した会計は、まだ直せません。'; nn(s, { kazu: 9 }, RY);
+  for (const v of [[], null, 'x']) { const k = CASH(); k.sales[0].ryoshu = v; nn(k, { azukari: 6000 }, RY); }
+});
+await t('直す：壊れた跡は、売上を止めず、直しと押し直しを止める', () => {
+  const s = nao(CASH(), { pays: PY({ card: 5500 }), azukari: null }), osu = uri({ bookingId: null, custId: null, lines: [KAT()], pays: { genkin: 5500 }, azukari: 10000 });
+  const kowa = (f) => { const k = structuredClone(s); f(k.sales[0].naoshi[0], k.sales[0]); assert.equal(naoshiOf(k.sales[0]), null); assert.deepEqual([daySales(k, D).ok, daySales(k, D).total], [true, 5500]); nn(k, { azukari: null, kazu: 1 }, '直した跡を読めません。直していません。'); const m = JSON.stringify(k), v = finishSale(k, osu); assert.deepEqual([v.ok, v.msg], [false, 'この会計は、もう違う中身で終わっています。']); assert.equal(JSON.stringify(k), m); };
+  for (const mae of [{}, null, undefined, 'x', []]) kowa((v) => { v.mae = mae; });
+  for (const k of ['staffId', 'staffName', 'lines', 'total', 'tax', 'pays', 'azukari', 'otsuri']) kowa((v) => { delete v.mae[k]; });
+  kowa((v) => { v.mae.staffName = 5; }); kowa((v) => { v.mae.total = 5499; }); kowa((v) => { v.mae.lines[0].staffName = ' '; });
+  for (const [k, v] of [['date', 'x'], ['time', 1440], ['hitoId', ''], ['hitoName', 5], ['wake', 'x'], ['ryo', 1], ['ryo', -1], ['ryo', null]]) kowa((w) => { w[k] = v; });
+  for (const v of [null, [], {}, 'x', [null]]) kowa((_, x) => { x.naoshi = v; });
+});
+await t('直す：直した後に元の押し直しが来ても、2件にならない', () => {
+  const s = nao(nao(CASH(), { pays: PY({ card: 5500 }), azukari: null }), { staffId: 'b' }), osu = uri({ bookingId: null, custId: null, lines: [KAT()], pays: { genkin: 5500 }, azukari: 10000 }), m = JSON.stringify(s);
+  assert.deepEqual(finishSale(s, osu), { ok: true, dup: true }); assert.equal(JSON.stringify(s), m); no(s, { ...osu, azukari: 6000 }, /もう違う中身/); no(s, { ...osu, staffId: 'b', pays: { card: 5500 }, azukari: null }, /もう違う中身/);
+});
+await t('直す：読めない会計や跡を自分で書かない', () => {
+  const o = { azukari: 6000 }, w = (f, x, msg) => { const k = CASH(); f(k, k.sales[0]); nn(k, x, msg); assert.deepEqual([daySales(k, D).ok, daySales(k, D).total], [true, 5500]); };
+  w((k, s) => { delete s.staffName; }, o, YOM); w((k, s) => { delete s.staffName; }, { ...o, kazu: 9 }, YOM); w((k, s) => { s.lines[0].staffName = ''; }, o, YOM);
+  for (const name of ['', undefined, 5]) { w((k) => { k.staff[1].name = name; }, { staffId: 'b' }, YOM); w((k) => { k.staff[1].name = name; }, { lines: [{ ban: 0, price: 5500, qty: 1, staffId: 'b' }] }, YOM); w((k) => { k.staff[1].name = name; }, { ...o, hitoId: 'b' }, YOM); }
+  w((k) => { delete k.menus[1].name; }, { lines: [{ ban: 0, price: 5500, qty: 1, staffId: 'a' }, { src: 'menu', menuId: 'co', price: 1, qty: 1, staffId: 'a' }], pays: PY({ card: 5501 }), azukari: null, shown: 5501 }, YOM);
+  w(() => {}, { ...o, today: undefined, now: undefined }, TOK);
+});
+if (n !== 67 || all !== 67) process.exitCode = 1;
+console.log(`会計の決まり ${n}/67`);
