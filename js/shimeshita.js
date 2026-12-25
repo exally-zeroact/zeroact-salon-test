@@ -99,3 +99,5 @@ export function genkinGyo(k) {
   const g = k.genkin, l = [['開けた時のお釣り', k.moto], ['現金の売上', g.iri], [g.kaeshi < 0 ? '戻ったお金' : '返したお金', fu(g.kaeshi)], ['使ったお金', fu(g.tsu)], ['足したお金', g.ire], ['抜いたお金', fu(g.dasu)], [k.sumi < 0 ? 'もうレジに足した額' : 'もうレジから出した額', fu(k.sumi ?? 0)]];
   return l.filter(([, yen], i) => i < 2 || i === 3 || yen !== 0).map(([na, yen]) => ({ na, yen }));
 }
+// 口 shimeru へ渡す物の全部（定め＝docs/regi-4c2t.md）。K＝今 画面に出ている utsuKazu の答え。★画面では足さない・抜かない★
+export const wataseru = (H, K, today, now) => ({ ...K.u, id: H.id, mita: K.k, hitoId: K.r.ran.hito, hitoko: K.r.ran.hitoko, today, now });

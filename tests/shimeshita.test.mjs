@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { apply } from '../js/ops.js';
 import { shimeKazu, shimeYomu } from '../js/shime.js';
 import { henkinKazu, yameHajime, yameOsu } from '../js/regi.js';
-import { fureru, genkinGyo, hodoku, kataOsu, michi, ran, tanJi, utsuKazu } from '../js/shimeshita.js';
+import { fureru, genkinGyo, hodoku, kataOsu, michi, ran, tanJi, utsuKazu, wataseru } from '../js/shimeshita.js';
 let n = 0, all = 0; const t = (name, f) => { all++; try { f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const D0 = '2027-03-13', D = '2027-03-14', D2 = '2027-03-15', D3 = '2027-03-16', D20 = '2027-03-20';
 const base = () => ({ v: 1, shop: { name: 'x', open: 600, close: 1200, closedDow: [], waitDouble: true }, staff: [{ id: 'a', name: '青木', start: 600, end: 1200, offDow: [] }], menus: [], customers: [], bookings: [], shifts: {}, sales: [], shime: [], tsukai: [] });
@@ -141,5 +141,13 @@ t('数6：お釣り・数えた額・明日の読めない字は「—」で断�
   for (const [f, dame] of [['moto', 'aru'], ['kazoe', 'sa'], ['asu', 'gin']]) for (const [x, u] of [['abc', 'x'], ['12345678', 'x'], ['', null]]) { const v = KZ(s, D, { ...OKJ, [f]: x }); assert.deepEqual([v.u[f], v.k[dame], OSU(s, v).f], [u, null, f]); }
   assert.equal(utsuKazu(s, F(s, null, D, D, { ...OKJ, kara: D2 }), D, D).k.f, 'kara'); const w = structuredClone(s); w.sales[0].pays = null; assert.deepEqual([utsuKazu(w, null, D, D).ok, utsuKazu(w, null, D, D).msg], [false, '読めない会計があります。']);
 });
-if (n !== 19 || all !== 19) process.exitCode = 1;
-console.log(`日締めの行き先と下書き ${n}/19`);
+t('渡す物：13個ちょうど。そのまま締まり、人・ひとこと・時刻が残る', () => {
+  const s = URU(), H = F(s, null, D, D, { moto: '50000', kazoe: '97356', hito: 'a', hitoko: '雨' }, 'h9'), a = wataseru(H, utsuKazu(s, H, D, D), D, 1290);
+  assert.deepEqual(Object.keys(a).sort(), ['asu', 'date', 'hitoId', 'hitoko', 'id', 'kara', 'kazoe', 'mita', 'moto', 'now', 'sumi', 'tan', 'today']);
+  const r = apply(s, 'shimeru', a); assert.ok(r.ok, r.msg); const v = r.state.shime.at(-1);
+  assert.deepEqual([v.id, v.date, v.kara, v.moto, v.kazoe, v.asu, v.aru ?? 97356, v.hitoId, v.hitoName, v.hitoko, v.iretaDate, v.iretaTime], ['h9', D, D, 50000, 97356, 50000, 97356, 'a', '青木', '雨', D, 1290]);
+  assert.equal(apply(r.state, 'shimeru', a).state.shime.length, 1);
+  const H0 = F(s, null, D, D, {}); assert.equal(apply(s, 'shimeru', wataseru(H0, utsuKazu(s, H0, D, D), D, 1290)).f, 'moto');
+});
+if (n !== 20 || all !== 20) process.exitCode = 1;
+console.log(`日締めの行き先と下書き ${n}/20`);

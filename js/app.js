@@ -3,6 +3,7 @@ import { store, clock } from './store.js';
 import { LINE as SEN } from './supa-config.js';
 import { paid, daySales, mikomi, ryogakuOf } from './regi.js';
 import { makeReji } from './reji.js';
+import { makeShime } from './hijime.js';
 import { raiten, kiroku } from './raiten.js';
 
 const $ = (q) => document.querySelector(q), app = $('#app');
@@ -175,8 +176,9 @@ const qrSample = () => { let p = '', r = 7; const N = 21, eye = (x, y) => [[0, 0
 PN.qr = () => ['お客さまに友だち追加してもらう', `${qrSample()}<div class="qt"><p>スマホのカメラで読み取ってもらいます。</p><p class="mut">見本のQRです。読み取れません。</p></div>`, btn('閉じる', 'close', {}, 'k big')];
 PN.reset = () => ['最初の見本に戻す', '<p>この端末に入れた予約・お客さま・メニュー・会計は、全部消えて最初の見本に戻ります。</p>', btn('やめる', 'close', {}, 'big') + btn('全部消して見本に戻す', 'doreset', {}, 'big red')];
 
-const reji = makeReji({ S: () => S, P: () => P, today: () => today, now: () => now, yoko: () => yoko(), esc, btn, seg, sg, fl, inp, kane, tag, top_, uid, yen, who, stName, menus, custs, resHtml, toast: (t) => toast(t), dirty: () => dirty(), go: (h, rep) => go(h, rep), open: (p) => open(p), shut: () => shut(), draw: (k) => draw(k), run: (o, a) => run(o, a), tomeru: (ms) => tomeru(ms), yominaosu: () => { try { S = store.load(today, now); return true; } catch { broken(); return false; } } });
-V.reji = () => reji.view(R); Object.assign(PN, reji.PN);
+const kasu = { S: () => S, P: () => P, today: () => today, now: () => now, yoko: () => yoko(), esc, btn, seg, sg, fl, inp, kane, tag, top_, uid, yen, who, stName, menus, custs, resHtml, toast: (t) => toast(t), dirty: () => dirty(), go: (h, rep) => go(h, rep), open: (p) => open(p), shut: () => shut(), draw: (k) => draw(k), run: (o, a) => run(o, a), tomeru: (ms) => tomeru(ms), yominaosu: () => { try { S = store.load(today, now); return true; } catch { broken(); return false; } }, tokei: () => { ({ today, now } = clock()); return today; }, kaeji: (t, v) => kaeji(t, v) };
+const reji = makeReji(kasu), hj = makeShime(kasu);
+V.reji = () => (R.s ? hj.view(R.s) : reji.view(R)); Object.assign(PN, reji.PN);
 
 /* 描く */
 // 印刷の紙（定め＝docs/regi-2c2p.md）。@page は印刷する中身と一緒に出し入れする＝ほかの画面の印刷を変えない
@@ -203,7 +205,7 @@ function draw(keep) {
   const yo = yoko(); if (yo && P.k === 'khen') P.hiroi = true;
   if (P) { const [t, b, x] = PN[P.k](); pn = `${yo ? '' : '<div class="veil" data-a="close"></div>'}<section class="pn ${P.k === 'qr' ? 'mid' : ''}" role="${yo ? 'region' : 'dialog'}" ${yo ? '' : 'aria-modal="true"'} aria-label="${esc(t)}"><div class="ph">${yo ? reji.naoAtama() : `<h2>${esc(t)}</h2>`}<button type="button" class="x" data-a="close" aria-label="閉じる">×</button></div><div class="pb">${b}</div><div class="pf">${P.leave ? `<p class="note" role="alert">まだ保存していません。</p>${btn('保存しないで閉じる', 'drop', {}, 'red')}${btn('続きを打つ', 'stay', {}, 'k big')}` : `${P.err ? `<p class="err" role="alert">${esc(P.err)}</p>` : ''}${P.force ? btn('それでも入れる', 'force', {}, 'big') : ''}${x}`}</div></section>`; }
   app.innerHTML = `${SEN === 'prod' ? '' : '<div class="band">テスト版　名前は作り物・入れた物はこの端末の中だけ</div>'}<div id="shell"><nav aria-label="画面"><h1>${esc(S.shop.name)}</h1>${nav}</nav><main ${yo ? 'class="yoko"' : P ? 'inert' : ''}>${V[R.v]()}${yo ? pn : ''}</main></div>${yo ? '' : pn}`;
-  kami(reji.insatsu(R)); document.body.style.overflow = P && !yo ? 'hidden' : '';
+  kami(reji.insatsu(R)); if (R.s) hj.egaita(); document.body.style.overflow = P && !yo ? 'hidden' : '';
   if (P) { if (keep) { $('.pb').scrollTop = sc; if (f) document.getElementById(f)?.focus({ preventScroll: yo }); } else $('.pn .x').focus({ preventScroll: true }); }
 }
 const toast = (t, undo) => { $('.toast')?.remove(); const e = document.createElement('div'); e.className = 'toast'; e.setAttribute('role', 'status'); e.innerHTML = `<span>${esc(t)}</span>${undo ? '<button type="button">元に戻す</button>' : ''}`; if (undo) e.querySelector('button').onclick = () => { e.remove(); undo(); }; document.body.append(e); setTimeout(() => e.remove(), undo ? 8000 : 2600); };
@@ -214,7 +216,7 @@ function parse() {
   if (v === 'cal') return { v, m: ['day', 'week', 'month'].includes(a) ? a : 'day', d: isDate(b) ? b : today };
   if (v === 'kar') return { v, id: a ? decodeURIComponent(a) : '' };
   if (v === 'reji') return { v, k: a === 'k', a: a === 'a', z: a === 'z' ? b || '' : '', h: a === 'h' ? { id: b || '', ban: /^\d{1,6}$/.test(c) ? +c : -1 } : null, // 返金の控え
-    n: a === 'n' ? (isDate(b) ? b : today) : '' };
+    n: a === 'n' ? (isDate(b) ? b : today) : '', s: a === 'shime' ? { ban: b || '' } : null }; // 日締め
   if (v === 'set') return { v, t: ['menu', 'staff', 'shop'].includes(a) ? a : 'menu', d: isDate(b) ? b : today };
   return { v: 'home' };
 }
@@ -295,9 +297,9 @@ const A = {
   resi: () => { const o = S.shop, t = (v) => (typeof v === 'string' ? v : ''); open({ k: 'resi', d: { addr: t(o.addr), tel: t(o.tel), inv: o.inv === true ? 'ari' : o.inv === false ? 'nashi' : '', toroku: t(o.toroku), ryogaku: ryogakuOf(o) ?? '' } }); },
   shop: () => open({ k: 'shop', d: { ...S.shop, waribiki: S.shop.waribiki ?? 'wakeru', ...henset(S.shop), closedDow: S.shop.closedDow.map(String) } }), shift: (x) => { const s = staff().some((y) => y.id === ui.st) ? ui.st : staff()[0].id; open({ k: 'shift', d: { date: x.d, staffId: s, ...shiftOf(x.d, s) } }); },
   cdel: () => twice(async () => after(await run('delCustomer', { id: P.d.id }), 'お客さまを消しました', 'kar')), mdel: () => twice(async () => after(await run('delMenu', { id: P.d.id }), 'メニューを消しました')), sdel: () => twice(async () => after(await run('delStaff', { id: P.d.id }), 'スタッフを外しました')),
-  qr: () => open({ k: 'qr', d: {} }), reset: () => open({ k: 'reset', d: {} }), doreset: () => { try { S = store.reset(today, now); reji.kesu(); } catch { P.err = '戻せませんでした。'; return draw(true); } shut(); toast('最初の見本に戻しました'); },
+  qr: () => open({ k: 'qr', d: {} }), reset: () => open({ k: 'reset', d: {} }), doreset: () => { try { S = store.reset(today, now); reji.kesu(); hj.kesu(); } catch { P.err = '戻せませんでした。'; return draw(true); } shut(); toast('最初の見本に戻しました'); },
 };
-Object.assign(A, reji.A);
+Object.assign(A, reji.A, hj.A);
 const twice = (f) => { if (P.ask2) return f(); P.ask2 = true; draw(true); };
 const shiftOf = (d, s) => { const o = S.shifts[d + '|' + s], p = S.staff.find((x) => x.id === s); return { t: o ? (o.off ? 'off' : 'on') : '', s: o?.s ?? p.start, e: o?.e ?? p.end }; };
 const clr = () => { P.err = ''; P.force = false; P.mitome = []; P.sameId = null; P.ask2 = false; P.leave = false; };
@@ -313,19 +315,21 @@ const hanareru = (e) => {
 };
 app.addEventListener('click', (e) => { if (hanareru(e)) return; const b = e.target.closest('[data-a]'); if (b && !reji.locked(b)) A[b.dataset.a]({ ...b.dataset }); });
 // お金の欄は、打つたびに ¥20,000 の形にする。かなの変換中は触らず、決まった時に直す。字の位置は、左に在る数字の数で戻す
-const katachi = (t) => {
-  const v = kaneji(t.value); if (v === t.value) return;
+const katachi = (t) => kaeji(t, kaneji(t.value));
+const kaeji = (t, v) => {
+  if (v === t.value) return;
   const hidari = t.value.slice(0, t.selectionStart).normalize('NFKC').replace(/\D/g, '').length, saki = document.activeElement === t;
   t.value = v; if (!saki) return;
   let i = 0, n = 0; while (i < v.length && (n < hidari || v[i] === '¥')) if (/\d/.test(v[i++])) n++;
   t.setSelectionRange(i, i);
 };
-app.addEventListener('compositionend', (e) => { if (e.target.dataset.kane !== undefined) katachi(e.target); });
+app.addEventListener('compositionend', (e) => { if (e.target.dataset.kane !== undefined) katachi(e.target); if (e.target.dataset.hj) hj.input(e.target); });
 app.addEventListener('input', (e) => {
   const t = e.target;
   if (t.dataset.kane !== undefined && !e.isComposing) katachi(t);
   if (t.id === 'q') { ui.q = t.value; $('#cl').innerHTML = custList(); return; }
   if (t.dataset.kg) return reji.input(t);
+  if (t.dataset.hj) return e.isComposing ? hj.matsu(t) : hj.input(t); // 日締めの欄
   if (!P || !t.dataset.f) return;
   if (P.k === 'kshin') return reji.utta(t.dataset.f, t.value);
   const v = t.dataset.n ? +t.value : t.dataset.kane !== undefined ? raku(t.value) : t.value; if (P.d[t.dataset.f] === v) return;
@@ -335,12 +339,12 @@ app.addEventListener('input', (e) => {
 });
 app.addEventListener('change', (e) => { const t = e.target; if (P && (t.tagName === 'SELECT' || t.type === 'date')) draw(true); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && P && !e.isComposing) A.close(); });
-store.onOther(() => { try { S = store.load(today, now); } catch { return broken(); } if (P?.k === 'knao') reji.nao(); if (!P && !reji.hoka()) draw(); else if (yoko() && P.k !== 'khen') ugokasazu(P.m.moto.id, () => reji.hidari(R.n)); });
+store.onOther(() => { try { S = store.load(today, now); } catch { return broken(); } if (P?.k === 'knao') reji.nao(); if (!P && !reji.hoka() && !hj.kaeru()) draw(); else if (yoko() && P.k !== 'khen') ugokasazu(P.m.moto.id, () => reji.hidari(R.n)); });
 hiro.addEventListener('change', () => { if (!kaiId()) return; draw(true); document.querySelector('#kn-hi .ake')?.scrollIntoView({ block: 'nearest' }); });
-setInterval(() => { if (!P && document.activeElement?.id !== 'q' && !reji.chu(R)) { const y = scrollY; draw(); scrollTo(0, y); } }, 60000);
+setInterval(() => { if (!P && document.activeElement?.id !== 'q' && !reji.chu(R) && !hj.kaeru()) { const y = scrollY; draw(); scrollTo(0, y); } }, 60000);
 
 function broken() {
   P = null; kami(''); reji.kesu(); app.innerHTML = '<main><div class="card" style="margin-top:40px"><h3>中身を読めませんでした</h3><p style="margin-bottom:14px">この端末に入っている中身が壊れているか、読むのを止められています。勝手には消していません。</p><button type="button" class="b" id="rl">もう一度読む</button> <button type="button" class="b red" id="rs">消して見本に戻す</button></div></main>';
-  $('#rl').onclick = () => location.reload(); $('#rs').onclick = () => { try { store.reset(today, now); } catch { return toast('戻せませんでした。'); } location.reload(); };
+  $('#rl').onclick = () => location.reload(); $('#rs').onclick = () => { try { store.reset(today, now); } catch { return toast('戻せませんでした。'); } hj.kesu(); location.reload(); };
 }
-try { S = store.load(today, now); if (history.state) history.replaceState(null, ''); const k = reji.yomu(); R = parse(); rireki(); draw(); if (k) toast(k); } catch (e) { if (e.message !== 'broken' && !(e instanceof DOMException)) throw e; broken(); }
+try { S = store.load(today, now); if (history.state) history.replaceState(null, ''); const k = reji.yomu(); hj.yomu(); R = parse(); rireki(); draw(); if (k) toast(k); } catch (e) { if (e.message !== 'broken' && !(e instanceof DOMException)) throw e; broken(); }
