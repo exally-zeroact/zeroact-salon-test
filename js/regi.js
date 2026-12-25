@@ -783,6 +783,20 @@ export function yameMiru(m) { // 取り消した後の数。ato＝戻る1件（�
 }
 export const yameOsu = (m, d) => ({ id: m.moto.id, kazu: m.kazu, nao: m.nao, hitoId: d.hito, tanmatsu: d.tan });
 // 返した後に残る額。null＝読めない
+// 返金の控えの紙（定め＝docs/regi-3d3a.md）。会計に残った物だけから作る。ban＝s.henkin の番。税は henkinWari の同じ返金から取る＝何番目かで引くと、取り消した物が在る時にずれる
+export function henkinKami(s, ban) {
+  if (!s) return ng('この会計は見つかりません。');
+  if (!okSale(s)) return ng('この会計は読めません。');
+  const l = henkinOf(s), b = l?.[ban];
+  if (!l) return ng('返金の控えを読めないので、紙は出せません。');
+  if (!b) return ng('この返金は見つかりません。');
+  if (!ikiru(b)) return ng('この返金は取り消されています。');
+  const u = tsukau(s);
+  if (!u.ok) return u;
+  const w = henkinWari(s).find((v) => v.h === b), lines = tojiLines(s, naoshiOf(s), b), gyo = new Map(), { name, addr, tel, toroku } = u.shop;
+  for (const g of b.gyo) { const na = lines[g.ban].name; gyo.set(na, (gyo.get(na) ?? 0) + g.yen); } // 担当の名は載せない。同じ名は1行
+  return { ok: true, name, addr, tel, toroku: toroku || '', tarinai: tari(u.shop), atena: ji(s.custName), date: b.date, motoDate: s.date, gyo: [...gyo].map(([na, yen]) => ({ na, yen })), yen: w.yen, tax: w.tax, kata: b.kata, inv: !!toroku };
+}
 export const nokoruGaku = (s) => { const l = okSale(s) ? henkinWari(s) : null; return l && l.reduce((n, h) => n - h.yen, s.total); };
 // 返金の見せ方（定め＝docs/regi-3d1.md）。生きている返金を足した順に1件ずつ。null＝読めない
 export function henkinMise(s) {

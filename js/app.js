@@ -210,10 +210,11 @@ const toast = (t, undo) => { $('.toast')?.remove(); const e = document.createEle
 
 /* 行き来（ブラウザの戻るで窓が閉じる・打ちかけは黙って捨てない） */
 function parse() {
-  const [v, a, b] = location.hash.slice(1).split('/');
+  const [v, a, b, c] = location.hash.slice(1).split('/');
   if (v === 'cal') return { v, m: ['day', 'week', 'month'].includes(a) ? a : 'day', d: isDate(b) ? b : today };
   if (v === 'kar') return { v, id: a ? decodeURIComponent(a) : '' };
-  if (v === 'reji') return { v, k: a === 'k', a: a === 'a', z: a === 'z' ? b || '' : '', n: a === 'n' ? (isDate(b) ? b : today) : '' };
+  if (v === 'reji') return { v, k: a === 'k', a: a === 'a', z: a === 'z' ? b || '' : '', h: a === 'h' ? { id: b || '', ban: /^\d{1,6}$/.test(c) ? +c : -1 } : null, // 返金の控え
+    n: a === 'n' ? (isDate(b) ? b : today) : '' };
   if (v === 'set') return { v, t: ['menu', 'staff', 'shop'].includes(a) ? a : 'menu', d: isDate(b) ? b : today };
   return { v: 'home' };
 }
