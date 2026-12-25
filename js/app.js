@@ -31,7 +31,7 @@ const sw = (f, on, l) => `<button type="button" class="sw" role="switch" aria-ch
 const swRow = (f, t, p) => `<div class="row f"><div class="g"><b>${t}</b>${p ? `<p>${p}</p>` : ''}</div>${sw(f, P.d[f], t)}</div>`;
 const times = (a, b) => { const l = []; for (let m = a; m <= b; m += STEP) l.push(m); return l; };
 const tag = (b) => `<span class="tag ${b.src}">${SRC[b.src] ?? ''}</span>`;
-const top_ = (t, r) => `<div class="top"><h2>${t}</h2>${r}</div>`;
+const top_ = (t, r, c = '') => `<div class="top ${c}"><h2>${t}</h2>${r}</div>`;
 const addB = () => btn('予約を入れる', 'new', { d: R.v === 'cal' ? R.d : today }, 'k');
 
 /* 画面 */
@@ -87,16 +87,22 @@ const visits = (c) => S.bookings.filter((b) => b.custId === c.id);
 const lastOf = (c) => visits(c).filter((b) => b.status === 'kita' && b.date <= today).sort((a, b) => b.date.localeCompare(a.date) || b.start - a.start)[0];
 const nextOf = (c) => visits(c).filter((b) => b.status === 'yoyaku' && (b.date > today || (b.date === today && b.start + b.len > now))).sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start)[0];
 const find = (q) => { const k = norm(q), t = telKey(q); return custs().filter((c) => !k || norm(c.name).includes(k) || norm(c.yomi).includes(k) || (t.length > 1 && telKey(c.tel).includes(t))); };
+// 探した字の所に色を付ける。f は探す時と同じ揃え方（かな・全角・ハイフン）
+const hit = (t, k, f) => { const c = [...String(t ?? '')], m = []; let s = ''; c.forEach((x, i) => { const n = f(x); for (let j = 0; j < n.length; j++) m.push(i); s += n; }); const a = k ? s.indexOf(k) : -1; if (a < 0) return esc(t); const x = m[a], y = m[a + k.length - 1] + 1; return esc(c.slice(0, x).join('')) + '<mark>' + esc(c.slice(x, y).join('')) + '</mark>' + esc(c.slice(y).join('')); };
+const kanaBar = () => `<div class="ks">${['', ...'あかさたなはまやらわ'].map((r) => `<button type="button" class="b ${r ? '' : 'pc'} ${ui.row === r ? 'sel' : ''}" aria-pressed="${ui.row === r}" data-a="krow" data-v="${r}">${r || '全員'}</button>`).join('')}</div>`;
 function custList() {
-  let l = find(ui.q).filter((c) => !ui.row || rowOf(c.yomi) === ui.row); const yo = (a, b) => (a.yomi || 'ん').localeCompare(b.yomi || 'ん', 'ja');
-  l.sort(ui.sort === 'yomi' ? yo : (a, b) => (lastOf(b)?.date ?? '').localeCompare(lastOf(a)?.date ?? '') || yo(a, b));
-  if (!l.length) return `<div class="card"><p>見つかりません。</p><p class="mut" style="margin-bottom:12px">名前・よみ・電話番号のどれかで探せます。</p>${btn('新しいお客さまを足す', 'cnew')}</div>`;
+  const q = norm(ui.q), tq = telKey(ui.q), hn = (t) => hit(t, q, norm), ht = (t) => hit(t, tq.length > 1 ? tq : '', telKey);
+  let l = find(ui.q).filter((c) => q || !ui.row || rowOf(c.yomi) === ui.row); const yo = (a, b) => (a.yomi || 'ん').localeCompare(b.yomi || 'ん', 'ja');
+  if (ui.sort === 'old') l = l.filter((c) => lastOf(c) && !nextOf(c)).sort((a, b) => lastOf(a).date.localeCompare(lastOf(b).date) || yo(a, b));
+  else l.sort(ui.sort === 'yomi' ? yo : (a, b) => (lastOf(b)?.date ?? '').localeCompare(lastOf(a)?.date ?? '') || yo(a, b));
+  const hd = q ? `<p class="mut qn">${l.length}人</p>` : kanaBar();
+  if (!l.length) return hd + `<div class="card"><p>見つかりません。</p><p class="mut" style="margin-bottom:12px">名前・よみ・電話番号のどれかで探せます。</p>${btn('新しいお客さまを足す', 'cnew')}</div>`;
   let g = ''; const j = (d) => (d === today ? '今日' : md(d));
-  return `<div class="lst"><div class="lh"><span>名前</span><span>電話</span><span>前に来た日</span><span>来店</span><span>次の予約</span><span></span></div>${l.map((c) => { const r = rowOf(c.yomi), a = lastOf(c), n = nextOf(c); let x = ''; if (ui.sort === 'yomi' && r !== g) { g = r; x = `<div class="lg">${r}${r === 'ほか' ? '' : '行'}</div>`; } return x + `<button type="button" class="lr" data-a="cust" data-id="${c.id}"><span><b>${esc(c.name)} 様</b><span class="mut">${esc(c.yomi)}</span></span><span class="pc">${esc(c.tel)}</span><span class="pc">${a ? j(a.date) : 'まだ'}</span><span class="pc">${visits(c).filter((b) => b.status === 'kita').length}回</span><span class="mut">${n ? `${j(n.date)} ${hm(n.start)}` : '<span class="pc">なし</span>'}</span><span class="mut pc">›</span></button>`; }).join('')}</div>`;
+  return hd + `<div class="lst"><div class="lh"><span>名前</span><span>電話</span><span>前に来た日</span><span>来店</span><span>担当</span><span>次の予約</span><span></span></div>${l.map((c) => { const r = rowOf(c.yomi), a = lastOf(c), n = nextOf(c); let x = ''; if (ui.sort === 'yomi' && r !== g) { g = r; x = `<div class="lg pc">${r}${r === 'ほか' ? '' : '行'}</div>`; } return x + `<button type="button" class="lr" data-a="cust" data-id="${c.id}"><span><b>${hn(c.name)} 様</b><span class="mut">${hn(c.yomi)}</span>${q ? `<span class="mut sp">${ht(c.tel)}</span>` : ''}</span><span class="pc">${ht(c.tel)}</span><span class="pc">${a ? j(a.date) : 'まだ'}</span><span class="pc">${visits(c).filter((b) => b.status === 'kita').length}回</span><span class="pc">${a ? esc(stName(a.staffId)) : ''}</span><span class="pc">${n ? `${j(n.date)} ${hm(n.start)}` : '<span class="mut">なし</span>'}</span><span class="mut sp">${n ? `次 ${j(n.date)} ${hm(n.start)}` : a ? `前 ${j(a.date)}` : ''}</span><span class="mut">›</span></button>`; }).join('')}</div>`;
 }
 V.kar = () => {
   if (R.id) return karte();
-  return top_(`お客さま<small>${custs().length}人</small>`, seg([['yomi', '五十音順'], ['new', '来店が新しい順']], ui.sort, 'sort') + btn('お客さまを足す', 'cnew', {}, 'k')) + `<input class="ip" type="search" id="q" value="${esc(ui.q)}" placeholder="名前・よみ・電話番号で探す" aria-label="お客さまを探す" autocomplete="off"><div class="ks">${['', ...'あかさたなはまやらわ'].map((r) => `<button type="button" class="b ${ui.row === r ? 'sel' : ''}" aria-pressed="${ui.row === r}" data-a="krow" data-v="${r}">${r || '全員'}</button>`).join('')}</div><div id="cl">${custList()}</div>`;
+  return top_(`お客さま<small>${custs().length}人</small>`, seg([['yomi', '五十音順'], ['new', '来店が新しい順'], ['old', 'しばらく来ていない']], ui.sort, 'sort') + btn('お客さまを足す', 'cnew', {}, 'k'), 'tk') + `<div class="sb"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input class="ip" type="search" id="q" value="${esc(ui.q)}" placeholder="名前・よみ・電話番号で探す" aria-label="お客さまを探す" autocomplete="off"><button type="button" data-a="qclr">消す</button></div><div id="cl">${custList()}</div>`;
 };
 function karte() {
   const c = S.customers.find((x) => x.id === R.id && !x.del); if (!c) return top_('お客さまが見つかりません', btn('一覧へ戻る', 'nav', { v: 'kar' }));
@@ -208,7 +214,7 @@ const stat = async (id, v, msg) => { const o = S.bookings.find((b) => b.id === i
 
 const A = {
   nav: (x) => go(x.v), goday: (x) => go('cal/day/' + x.d), cal: (x) => go(`cal/${R.m}/${x.d}`, true), mode: (x) => go(`cal/${x.v}/${R.d}`, true), who: (x) => { ui.st = x.v; draw(); }, sm: (x) => go('set/staff/' + x.d, true), stab: (x) => go('set/' + x.v, true),
-  sort: (x) => { ui.sort = x.v; draw(); }, krow: (x) => { ui.row = x.v; draw(); }, cust: (x) => { if (dirty()) { P.leave = true; draw(true); } else go('kar/' + x.id); },
+  sort: (x) => { ui.sort = x.v; draw(); }, krow: (x) => { ui.row = ui.row === x.v ? '' : x.v; draw(); }, qclr: () => { ui.q = ''; draw(); $('#q').focus(); }, cust: (x) => { if (dirty()) { P.leave = true; draw(true); } else go('kar/' + x.id); },
   new: (x) => { const d = isDate(x.d) ? x.d : today; let s = x.t ? +x.t : null; if (s === null) { const [a, z] = range(), n = Math.ceil(now / STEP) * STEP; s = d === today && n >= a && n < z ? n : a; } open(newBk({ date: d, start: s, staffId: x.s ?? null, custId: x.c ?? null })); },
   open: (x) => { const b = S.bookings.find((y) => y.id === x.id); if (!b) return toast('この予約は見つかりません。'); if (dirty()) { P.leave = true; return draw(true); } open({ k: 'bk', d: { ...b, kind: b.kind, title: b.title ?? '', q: '', mode: 'find' } }); },
   stat: (x) => stat(x.id, x.v, x.v === 'kita' ? '来店にしました' : '来なかったにしました'),
