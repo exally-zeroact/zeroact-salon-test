@@ -1,6 +1,6 @@
 // お客さまの来店を数える・並べる。予約の来店と、予約なしの会計（定め＝docs/regi-2a4.md・regi-2a4b.md）。読むだけ
 import { isDate } from './ops.js';
-import { okSale } from './regi.js';
+import { nokoruGaku } from './regi.js';
 
 const fun = (v) => (Number.isInteger(v) && v >= 0 && v < 1440 ? v : -1); // 時刻だけ読めない物は、その日の一番早い物
 
@@ -25,7 +25,7 @@ export function raiten(st, today) {
 export const namae = (s) => (Array.isArray(s.lines) ? s.lines : []).filter((l) => l && l.src !== 'disc' && typeof l.name === 'string' && l.name).map((l) => l.name + (l.qty > 1 ? `×${l.qty}` : '')).join('、');
 
 // カルテの「来店の記録」。gyo＝新しい順（日にちが読めない物は最後）、goukei＝会計の和（会計が無ければ undefined・1件でも読めない、結べない、二重なら null）
-// 行の gaku も同じ（会計なし＝undefined・読めない＝null）
+// 行の gaku も同じ。額は返金を引いた後（会計なし＝undefined・読めない＝null）
 export function kiroku(st, custId) {
   const ids = new Set(st.bookings.map((b) => b.id)), sales = st.sales.filter(Boolean), gyo = [];
   let goukei;
@@ -33,14 +33,14 @@ export function kiroku(st, custId) {
   const add = (v, d, tm) => gyo.push({ ...v, date: isDate(d) ? d : null, time: fun(tm) });
   for (const b of st.bookings) {
     if (b.kind === 'block' || b.custId !== custId) continue;
-    const l = sales.filter((s) => s.bookingId === b.id), gaku = !l.length ? undefined : l.length === 1 && okSale(l[0]) ? l[0].total : null;
+    const l = sales.filter((s) => s.bookingId === b.id), gaku = !l.length ? undefined : l.length === 1 ? nokoruGaku(l[0]) : null;
     if (l.length) tasu(gaku);
     add({ bookingId: b.id, b, name: (l.length === 1 && namae(l[0])) || b.menuName || '', gaku }, b.date, b.start);
   }
   for (const s of sales) {
     if (s.custId !== custId || yoyakuNo(ids, s)) continue;
-    const ok = okSale(s); tasu(ok && !s.bookingId ? s.total : null);
-    add({ saleId: s.id, name: namae(s) || '名前が読めません', staffName: typeof s.staffName === 'string' ? s.staffName : '', gaku: ok ? s.total : null }, s.date, s.time);
+    const gaku = nokoruGaku(s); tasu(s.bookingId ? null : gaku);
+    add({ saleId: s.id, name: namae(s) || '名前が読めません', staffName: typeof s.staffName === 'string' ? s.staffName : '', gaku }, s.date, s.time);
   }
   gyo.sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '') || b.time - a.time);
   return { gyo, goukei };

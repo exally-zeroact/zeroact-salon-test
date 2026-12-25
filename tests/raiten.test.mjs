@@ -44,5 +44,9 @@ t('明日の会計＝行と合計に出る', () => assert.deepEqual(ki([], [ok1(
 t('時刻が読めない＝その日の最後・日にちが読めない＝一番最後', () => assert.deepEqual(ki([kb({ start: null }), kb({ id: 'k0', date: null }), kb({ id: 'k2', date: D0 })], [ok1()]), [3300, [['s1', 'ヘアオイル', 3300, D, 900], ['k1', 'カラー', undefined, D, -1], ['k2', 'カラー', undefined, D0, 840], ['k0', 'カラー', undefined, null, 840]]]));
 t('休憩は出さず、来なかった・取り消しは出す', () => assert.deepEqual(ki([kb({ kind: 'block' }), kb({ id: 'k2', status: 'konai' }), kb({ id: 'k3', status: 'torikeshi' })], [])[1].map((v) => v[0]), ['k2', 'k3']));
 t('名前が1つも読めない予約なしの会計', () => assert.deepEqual(ki([], [ok1({ lines: null })]), [null, [['s1', '名前が読めません', null, D, 900]]]));
+t('返金した会計＝額も合計も返した後・読めない返金は —（定め＝docs/regi-3c1.md）', () => {
+  const h = { nao: 0, date: D2, time: 700, hitoId: 'a', hitoName: '青木', wake: 'gaku', gyo: [{ ban: 0, yen: 300 }], kata: 'genkin', dare: 'tantou', hi: 'kaeshita' }, a = (l) => ok1({ staffName: '青木', lines: [ln({ staffName: '青木' })], henkin: l });
+  const K = (l) => [ki([], [a(l)]), ki([kb()], [{ ...a(l), bookingId: 'k1' }])].map(([g, r]) => [g, r[0][2], r.length]); assert.deepEqual(K([h]), [[3000, 3000, 1], [3000, 3000, 1]]); assert.deepEqual(K([{ ...h, nao: 5 }]), [[null, null, 1], [null, null, 1]]);
+});
 
-console.log(`${n === all && all === 29 ? '✓' : '✗'} raiten ${n}/${all}`); if (all !== 29) process.exitCode = 1;
+console.log(`${n === all && all === 30 ? '✓' : '✗'} raiten ${n}/${all}`); if (all !== 30) process.exitCode = 1;

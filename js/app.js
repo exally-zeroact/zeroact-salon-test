@@ -7,7 +7,7 @@ import { raiten, kiroku } from './raiten.js';
 
 const $ = (q) => document.querySelector(q), app = $('#app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const yen = (n) => '¥' + n.toLocaleString('ja-JP'), W = '日月火水木金土', uid = () => crypto.randomUUID();
+const yen = (n) => (n < 0 ? '−' : '') + '¥' + Math.abs(n).toLocaleString('ja-JP'), W = '日月火水木金土', uid = () => crypto.randomUUID();
 let { today, now } = clock(), S, P = null, busyNow = false, R = { v: 'home' };
 const ui = { q: '', row: '', sort: 'yomi', st: null };
 const SRC = { LINE: 'LINE', HPB: 'ホットペッパー', TEL: '電話', TEN: '店頭', BLK: '予定' }, MK = { LINE: 'L', HPB: 'H', TEL: '電', TEN: '店' };

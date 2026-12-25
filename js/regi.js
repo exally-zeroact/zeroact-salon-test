@@ -1,4 +1,4 @@
-// 会計の決まり（定め＝docs/regi-1.md・regi-1b.md・regi-2a2.md・regi-3a.md・regi-3a2.md）。円は整数だけ。読めない数を 0 とは呼ばない。
+// 会計の決まり（定め＝docs/regi-1.md・regi-1b.md・regi-2a2.md・regi-3a.md・regi-3a2.md・regi-3c1.md）。円は整数だけ。読めない数を 0 とは呼ばない。
 import { isDate, LIVE, num, resiOf, TOROKU } from './ops.js';
 const MAX = 9999999, PAYS = ['genkin', 'card', 'qr', 'point'], KBN = ['sejutsu', 'shohin'];
 export const WARI = ['wakeru', 'tantou', 'mise'];
@@ -201,6 +201,7 @@ function naoseru(st, id, a) {
   if (!ato) return ng('直した跡を読めません。直していません。');
   const kami = ryoshuOf(s);
   if (!kami) return ng('領収書の控えを読めません。直していません。'); // 枚数を跡に残せない
+  if (!henkinOf(s)) return ng('返金の控えを読めません。直していません。');
   if (a && a.kazu !== ato.length) return ng('ほかの画面で会計が直されています。開き直して確かめてください。');
   if (a && a.mai !== undefined && a.mai !== kami.length) return ng('ほかの画面で領収書を出しています。開き直して確かめてください。'); // 古い額の領収書を回収しないまま直さない
   return { ok: true, s, ato, mai: kami.length };
@@ -418,6 +419,7 @@ export const toki = (s, i) => { const n = naoshiOf(s)?.find((v) => v.ryo > i); r
 export const ryoshuOf = (s) => !naoshiOf(s) ? null : s.ryoshu === undefined ? [] : Array.isArray(s.ryoshu) && s.ryoshu.every((r, i) => okHikae(r, i, toki(s, i))) ? s.ryoshu : null; // null＝控えか跡の壊れ
 export function ryoshuDaseru(s, kata) { // 釦と保存で同じ1本
   if (!okSale(s)) return ng('この会計は読めません。領収書は出していません。');
+  if (!henkinOf(s)) return ng('返金の控えを読めません。領収書は出していません。');
   const e = reshito(s);
   if (!e.ok) return e;
   if (s.total < 1) return ng('受け取ったお金が無いので、領収書は出せません。');
@@ -477,30 +479,125 @@ export function hiNoKaikei(st, date) {
 
 export function daySales(st, date) {
   if (!Array.isArray(st.sales) || !st.sales.every(okSale)) return ng('読めない会計があります。');
-  const l = st.sales.filter((s) => s.date === date);
-  return { ok: true, count: l.length, total: l.reduce((n, s) => n + s.total, 0) };
+  const l = st.sales.filter((s) => s.date === date), modoshi = st.sales.map(henkinWari);
+  if (modoshi.includes(null)) return ng(YOMENAI);
+  return { ok: true, count: l.length, total: l.reduce((n, s) => n + s.total, 0) - modoshi.flat().reduce((n, h) => (h.hi === date ? n + h.yen : n), 0) };
 }
-// 1つの会計を担当ごとに分ける（税込）。割引をだれから引くかは、会計した時の設定（sale.waribiki）。いつも Σstaff＋mise＝合計
+// 行ごとの額と、その行の割引の分 e（施術は施術、商品は商品の中で、額の割合。切り捨て→余りの大きい順→上の行）。割引の行は出さない
+function gyoGaku(s) {
+  const out = [];
+  for (const k of KBN) {
+    const rows = s.lines.map((l, ban) => ({ l, ban })).filter(({ l }) => l.src !== 'disc' && l.kbn === k).map(({ l, ban }) => ({ ban, id: l.staffId, kbn: k, yen: l.price * l.qty, e: 0 }));
+    const hiku = s.lines.reduce((n, l) => (l.src === 'disc' && l.kbn === k ? n - l.price * l.qty : n), 0); // 割引が2つ以上でも、足してから1回だけ割る
+    if (hiku) kubaru(rows.map((r) => r.yen), hiku).forEach((h, i) => { rows[i].e = h; });
+    out.push(...rows);
+  }
+  return out.sort((a, b) => a.ban - b.ban);
+}
+// yen を omomi の割合で配る。切り捨て→余りの大きい順→上から1円ずつ
+function kubaru(omomi, yen) {
+  const kei = omomi.reduce((n, v) => n + v, 0), w = omomi.map((v, i) => ({ i, h: Math.floor((v * yen) / kei), amari: (v * yen) % kei }));
+  let nokori = yen - w.reduce((n, x) => n + x.h, 0);
+  for (const x of [...w].sort((a, b) => b.amari - a.amari || a.i - b.i)) if (nokori > 0) { x.h++; nokori--; }
+  return w.map((x) => x.h);
+}
+// 1つの会計を担当ごとに分ける（税込）。★返金の前の数★＝日の担当の数は hiTantou を使う。割引をだれから引くかは、会計した時の設定（sale.waribiki）。いつも Σstaff＋mise＝合計
 export function tantouUri(s) {
   if (!okSale(s)) return ng('読めない会計があります。');
   const staff = {}, tasu = (id, yen) => { staff[id] = (staff[id] ?? 0) + yen; };
+  const gyo = gyoGaku(s);
   let mise = 0;
   for (const k of KBN) {
-    const rows = s.lines.filter((l) => l.src !== 'disc' && l.kbn === k).map((l) => ({ id: l.staffId, yen: l.price * l.qty }));
-    const hiku = s.lines.reduce((n, l) => (l.src === 'disc' && l.kbn === k ? n - l.price * l.qty : n), 0); // 割引が2つ以上でも、足してから1回だけ割る
+    const rows = gyo.filter((r) => r.kbn === k), hiku = rows.reduce((n, r) => n + r.e, 0);
     rows.forEach((r) => tasu(r.id, r.yen));
     if (!hiku) continue;
     if (s.waribiki === 'mise') mise -= hiku;
     else if (s.waribiki === 'tantou') tasu(s.staffId, -hiku); // 自分の行より大きければマイナスになる（0で止めない）
-    else {
-      const kei = rows.reduce((n, r) => n + r.yen, 0);
-      const w = rows.map((r, i) => ({ id: r.id, i, h: Math.floor((r.yen * hiku) / kei), amari: (r.yen * hiku) % kei }));
-      let nokori = hiku - w.reduce((n, x) => n + x.h, 0);
-      for (const x of [...w].sort((a, b) => b.amari - a.amari || a.i - b.i)) if (nokori > 0) { x.h++; nokori--; }
-      w.forEach((x) => { if (x.h) tasu(x.id, -x.h); });
-    }
+    else rows.forEach((r) => { if (r.e) tasu(r.id, -r.e); });
   }
   if (Object.values(staff).reduce((n, x) => n + x, mise) !== s.total) return ng('担当ごとの売上が、合計と合いません。');
+  return { ok: true, staff, mise };
+}
+// 返金（定め＝docs/regi-3c1.md）。会計の sale.henkin の末へ足すだけ・元の会計の行と額は変えない
+const YOMENAI = '読めない返金があります。', HWAKE = ['henpin', 'gaku', 'hoka'], DARE = ['tantou', 'mise'], HI = ['kaeshita', 'moto'];
+const itsuDare = (v) => !!v && typeof v === 'object' && isDate(v.date) && int(v.time, 0, 1439) && aru(v.hitoId) && aru(v.hitoName);
+const ikiru = (h) => h.torikeshi === undefined;
+// null＝読めない。形は全部見る。生きている物は、返した時の行が担当のほかは今と同じか・返せる額と払った額（現金は見ない）を超えないかも見る
+export function henkinOf(s) {
+  if (s?.henkin === undefined) return [];
+  const l = s.henkin, ato = kichin(s) ? naoshiOf(s) : null;
+  if (!ato || !Array.isArray(l) || !l.length) return null;
+  const gyo = new Map(gyoGaku(s).map((g) => [g.ban, g.yen - g.e])), harau = { ...s.pays };
+  let m = 0;
+  for (const h of l) {
+    if (!itsuDare(h) || !int(h.nao, m, ato.length) || !HWAKE.includes(h.wake) || !PAYS.includes(h.kata) || !DARE.includes(h.dare) || !HI.includes(h.hi)) return null;
+    if (h.torikeshi !== undefined && !itsuDare(h.torikeshi)) return null;
+    m = h.nao;
+    const toji = h.nao < ato.length ? ato[h.nao].mae.lines : s.lines;
+    if (!Array.isArray(h.gyo) || !h.gyo.length || new Set(h.gyo.map((g) => g?.ban)).size !== h.gyo.length) return null;
+    if (h.gyo.some((g) => !g || !int(g.ban, 0, toji.length - 1) || toji[g.ban].src === 'disc' || !int(g.yen, 1, MAX))) return null;
+    if (!ikiru(h)) continue;
+    if (toji.length !== s.lines.length || toji.some((v, i) => GYO.some((k) => k !== 'staffId' && k !== 'staffName' && v[k] !== s.lines[i][k]))) return null;
+    for (const g of h.gyo) { gyo.set(g.ban, gyo.get(g.ban) - g.yen); harau[h.kata] -= g.yen; }
+    if (h.gyo.some((g) => gyo.get(g.ban) < 0) || (h.kata !== 'genkin' && harau[h.kata] < 0)) return null;
+  }
+  return l;
+}
+// 行の返せる額 [{ ban, nokori }]。null＝読めない
+export function kaeseru(s) {
+  const l = kichin(s) ? henkinOf(s) : null;
+  if (!l) return null;
+  const mae = l.filter(ikiru).flatMap((h) => h.gyo);
+  return gyoGaku(s).map((g) => ({ ban: g.ban, nokori: g.yen - g.e - mae.reduce((n, v) => (v.ban === g.ban ? n + v.yen : n), 0) }));
+}
+// 「返す額」1つを、選んだ行へ返せる額の割合で分ける。0円になった行は入れない
+export function henkinWake(s, bans, yen) {
+  const l = kaeseru(s);
+  if (!l) return ng('この会計は読めません。返金していません。');
+  const e = Array.isArray(bans) ? l.filter((g) => bans.includes(g.ban)) : [];
+  if (!e.length || e.length !== bans.length) return ng('返す行を選んでください。', 'gyo');
+  const kei = e.reduce((n, g) => n + g.nokori, 0);
+  if (!kei) return ng('選んだ行に、返せる額がありません。', 'gyo');
+  if (!int(yen, 1, MAX)) return ng('返す額を確かめてください。', 'yen');
+  if (yen > kei) return ng(`返せる額は${kaku(kei)}までです。`, 'yen');
+  return { ok: true, gyo: kubaru(e.map((g) => g.nokori), yen).map((v, i) => ({ ban: e[i].ban, yen: v })).filter((g) => g.yen) };
+}
+// 生きている返金を1件ずつ { h, yen, tax, hi（引く日）, staff, mise } に。staff・mise は売上に足す数（引くので負）。税も担当も累計の差＝全部返すと元の会計とちょうど消し合う
+export function henkinWari(s) {
+  const l = henkinOf(s);
+  if (!l) return null;
+  if (!l.length) return [];
+  const gyo = new Map(gyoGaku(s).map((g) => [g.ban, { ...g, n: g.yen - g.e, r: 0 }])), zei = (n) => Math.floor((n * 10) / 110);
+  let nokori = s.total;
+  return l.filter(ikiru).map((h) => {
+    const staff = {}, tasu = (id, n) => { if (n) staff[id] = (staff[id] ?? 0) + n; }, yen = h.gyo.reduce((n, g) => n + g.yen, 0);
+    let mise = 0;
+    for (const { ban, yen: y } of h.gyo) {
+      const g = gyo.get(ban), E = (r) => Math.floor((g.e * r) / g.n), w = E(g.r + y) - E(g.r); // w＝戻す割引
+      g.r += y;
+      if (h.dare === 'mise') { mise -= y; continue; }
+      tasu(g.id, -(y + w));
+      if (s.waribiki === 'mise') mise += w; else tasu(s.waribiki === 'tantou' ? s.staffId : g.id, w);
+    }
+    const tax = zei(nokori) - zei(nokori - yen);
+    nokori -= yen;
+    return { h, yen, tax, hi: h.hi === 'moto' ? s.date : h.date, staff, mise };
+  });
+}
+// 返した後に残る額。null＝読めない
+export const nokoruGaku = (s) => { const l = okSale(s) ? henkinWari(s) : null; return l && l.reduce((n, h) => n - h.yen, s.total); };
+// その日の担当ごとの売上（税込・返金を引いた後）。日の担当の数はこの1本だけで出す。いつも Σstaff＋mise＝daySales の合計
+export function hiTantou(st, date) {
+  const d = daySales(st, date);
+  if (!d.ok) return d;
+  const staff = {};
+  let mise = 0;
+  const tasu = (v) => { for (const [id, n] of Object.entries(v.staff)) staff[id] = (staff[id] ?? 0) + n; mise += v.mise; };
+  for (const s of st.sales) {
+    if (s.date === date) { const t = tantouUri(s); if (!t.ok) return t; tasu(t); }
+    henkinWari(s).forEach((h) => { if (h.hi === date) tasu(h); });
+  }
+  if (Object.values(staff).reduce((n, x) => n + x, mise) !== d.total) return ng('担当ごとの売上が、合計と合いません。');
   return { ok: true, staff, mise };
 }
 // 直した所を字にする（定め＝docs/regi-3b1k.md）。a＝前・b＝後の会計。null＝担当の売上を数えられない
