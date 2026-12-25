@@ -179,16 +179,27 @@ V.reji = () => reji.view(R); Object.assign(PN, reji.PN);
 /* 描く */
 // 印刷の紙（定め＝docs/regi-2c2p.md）。@page は印刷する中身と一緒に出し入れする＝ほかの画面の印刷を変えない
 const kami = (h) => { $('#kami').innerHTML = h && '<style>@page{margin:0}</style>' + h; document.body.classList.toggle('insatsu', !!h); };
+// 会計を直す窓を、広い画面では一覧の右に並べる（定め＝docs/regi-3b2n.md）。幅を見るのはここだけ
+const hiro = matchMedia('(min-width:1100px)'), yoko = () => P?.k === 'knao' && hiro.matches;
+// 並べると左の列が細くなり行が折れるので、scrollY でなく会計の行の上端を画面の同じ所に残す。id の行が画面の外なら、見えている一番上の行
+const ugokasazu = (id, f) => {
+  const l = () => [...document.querySelectorAll('#kn-hi [data-kid]')], ue = (e) => e.getBoundingClientRect().top, mie = l().filter((e) => ue(e) < innerHeight && e.getBoundingClientRect().bottom > 0);
+  const k = mie.find((e) => e.dataset.kid === id) ?? mie[0], t = k && ue(k); f();
+  const a = k && l().find((e) => e.dataset.kid === k.dataset.kid); if (a) scrollBy(0, ue(a) - t);
+};
+// #reji/n の履歴はずっと manual。閉じた後に auto へ戻すと、WebKit は popstate の後に位置を戻すので頁が飛ぶ
+const rireki = () => { history.scrollRestoration = R.v === 'reji' && R.n ? 'manual' : 'auto'; };
 function draw(keep) {
   kami('');
   ({ today, now } = clock()); if (R.v !== 'home') kakusu();
   const sc = keep && $('.pb')?.scrollTop, f = keep && document.activeElement?.id;
   const nav = [['home', 'ホーム'], ['cal', '予約'], ['kar', 'お客さま'], ['reji', 'レジ'], ['set', '設定']].map(([k, n]) => `<a href="#${k}" class="${R.v === k ? 'on' : ''}" ${R.v === k ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>${n}</a>`).join('');
   let pn = '';
-  if (P) { const [t, b, x] = PN[P.k](); pn = `<div class="veil" data-a="close"></div><section class="pn ${P.k === 'qr' ? 'mid' : ''}" role="dialog" aria-modal="true" aria-label="${esc(t)}"><div class="ph"><h2>${esc(t)}</h2><button type="button" class="x" data-a="close" aria-label="閉じる">×</button></div><div class="pb">${b}</div><div class="pf">${P.leave ? `<p class="note">まだ保存していません。</p>${btn('保存しないで閉じる', 'drop', {}, 'red')}${btn('続きを打つ', 'stay', {}, 'k big')}` : `${P.err ? `<p class="err" role="alert">${esc(P.err)}</p>` : ''}${P.force ? btn('それでも入れる', 'force', {}, 'big') : ''}${x}`}</div></section>`; }
-  app.innerHTML = `${SEN === 'prod' ? '' : '<div class="band">テスト版　名前は作り物・入れた物はこの端末の中だけ</div>'}<div id="shell"><nav aria-label="画面"><h1>${esc(S.shop.name)}</h1>${nav}</nav><main ${P ? 'inert' : ''}>${V[R.v]()}</main></div>${pn}`;
-  kami(reji.insatsu(R)); document.body.style.overflow = P ? 'hidden' : '';
-  if (P) { if (keep) { $('.pb').scrollTop = sc; if (f) document.getElementById(f)?.focus(); } else $('.pn .x').focus({ preventScroll: true }); }
+  const yo = yoko();
+  if (P) { const [t, b, x] = PN[P.k](); pn = `${yo ? '' : '<div class="veil" data-a="close"></div>'}<section class="pn ${P.k === 'qr' ? 'mid' : ''}" role="${yo ? 'region' : 'dialog'}" ${yo ? '' : 'aria-modal="true"'} aria-label="${esc(t)}"><div class="ph">${yo ? reji.naoAtama() : `<h2>${esc(t)}</h2>`}<button type="button" class="x" data-a="close" aria-label="閉じる">×</button></div><div class="pb">${b}</div><div class="pf">${P.leave ? `<p class="note" role="alert">まだ保存していません。</p>${btn('保存しないで閉じる', 'drop', {}, 'red')}${btn('続きを打つ', 'stay', {}, 'k big')}` : `${P.err ? `<p class="err" role="alert">${esc(P.err)}</p>` : ''}${P.force ? btn('それでも入れる', 'force', {}, 'big') : ''}${x}`}</div></section>`; }
+  app.innerHTML = `${SEN === 'prod' ? '' : '<div class="band">テスト版　名前は作り物・入れた物はこの端末の中だけ</div>'}<div id="shell"><nav aria-label="画面"><h1>${esc(S.shop.name)}</h1>${nav}</nav><main ${yo ? 'class="yoko"' : P ? 'inert' : ''}>${V[R.v]()}${yo ? pn : ''}</main></div>${yo ? '' : pn}`;
+  kami(reji.insatsu(R)); document.body.style.overflow = P && !yo ? 'hidden' : '';
+  if (P) { if (keep) { $('.pb').scrollTop = sc; if (f) document.getElementById(f)?.focus({ preventScroll: yo }); } else $('.pn .x').focus({ preventScroll: true }); }
 }
 const toast = (t, undo) => { $('.toast')?.remove(); const e = document.createElement('div'); e.className = 'toast'; e.setAttribute('role', 'status'); e.innerHTML = `<span>${esc(t)}</span>${undo ? '<button type="button">元に戻す</button>' : ''}`; if (undo) e.querySelector('button').onclick = () => { e.remove(); undo(); }; document.body.append(e); setTimeout(() => e.remove(), undo ? 8000 : 2600); };
 
@@ -201,10 +212,10 @@ function parse() {
   if (v === 'set') return { v, t: ['menu', 'staff', 'shop'].includes(a) ? a : 'menu', d: isDate(b) ? b : today };
   return { v: 'home' };
 }
-const go = (h, rep) => { const wasP = history.state?.p; P = null; history[wasP || rep ? 'replaceState' : 'pushState'](null, '', '#' + h); R = parse(); draw(); scrollTo(0, 0); };
-const open = (p) => { const re = history.state?.p; P = p; P.snap = JSON.stringify(p.d); history[re ? 'replaceState' : 'pushState']({ p: 1 }, ''); draw(); };
+const go = (h, rep) => { const wasP = history.state?.p; P = null; history[wasP || rep ? 'replaceState' : 'pushState'](null, '', '#' + h); R = parse(); rireki(); draw(); scrollTo(0, 0); };
+const open = (p) => { const re = history.state?.p, nao = [p.k, P?.k].includes('knao'); P = p; P.snap = JSON.stringify(p.d); history[re ? 'replaceState' : 'pushState']({ p: 1 }, ''); rireki(); if (nao) ugokasazu(p.m?.moto?.id, draw); else draw(); };
 const dirty = () => P && P.snap && P.k !== 'kkyaku' && JSON.stringify(P.d) !== P.snap;
-const shut = () => { if (['kkyaku', 'kshin', 'ktan'].includes(P?.k)) tomeru(800); soko(); P = null; draw(); if (history.state?.p) history.back(); };
+const shut = () => { if (['kkyaku', 'kshin', 'ktan'].includes(P?.k)) tomeru(800); soko(); const id = P?.k === 'knao' && P.m.moto.id; P = null; if (id) ugokasazu(id, draw); else draw(); if (history.state?.p) history.back(); };
 // 続けて押した2打目を、画面のどこでも捨てる（定め＝docs/regi-2a3b.md）。戻る釦は止めない
 let sute = false, suteT; const tomeru = (ms) => { clearTimeout(suteT); sute = ms > 0; if (sute) suteT = setTimeout(() => { sute = false; }, ms); };
 // 窓を閉じた押しと同じ所（24px 以内）の2打目は、窓の下にあった物（カレンダーの空きなど）を押させない。別の所はすぐ押せる
@@ -225,7 +236,7 @@ addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.repeat) e.preventDefault(); // 押しっぱなしで点滅させない
 }, true);
 document.addEventListener('visibilitychange', () => { if (document.hidden) kakusu(); });
-addEventListener('popstate', () => { if (P && !history.state?.p) { if (dirty()) { history.pushState({ p: 1 }, ''); P.leave = true; return draw(true); } P = null; } else if (!P && history.state?.p) history.replaceState(null, ''); const v = R.v; R = parse(); draw(); if (v !== R.v) scrollTo(0, 0); });
+addEventListener('popstate', () => { const id = P?.k === 'knao' && P.m.moto.id; if (P && !history.state?.p) { if (dirty()) { history.pushState({ p: 1 }, ''); rireki(); P.leave = true; return draw(true); } P = null; } else if (!P && history.state?.p) history.replaceState(null, ''); const { v, n } = R; R = parse(); rireki(); if (id && n === R.n) ugokasazu(id, draw); else draw(); if (v !== R.v || (R.n && n !== R.n)) scrollTo(0, 0); });
 addEventListener('beforeunload', (e) => { if (dirty()) e.preventDefault(); });
 
 async function run(op, args) {
@@ -285,7 +296,16 @@ const twice = (f) => { if (P.ask2) return f(); P.ask2 = true; draw(true); };
 const shiftOf = (d, s) => { const o = S.shifts[d + '|' + s], p = S.staff.find((x) => x.id === s); return { t: o ? (o.off ? 'off' : 'on') : '', s: o?.s ?? p.start, e: o?.e ?? p.end }; };
 const clr = () => { P.err = ''; P.force = false; P.mitome = []; P.sameId = null; P.ask2 = false; P.leave = false; };
 
-app.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && !reji.locked(b)) A[b.dataset.a]({ ...b.dataset }); });
+// 並べている間に窓の外を押した時。打ちかけなら動かずに知らせる。「もっと見る」は窓が残るので除く。飾りキー付きのナビは別のタブで開くだけなので素通し
+const hanareru = (e) => {
+  if (!yoko() || e.target.closest('.pn')) return false;
+  const a = e.target.closest('nav a'), b = e.target.closest('[data-a]');
+  if (a ? e.ctrlKey || e.metaKey || e.shiftKey : !b || b.dataset.a === 'knmotto') return false;
+  if (dirty()) { e.preventDefault(); P.leave = true; draw(true); return true; }
+  if (a) { e.preventDefault(); go(a.hash.slice(1)); return true; } // 窓の履歴を置き換える＝戻る1回が空振りしない
+  return false;
+};
+app.addEventListener('click', (e) => { if (hanareru(e)) return; const b = e.target.closest('[data-a]'); if (b && !reji.locked(b)) A[b.dataset.a]({ ...b.dataset }); });
 // お金の欄は、打つたびに ¥20,000 の形にする。かなの変換中は触らず、決まった時に直す。字の位置は、左に在る数字の数で戻す
 const katachi = (t) => {
   const v = kaneji(t.value); if (v === t.value) return;
@@ -309,11 +329,12 @@ app.addEventListener('input', (e) => {
 });
 app.addEventListener('change', (e) => { const t = e.target; if (P && (t.tagName === 'SELECT' || t.type === 'date')) draw(true); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && P && !e.isComposing) A.close(); });
-store.onOther(() => { try { S = store.load(today, now); } catch { return broken(); } if (!P && !reji.hoka()) draw(); });
+store.onOther(() => { try { S = store.load(today, now); } catch { return broken(); } if (!P && !reji.hoka()) draw(); else if (yoko()) ugokasazu(P.m.moto.id, () => reji.hidari(R.n)); });
+hiro.addEventListener('change', () => { if (P?.k !== 'knao') return; draw(true); document.querySelector('#kn-hi .ake')?.scrollIntoView({ block: 'nearest' }); });
 setInterval(() => { if (!P && document.activeElement?.id !== 'q' && !reji.chu(R)) { const y = scrollY; draw(); scrollTo(0, y); } }, 60000);
 
 function broken() {
   P = null; kami(''); reji.kesu(); app.innerHTML = '<main><div class="card" style="margin-top:40px"><h3>中身を読めませんでした</h3><p style="margin-bottom:14px">この端末に入っている中身が壊れているか、読むのを止められています。勝手には消していません。</p><button type="button" class="b" id="rl">もう一度読む</button> <button type="button" class="b red" id="rs">消して見本に戻す</button></div></main>';
   $('#rl').onclick = () => location.reload(); $('#rs').onclick = () => { try { store.reset(today, now); } catch { return toast('戻せませんでした。'); } location.reload(); };
 }
-try { S = store.load(today, now); if (history.state) history.replaceState(null, ''); const k = reji.yomu(); R = parse(); draw(); if (k) toast(k); } catch (e) { if (e.message !== 'broken' && !(e instanceof DOMException)) throw e; broken(); }
+try { S = store.load(today, now); if (history.state) history.replaceState(null, ''); const k = reji.yomu(); R = parse(); rireki(); draw(); if (k) toast(k); } catch (e) { if (e.message !== 'broken' && !(e instanceof DOMException)) throw e; broken(); }

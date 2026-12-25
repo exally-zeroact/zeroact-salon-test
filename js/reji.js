@@ -187,7 +187,7 @@ ${suru}<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao &&
   };
   // 日ごとの会計（定め＝docs/regi-3b1.md）。読むだけ
   const yobu = (s) => typeof s.custName === 'string' && s.custName.trim() ? esc(s.custName) + ' 様' : '名前なし';
-  const kgyou = ({ s, yomeru }) => `<div class="row rw"><div class="g"><b>${yobu(s)}</b><p>${yomeru ? [hm(s.time), namae(s), '担当 ' + s.staffName].filter(Boolean).map(esc).join('・') : 'この会計は読めません。'}</p></div><span class="ac"><b class="yn">${yomeru ? yen(s.total) : '—'}</b>${yomeru ? btn('開く', 'knaku', { id: s.id }, 's') : ''}</span></div>`;
+  const kgyou = ({ s, yomeru }, ake = x.P()?.k === 'knao' && x.P().m.moto.id === s.id) => `<div class="row rw ${ake ? 'ake' : ''}" data-kid="${esc(s.id)}"><div class="g"><b>${yobu(s)}</b><p>${yomeru ? [hm(s.time), namae(s), '担当 ' + s.staffName].filter(Boolean).map(esc).join('・') : 'この会計は読めません。'}</p></div><span class="ac"><b class="yn">${yomeru ? yen(s.total) : '—'}</b>${ake ? '<span class="akm">✓ 開いている</span>' : yomeru ? btn('開く', 'knaku', { id: s.id }, 's') : ''}</span></div>`;
   // 直した跡の札（定め＝docs/regi-3b1t.md）。読むだけ。消す口は作らない
   const WNAME = { oshi: '押し間違い', gaku: '金額違い', wasure: '入れ忘れ' }, tsukihi = (v) => md(v).split('（')[0];
   let atoMiru = { d: '', n: 20 }; // 開いた数。日を替えたら20件に戻す
@@ -199,11 +199,13 @@ ${suru}<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao &&
     const { ken, koware } = atoIchiran(x.S());
     return `<section class="card" id="kn-ato"><h3>直した跡<small>消せません</small></h3>${koware ? `<p class="err">直した跡を読めない会計が ${koware}件 あります。</p>` : ''}${ken.slice(0, atoMiru.n).map(agyou).join('') || (koware ? '' : '<p class="mut">まだありません。</p>')}${ken.length > atoMiru.n ? btn('もっと見る', 'knmotto', {}, 'big') : ''}</section>`;
   };
-  const hinichi = (d) => {
+  const hiHidari = (d) => {
     const { gyo: l, fumei } = hiNoKaikei(x.S(), d);
-    return top_(`会計を直す<span class="yj">${btn('‹', 'knhi', { d: addDays(d, -1) })}${btn(md(d), 'knmado', { d })}${btn('›', 'knhi', { d: addDays(d, 1) })}</span>`, btn('‹ レジへ戻る', 'knmodoru'))
-      + `<div class="stack"><section class="card" id="kn-hi"><h3>この日の会計<small>${l.length}件</small></h3>${fumei ? `<p class="err">日にちを読めない会計が ${fumei}件 あります。</p>` : ''}${l.map(kgyou).join('') || '<p class="mut">この日の会計はありません。</p>'}</section>${atoFuda(d)}</div>`;
+    return `<div class="stack"><section class="card" id="kn-hi"><h3>この日の会計<small>${l.length}件</small></h3>${fumei ? `<p class="err">日にちを読めない会計が ${fumei}件 あります。</p>` : ''}${l.map((v) => kgyou(v)).join('') || '<p class="mut">この日の会計はありません。</p>'}</section>${atoFuda(d)}</div>`;
   };
+  const hinichi = (d) => top_(`会計を直す<span class="yj">${btn('‹', 'knhi', { d: addDays(d, -1) })}${btn(md(d), 'knmado', { d })}${btn('›', 'knhi', { d: addDays(d, 1) })}</span>`, btn('‹ レジへ戻る', 'knmodoru')) + hiHidari(d);
+  const hidari = (d) => { document.querySelector('main.yoko>.stack').outerHTML = hiHidari(d); }; // 並べている間に別のタブで保存された時、窓に触らず左だけ新しくする
+  const naoAtama = () => { const { moto } = x.P().m; return `<h2>${yobu(moto)}</h2><span class="mut">${esc(namae(moto))}</span>`; }; // 並べた窓の頭
   // 日を選ぶ窓。見ている月は P.m（P.d に入れると「まだ保存していません」が出る）
   const hiMado = () => {
     const { m, d: { d } } = x.P(), a = m + '-01', yo = [...'月火水木金土日'];
@@ -332,7 +334,7 @@ ${suru}<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao &&
     knhi: (d) => { const w = x.P(); x.go('reji/n/' + d.d, true); if (w) x.tomeru(MACHI); }, // 窓を閉じた後の2打目を捨てる。矢印は続けて押せる
     knmado: (d) => x.open({ k: 'knhi', m: d.d.slice(0, 7), d: { d: d.d } }),
     kntsuki: (d) => { const P = x.P(), a = P.m + '-01'; P.m = addDays(a, +d.v < 0 ? -1 : 31).slice(0, 7); x.draw(true); },
-    knmotto: () => { atoMiru.n += 20; x.draw(); },
+    knmotto: () => { atoMiru.n += 20; x.draw(!!x.P()); },
     knhairu: () => { x.go('reji/n'); x.tomeru(MACHI); }, // 同じ所に出る「レジへ戻る」を2打目で押さない
     knaku: (d) => { const r = madoHajime(x.S(), d.id); if (!r.ok) return x.toast(r.msg); x.open({ k: 'knao', m: r.m, d: r.d }); x.tomeru(MACHI); },
     knpay: (d) => { const p = x.P(); p.d = madoPay(p.d, d.v); p.err = ''; p.leave = false; x.draw(true); },
@@ -409,7 +411,7 @@ ${suru}<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao &&
   const wakeru = () => { const { i } = x.P().d, l = i === null ? null : K.lines[i]; return l?.src === 'menu' && l.qty >= 2 ? l : null; };
   const kotowaru = (t) => { x.P().err = t; x.draw(true); };
   return {
-    view, PN, A, nao, yomu, suteru, machi, chu: (R) => R.v === 'reji' && (R.k || R.a) && !!K,
+    view, PN, A, nao, naoAtama, hidari, yomu, suteru, machi, chu: (R) => R.v === 'reji' && (R.k || R.a) && !!K,
     locked: (e) => lock && !!e.closest('.rj,.rz'),
     input: (t) => { if (!K) return; const k = t.dataset.kg; shin = koe = false; if (k === 'azu') K.azu = raku(t.value); else K.gaku[k] = raku(t.value); err = ''; nokosu(); kaeru(); },
     utta: (f, v) => { const P = x.P(); if (P.d[f] === v) return; P.d[f] = v; P.err = ''; P.sameId = null; document.querySelector('.pf .err')?.remove(); document.querySelector('#onaji').innerHTML = ''; }, // 窓は描き直さない＝変換中の字と欄を残す

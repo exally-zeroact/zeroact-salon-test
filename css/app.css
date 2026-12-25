@@ -106,3 +106,8 @@ main{padding:0 14px 90px}.top{padding:14px 0 12px}.top h2{font-size:20px;width:1
 .ato .g b{display:block}.gk1{white-space:nowrap}.ato .ac{font-size:15px;padding-left:0!important}#kn-ato>.b{margin-top:12px}
 /* 終えた会計を直す窓 */
 .knh{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 12px;overflow-wrap:anywhere}.knh b{font-weight:600;font-size:17px}.knh>*{min-width:0}.knk{background:var(--soft);border-radius:10px;padding:12px 14px;display:grid;gap:4px;overflow-wrap:anywhere}.knk b{display:block;font-weight:600;font-size:17px}#kn-kei{font-size:22px;font-weight:700}#kn-pay[hidden],#kn-azu[hidden],#kn-kami[hidden]{display:none}
+/* 会計を直す窓を一覧の右に並べる（幅を見るのは js の yoko() だけ。定め＝docs/regi-3b2n.md）。118＝頁の一番上で窓が始まる102＋下の余り16 */
+.row.ake{background:var(--soft);border-radius:10px;width:auto;margin:0 -12px;padding:11px 12px}.akm{font-size:14px;font-weight:500;color:var(--sub);white-space:nowrap;min-height:32px;display:inline-flex;align-items:center}
+main.yoko{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(420px,1fr);grid-template-rows:auto 1fr;column-gap:18px;align-items:start}main.yoko>.top{grid-column:1/-1}
+main.yoko>.pn{position:sticky;top:16px;right:auto;bottom:auto;width:auto;height:calc(100dvh - 118px);z-index:auto;box-shadow:none;border-radius:14px;overflow:hidden}
+main.yoko .ph{align-items:flex-start;gap:12px}main.yoko .ph h2{font-size:17px;line-height:32px;overflow-wrap:anywhere;min-width:0}main.yoko .ph .mut{flex:1;min-width:0;text-align:right;line-height:1.5;padding-top:6px;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}main.yoko .ph .x{flex:none}main.yoko .knh{display:none}
