@@ -1,6 +1,7 @@
 // 会計の決まり（定め＝docs/regi-1.md・regi-1b.md）。円は整数だけ。読めない数を 0 とは呼ばない。
 import { isDate, LIVE } from './ops.js';
-const MAX = 9999999, PAYS = ['genkin', 'card', 'qr', 'point'], KBN = ['sejutsu', 'shohin'], WARI = ['wakeru', 'tantou', 'mise'];
+const MAX = 9999999, PAYS = ['genkin', 'card', 'qr', 'point'], KBN = ['sejutsu', 'shohin'];
+export const WARI = ['wakeru', 'tantou', 'mise'];
 const ng = (msg, f) => ({ ok: false, msg, ...(f && { f }) });
 const int = (v, a, z) => Number.isInteger(v) && v >= a && v <= z;
 const kara = (v) => v === null || v === undefined || v === '';
@@ -122,6 +123,29 @@ export function daySales(st, date) {
   if (!Array.isArray(st.sales) || !st.sales.every(okSale)) return ng('読めない会計があります。');
   const l = st.sales.filter((s) => s.date === date);
   return { ok: true, count: l.length, total: l.reduce((n, s) => n + s.total, 0) };
+}
+// 1つの会計を担当ごとに分ける（税込）。割引をだれから引くかは、会計した時の設定（sale.waribiki）。いつも Σstaff＋mise＝合計
+export function tantouUri(s) {
+  if (!okSale(s)) return ng('読めない会計があります。');
+  const staff = {}, tasu = (id, yen) => { staff[id] = (staff[id] ?? 0) + yen; };
+  let mise = 0;
+  for (const k of KBN) {
+    const rows = s.lines.filter((l) => l.src !== 'disc' && l.kbn === k).map((l) => ({ id: l.staffId, yen: l.price * l.qty }));
+    const hiku = s.lines.reduce((n, l) => (l.src === 'disc' && l.kbn === k ? n - l.price * l.qty : n), 0); // 割引が2つ以上でも、足してから1回だけ割る
+    rows.forEach((r) => tasu(r.id, r.yen));
+    if (!hiku) continue;
+    if (s.waribiki === 'mise') mise -= hiku;
+    else if (s.waribiki === 'tantou') tasu(s.staffId, -hiku); // 自分の行より大きければマイナスになる（0で止めない）
+    else {
+      const kei = rows.reduce((n, r) => n + r.yen, 0);
+      const w = rows.map((r, i) => ({ id: r.id, i, h: Math.floor((r.yen * hiku) / kei), amari: (r.yen * hiku) % kei }));
+      let nokori = hiku - w.reduce((n, x) => n + x.h, 0);
+      for (const x of [...w].sort((a, b) => b.amari - a.amari || a.i - b.i)) if (nokori > 0) { x.h++; nokori--; }
+      w.forEach((x) => { if (x.h) tasu(x.id, -x.h); });
+    }
+  }
+  if (Object.values(staff).reduce((n, x) => n + x, mise) !== s.total) return ng('担当ごとの売上が、合計と合いません。');
+  return { ok: true, staff, mise };
 }
 // その日の見込み＝終わった会計＋まだ会計していない予約
 export function mikomi(st, date) {

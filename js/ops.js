@@ -1,6 +1,6 @@
 // 予約の決まり（画面から切り離した計算だけ・同じ入力なら同じ答え）。
 // 倉庫につなぐ時（作る順番の3）は、この ops を倉庫の関数に置き換える＝画面は変えない。
-import { finishSale, kbnOf, paid } from './regi.js';
+import { finishSale, kbnOf, paid, WARI } from './regi.js';
 export const STEP = 30;
 export const LIVE = ['yoyaku', 'kita']; // 時間を使う予約（取り消し・来なかった は使わない）
 const DAY = 86400000;
@@ -206,8 +206,9 @@ export const OPS = {
     return { ok: true };
   },
   saveShop(st, a) {
-    const s = { name: text(a.name, 30), open: a.open, close: a.close, closedDow: [...new Set(a.closedDow)].sort(), waitDouble: !!a.waitDouble };
+    const s = { name: text(a.name, 30), open: a.open, close: a.close, closedDow: [...new Set(a.closedDow)].sort(), waitDouble: !!a.waitDouble, waribiki: a.waribiki ?? st.shop.waribiki ?? 'wakeru' };
     if (!s.name) return ng('お店の名前を入れてください。');
+    if (!WARI.includes(s.waribiki)) return ng('割引した分を、だれの売上から引くか選んでください。');
     if (!(s.open < s.close)) return ng('閉店を、開店より後にしてください。');
     const r = offCheck(st, { ...st, shop: s }, a.today);
     if (r) return r;

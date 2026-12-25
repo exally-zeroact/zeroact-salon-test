@@ -1,7 +1,7 @@
 // 会計の決まりに、手で書いた期待値を当てる（定め＝docs/regi-1.md・regi-1b.md）
 import assert from 'node:assert/strict';
 import { apply, addDays } from '../js/ops.js';
-import { calc, goukei, daySales, mikomi, okSale } from '../js/regi.js';
+import { calc, goukei, daySales, mikomi, okSale, tantouUri } from '../js/regi.js';
 import { sample } from '../js/sample.js';
 let n = 0, all = 0; const t = async (name, f) => { all++; try { await f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const D = '2027-03-17', D2 = '2027-03-18'; // 水・木
@@ -105,5 +105,27 @@ await t('置き場＝会計の無い古い中身を読む・配列でなけれ�
   for (const x of [null, {}, 'a']) { put({ ...base(), sales: x }); const mae = v; assert.throws(() => store.load(), /broken/); assert.equal((await store.run('finishSale', uri())).ok, false); assert.equal(v, mae); }
   put({ ...base(bk({ date: c.today })), customers: [null] }); const mae = v, e = await store.run('finishSale', uri()); assert.equal(e.ok, false); assert.match(e.msg, /何も変えていません/); assert.equal(v, mae);
 });
-if (n !== 17 || all !== 17) process.exitCode = 1;
-console.log(`会計の決まり ${n}/17`);
+const kai = (waribiki, lines, staffId = 'a') => { const g = goukei(lines); return { id: 'u', type: 'uri', date: D, time: 900, bookingId: null, custId: null, custName: '', staffId, staffName: 'x', lines, total: g.total, tax: g.tax, pays: { genkin: 0, card: g.total, qr: 0, point: 0 }, azukari: null, otsuri: null, waribiki }; };
+const R = (staffId, price, kbn = 'sejutsu', qty = 1) => ({ src: 'menu', menuId: 'm', kbn, name: 'n', price, qty, staffId, staffName: 'x', rate: 10 }), H = (price, kbn = 'sejutsu') => ({ src: 'disc', menuId: null, kbn, name: '割引', price: -price, qty: 1, staffId: null, staffName: null, rate: 10 });
+const E6 = [R('a', 5500), R('b', 7700), R('a', 3300, 'shohin')], wake = (w, l, z, id) => assert.deepEqual(tantouUri(kai(w, l, id)), { ok: true, ...z });
+await t('割引をだれの売上から引くか（3つの設定）', () => {
+  wake('wakeru', [...E6, H(500)], { staff: { a: 8592, b: 7408 }, mise: 0 }); wake('tantou', [...E6, H(500)], { staff: { a: 8300, b: 7700 }, mise: 0 }); wake('mise', [...E6, H(500)], { staff: { a: 8800, b: 7700 }, mise: -500 });
+  wake('wakeru', [...E6, H(13200)], { staff: { a: 3300, b: 0 }, mise: 0 }); wake('wakeru', [...E6, H(500), H(300, 'shohin')], { staff: { a: 8292, b: 7408 }, mise: 0 });
+  wake('wakeru', [R('a', 5500), R('b', 3300, 'shohin'), H(300, 'shohin')], { staff: { a: 5500, b: 3000 }, mise: 0 });
+  wake('tantou', [R('a', 5500), R('b', 3300, 'shohin'), H(300, 'shohin')], { staff: { a: 5200, b: 3300 }, mise: 0 });
+  wake('tantou', [R('b', 5500), H(500)], { staff: { a: -500, b: 5500 }, mise: 0 }); wake('mise', E6, { staff: { a: 8800, b: 7700 }, mise: 0 });
+});
+await t('割引の端数＝余りの大きい行から・同じなら上の行・行はマイナスにならない', () => {
+  wake('wakeru', [R('a', 100), R('b', 100), H(1)], { staff: { a: 99, b: 100 }, mise: 0 }); wake('wakeru', [R('b', 100), R('a', 100), H(1)], { staff: { a: 100, b: 99 }, mise: 0 });
+  wake('wakeru', [R('a', 1), R('b', 1), H(1), H(1)], { staff: { a: 0, b: 0 }, mise: 0 }); wake('wakeru', [R('a', 0), R('b', 100), H(10)], { staff: { a: 0, b: 90 }, mise: 0 }); wake('wakeru', [R('a', 0)], { staff: { a: 0 }, mise: 0 });
+  wake('wakeru', [R('a', 100, 'sejutsu', 3), R('a', 50)], { staff: { a: 350 }, mise: 0 });
+  assert.equal(tantouUri({ ...kai('wakeru', E6), total: 1 }).ok, false); assert.equal(tantouUri(kai('zz', E6)).ok, false);
+});
+await t('割引の設定＝無ければ前の値・知らない値は断る・終わった会計は変えない', () => {
+  const h = { name: 'x', open: 600, close: 1200, closedDow: [2], waitDouble: true, today: D }, sv = 'saveShop'; assert.equal(run(base(), h, sv).shop.waribiki, 'wakeru');
+  let s = run(run(base(), uri()), { ...h, waribiki: 'mise' }, sv); assert.equal(s.shop.waribiki, 'mise'); assert.equal(s.sales[0].waribiki, 'wakeru'); s = run(s, h, sv); assert.equal(s.shop.waribiki, 'mise');
+  assert.equal(run(s, nashi({ id: 'u9' })).sales[1].waribiki, 'mise'); for (const x of ['', 'zz', 1]) no(base(), { ...h, waribiki: x }, /だれの売上/, null, sv);
+});
+await t('見本の会計は全部、担当ごとの和が合計と合う', () => { for (const x of sample(D, 800).sales) { const r = tantouUri(x); assert.ok(r.ok); assert.equal(Object.values(r.staff).reduce((p, q) => p + q, r.mise), x.total); } });
+if (n !== 21 || all !== 21) process.exitCode = 1;
+console.log(`会計の決まり ${n}/21`);
