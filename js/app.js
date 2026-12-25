@@ -38,13 +38,14 @@ const addB = () => btn('予約を入れる', 'new', { d: R.v === 'cal' ? R.d : t
 const V = {};
 V.home = () => {
   const l = guests(today), here = l.filter((b) => b.status === 'kita' && b.start <= now && !isDone(b)), late = l.filter((b) => b.status === 'yoyaku' && b.start <= now), next = l.filter((b) => b.start > now);
-  const r = (b, x) => `<div class="row rw"><b>${hm(b.start)}</b><button type="button" class="g" data-a="open" data-id="${b.id}"><b>${who(b)}</b><p>${esc(b.menuName)}・担当 ${esc(stName(b.staffId))}</p></button>${tag(b)}${x}</div>`;
+  const r = (b, x, till) => `<div class="row rw"><b>${hm(b.start)}</b><button type="button" class="g" data-a="open" data-id="${b.id}"><b>${who(b)}</b><p>${esc(b.menuName)}・担当 ${esc(stName(b.staffId))}${till ? `・<span class="nb">${hm(b.start + b.len)} まで</span>` : ''}</p></button><span class="ac">${tag(b)}${b.custId ? btn('カルテ', 'cust', { id: b.custId }, 's') : ''}${x}</span></div>`;
   const max = Math.max(1, ...Array.from({ length: 7 }, (_, i) => guests(addDays(today, i)).length));
-  return top_(md(today), addB()) + `<div class="two"><div class="stack">
+  return top_(md(today), addB() + btn('QRを出す', 'qr', {}, 'ph0')) + `<div class="two"><div class="stack">
 ${late.length ? `<section class="card"><h3>時間になったお客さま<small>${late.length}人</small></h3>${late.map((b) => r(b, btn('来店', 'stat', { id: b.id, v: 'kita' }, 's k') + btn('来なかった', 'stat', { id: b.id, v: 'konai' }, 's'))).join('')}</section>` : ''}
-<section class="card"><h3>今いるお客さま<small>${here.length}人</small></h3>${here.map((b) => r(b, `<span class="mut">${hm(b.start + b.len)} まで</span>`)).join('') || '<p class="mut">今はいません。</p>'}</section>
-<section class="card"><h3>このあとのお客さま<small>${hm(now)} 現在</small></h3>${next.map((b) => r(b, b.status === 'yoyaku' ? btn('来店', 'stat', { id: b.id, v: 'kita' }, 's') : '<span class="mut">✓ 来店</span>')).join('') || '<p class="mut">今日はこのあとの予約がありません。</p>'}</section></div>
-<div class="stack"><section class="card qc"><h3>お客さまに友だち追加してもらう</h3><p class="mut">押した時だけ、QRが出ます。</p>${btn('QRを出す', 'qr', {}, 'big')}</section><section class="card"><h3>1週間の予約数<small>今日 ${l.length}件</small></h3><div class="bars">${Array.from({ length: 7 }, (_, i) => { const d = addDays(today, i), n = guests(d).length, c = closed(d); return `<button type="button" class="${i ? '' : 't'}" data-a="goday" data-d="${d}" aria-label="${md(d)} ${c ? '休み' : n + '件'}">${c ? '休' : n}<i style="height:${c ? 0 : Math.round(n / max * 70) + 2}px"></i>${+d.slice(8)}<br>${W[dow(d)]}</button>`; }).join('')}</div></section></div></div>`;
+<section class="card now1"><h3>今いるお客さま<small>${here.length}人</small></h3>${here.map((b) => r(b, '', true)).join('') || '<p class="mut">今はいません。</p>'}</section>
+<section class="card"><h3>このあとのお客さま<small>${hm(now)} 現在</small></h3>${next.map((b) => r(b, b.status === 'yoyaku' ? btn('来店', 'stat', { id: b.id, v: 'kita' }, 's') : '<span class="mut">✓ 来店</span>')).join('') || '<p class="mut">今日はこのあとの予約がありません。</p>'}</section>
+<section class="card"><p class="mut">今日の予約</p><p><b>${l.length}件</b>（来店 ${l.filter((b) => b.status === 'kita').length}件）</p></section></div>
+<div class="stack"><section class="card qc pc"><h3>お客さまに友だち追加してもらう</h3><p class="mut">押した時だけ、QRが出ます。</p>${btn('QRを出す', 'qr', {}, 'big')}</section><section class="card"><h3>1週間の予約数</h3><div class="bars">${Array.from({ length: 7 }, (_, i) => { const d = addDays(today, i), n = guests(d).length, c = closed(d); return `<button type="button" class="${i ? '' : 't'}" data-a="goday" data-d="${d}" aria-label="${md(d)} ${c ? '休み' : n + '件'}">${c ? '休' : n}<i style="height:${c ? 0 : Math.round(n / max * 70) + 2}px"></i>${+d.slice(8)}<br>${W[dow(d)]}</button>`; }).join('')}</div></section></div></div>`;
 };
 const range = () => { let a = S.shop.open, z = S.shop.close; for (const s of S.staff) { a = Math.min(a, s.start); z = Math.max(z, s.end); } return [a, z]; };
 // 1列ぶん。b の重なり（待ちに入れた予約）は横に並べる

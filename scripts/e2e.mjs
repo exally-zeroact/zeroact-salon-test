@@ -13,7 +13,7 @@ const free = (p) => p.evaluate(() => { const l = [...document.querySelectorAll('
 const cell = (p, c) => p.locator(`.cell[data-d="${c.d}"][data-s="${c.s}"][data-t="${c.t}"]`);
 const err = (p) => p.locator('.err').innerText();
 try {
-  { // 触る順に、入れる・直す・取り消す・戻る・読み直す・2つの窓
+  const sawaru = async () => { // 触る順に、入れる・直す・取り消す・戻る・読み直す・2つの窓
     const [p, ctx] = await mk(1280, 900); is('ホーム', await p.getByText('3月17日（水）').first().isVisible());
     await p.goto(url + '#cal/day/2027-03-20'); const n0 = (await st(p)).bookings.length, c = await free(p); await cell(p, c).click();
     await tap(p, '予約を入れる'); is('メニュー無しは止まる', /メニュー/.test(await err(p)));
@@ -40,7 +40,7 @@ try {
     await p.getByRole('button', { name: '最初の見本に戻す' }).click(); await tap(p, '全部消して見本に戻す'); await p.waitForSelector('.pn', { state: 'detached' }); is('見本に戻る', (await st(p)).staff.length === 3);
     await p.goto(url + '#home'); const w = p.locator('[data-a=stat][data-v=kita]').first(); if (await w.count()) { await w.click(); await p.getByText('来店にしました').waitFor(); } is('来店の釦', true);
     await p.evaluate(() => localStorage.setItem('salon-touch-1', '{こわれ')); await p.reload(); is('壊れた中身を消さない', await p.getByText('中身を読めませんでした').isVisible() && await p.evaluate(() => localStorage.getItem('salon-touch-1') === '{こわれ')); await p.locator('#rs').click(); await p.locator('nav').waitFor(); is('見本で戻れる', true); await ctx.close();
-  }
+  };
   // 見切れ：全部の画面と窓 × 幅
   const look = () => { const o = [], W = innerWidth; if (document.documentElement.scrollWidth > W) o.push('横にはみ出し ' + document.documentElement.scrollWidth); for (const e of document.querySelectorAll('.b,.seg,.seg button,.card,.top,.tag,.row,.pn,.pb,.pf,.fl,.sg,.ip,nav a,.lr,.mr,.day .n,.hd>*,.leg,.toast,.band,.bars button')) { const r = e.getBoundingClientRect(); if (!r.width) continue; if (r.right > W + 1 || r.left < -1) o.push('外 ' + e.className + ' ' + e.textContent.slice(0, 14)); else if (!e.matches('.ip,.pb') && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') o.push('切れ ' + e.className + ' ' + e.textContent.slice(0, 14)); } const tx = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };
     for (const e of document.querySelectorAll('.ev')) { const b = e.querySelector('b'), i = e.querySelector('.wt'); if (b.getBoundingClientRect().top - e.getBoundingClientRect().top > 8) o.push('予約の字が上に無い ' + b.textContent); if (i) { const w = tx(i); for (const s of e.querySelectorAll('span')) { const r = tx(s); if (Math.min(r.right, s.getBoundingClientRect().right) > w.left && r.left < w.right && r.bottom > w.top + 1 && r.top < w.bottom - 1) o.push('待ちと重なる ' + s.textContent); } } }
@@ -48,14 +48,15 @@ try {
     for (const e of document.querySelectorAll('.day .n')) if (e.getBoundingClientRect().top - e.parentElement.getBoundingClientRect().top > 9) o.push('日付が上に無い ' + e.textContent);
     if (document.querySelector('.day .sh')) for (const e of document.querySelectorAll('.day.cl')) if (!/休/.test(e.innerText)) o.push('定休日に休が無い ' + e.dataset.d);
     return [...new Set(o)].slice(0, 5); };
-  await Promise.all([[280, 653], [320, 568], [375, 667], [390, 844], [440, 956], [667, 375], [820, 1180], [1180, 820], [1366, 1000]].map(async ([w, h]) => {
+  await Promise.all([sawaru(), ...[[280, 653], [320, 568], [375, 667], [390, 844], [440, 956], [667, 375], [820, 1180], [1180, 820], [1366, 1000]].map(async ([w, h]) => {
     const [p, ctx] = await mk(w, h); const id = (await st(p)).bookings.find((x) => x.date === '2027-03-20').id;
     for (const v of ['home', 'cal/day/2027-03-17', 'cal/week/2027-03-17', 'cal/month/2027-03-17', 'kar', 'kar/c25', 'set/menu', 'set/staff', 'set/shop']) { await p.goto(url + '#' + v); await p.waitForTimeout(80); const o = await p.evaluate(look); is(`${w} ${v}`, !o.length, o.join(' ／ ')); if (shots && [375, 1366, 820].includes(w)) await p.screenshot({ path: `${shots}/${w}_${v.replaceAll('/', '-')}.png` }); }
     for (const [v, q, n] of [['cal/day/2027-03-20', '.top [data-a=new]', 'new'], ['cal/day/2027-03-20', `.ev[data-id="${id}"]`, 'edit'], ['kar', '[data-a=cnew]', 'cust'], ['set/menu', '.mr:nth-of-type(2)', 'menu'], ['set/staff', '.day[data-d="2027-03-19"]', 'shift'], ['set/staff', '[data-a=staff]', 'staff'], ['set/shop', '[data-a=shop]', 'shop'], ['set/shop', '[data-a=reset]', 'reset'], ['home', '[data-a=qr]', 'qr']]) { await p.goto(url + '#' + v); await p.locator(q).first().evaluate((e) => e.click()); await p.locator('.pn').waitFor(); const o = await p.evaluate(look); is(`${w} 窓 ${n}`, !o.length, o.join(' ／ ')); if (shots && [375, 1366].includes(w)) await p.screenshot({ path: `${shots}/${w}_w-${n}.png` }); await p.locator('.x').click(); await p.waitForTimeout(120); }
     await ctx.close();
-  }));
+  })]);
   { const [p, c] = await mk(1366, 1000); await p.goto(url + '#cal/day/2027-03-17'); await p.locator('.ev').first().waitFor(); is('今の線が出る', await p.locator('.now').count() === 3 && await p.locator('.nw').count() === 1); await c.close(); }
-  { const [p, c] = await mk(390, 844); is('QRは最初は出ない', await p.locator('.qr').count() === 0); await p.getByRole('button', { name: 'QRを出す' }).click(); is('押すとQRが出る', await p.locator('.pn .qr').isVisible()); await p.locator('.pf .k').click(); await p.locator('.pn').waitFor({ state: 'detached' }); is('閉じるとQRは消える', await p.locator('.qr').count() === 0); await p.waitForTimeout(150); await p.getByRole('button', { name: 'QRを出す' }).click(); await p.goBack(); await p.locator('.pn').waitFor({ state: 'detached' }); is('戻るでも閉じる', await p.locator('.qr').count() === 0); await c.close(); }
+  { const [p, c] = await mk(390, 844); is('QRは最初は出ない', await p.locator('.qr').count() === 0); { const [x, y] = await Promise.all(['予約を入れる', 'QRを出す'].map((n) => p.getByRole('button', { name: n, exact: true }).boundingBox())); is('QRを出すは予約を入れるの右', Math.abs(x.y - y.y) < 2 && y.x >= x.x + x.width); } await p.getByRole('button', { name: 'QRを出す' }).click(); is('押すとQRが出る', await p.locator('.pn .qr').isVisible()); await p.locator('.pf .k').click(); await p.locator('.pn').waitFor({ state: 'detached' }); is('閉じるとQRは消える', await p.locator('.qr').count() === 0); await p.waitForTimeout(150); await p.getByRole('button', { name: 'QRを出す' }).click(); await p.goBack(); await p.locator('.pn').waitFor({ state: 'detached' }); is('戻るでも閉じる', await p.locator('.qr').count() === 0); await c.close(); }
+  { const [p, c] = await mk(390, 844); const f = p.locator('.now1 .rw').first(); is('まで は担当と同じ行', / まで$/.test((await f.locator('.g p').innerText()).trim())); const n = await f.locator('.g b').innerText(); await f.getByRole('button', { name: 'カルテ' }).click(); is('ホームからカルテへ', await p.getByRole('heading', { name: n }).isVisible()); await c.close(); }
   is('JSエラー0', !errs.length, errs.slice(0, 3).join(' | '));
 } catch (e) { bad++; console.log('✗ 途中で止まった ' + e.stack.split('\n').slice(0, 9).join('\n')); }
 await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 180 ? 1 : 0);
