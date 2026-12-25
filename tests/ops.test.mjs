@@ -112,6 +112,10 @@ t('ポイントを使った時の領収書の額（定め＝docs/regi-2c3c.md）
   const R = (o) => ({ addr: '', tel: '', inv: false, toroku: '', ...o }), g = run(base(), 'saveResi', R({ ryogaku: 'goukei' })), S1 = (s) => run(s, 'saveShop', { ...s.shop, name: 'y', ryogaku: 'uketori', today: T });
   assert.equal(g.shop.ryogaku, 'goukei'); assert.equal(run(g, 'saveResi', R({ ryogaku: 'uketori' })).shop.ryogaku, 'uketori'); assert.equal(run(g, 'saveResi', R()).shop.ryogaku, 'goukei'); assert.equal(S1(g).shop.ryogaku, 'goukei');
   assert.equal('ryogaku' in run(base(), 'saveResi', R()).shop, false); assert.equal('ryogaku' in S1(base()).shop, false);
+  // 返金の設定（定め＝docs/regi-3c2.md）：欄なしのまま・替える・古い画面では残る・知らない値は断る
+  const HK = (s, o) => run(s, 'saveShop', { name: 'y', open: s.shop.open, close: s.shop.close, closedDow: s.shop.closedDow, waitDouble: s.shop.waitDouble, today: T, ...o }), h1 = HK(base(), { henkinDare: 'mise', henkinHi: 'moto' });
+  assert.equal('henkinDare' in HK(base()).shop || 'henkinHi' in HK(base()).shop, false); assert.deepEqual([HK(h1), HK(h1, { henkinDare: 'tantou' }), run(h1, 'saveResi', R())].map((s) => [s.shop.henkinDare, s.shop.henkinHi]), [['mise', 'moto'], ['tantou', 'moto'], ['mise', 'moto']]);
+  for (const v of ['', null, 'x', 1]) { no(base(), 'saveShop', { ...base().shop, name: 'y', today: T, henkinDare: v }, /^返金した分を、だれの売上から/); no(base(), 'saveShop', { ...base().shop, name: 'y', today: T, henkinHi: v }, /^返金を、どの日の売上から/); }
   for (const v of ['', null, 'x', 1]) no(base(), 'saveResi', R({ ryogaku: v }), /^ポイントを使った時の領収書の額を選んでください。$/);
 });
 if (n < 18) process.exitCode = 1;
