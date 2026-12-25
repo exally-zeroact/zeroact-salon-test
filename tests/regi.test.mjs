@@ -1,7 +1,7 @@
 // 会計の決まりに、手で書いた期待値を当てる（定め＝docs/regi-1.md・regi-1b.md）
 import assert from 'node:assert/strict';
 import { apply, addDays } from '../js/ops.js';
-import { calc, goukei, daySales, mikomi, okSale, tantouUri } from '../js/regi.js';
+import { calc, goukei, daySales, mikomi, okSale, tantouUri, oshita, shiharai, yoyakuDou } from '../js/regi.js';
 import { sample } from '../js/sample.js';
 let n = 0, all = 0; const t = async (name, f) => { all++; try { await f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const D = '2027-03-17', D2 = '2027-03-18'; // 水・木
@@ -16,6 +16,35 @@ const nashi = (o) => uri({ bookingId: null, custId: null, lines: [F()], pays: { 
 const run = (s, a, op = 'finishSale') => { const r = apply(s, op, a); assert.ok(r.ok, r.msg); return r.state; };
 const no = (s, a, re, f, op = 'finishSale') => { const r = apply(s, op, a); assert.equal(r.ok, false, '止まるはず'); assert.match(r.msg, re); if (f) assert.equal(r.f, f); assert.equal(r.state, undefined); };
 const G = (price, qty = 1) => [{ src: 'menu', kbn: 'sejutsu', price, qty }];
+
+// レジ2a（定め＝docs/regi-2a2.md）
+await t('支払いの表：カード→＋現金→カード10,000→現金を外す→現金を戻す', () => {
+  let k = oshita([], {}, 'card'); const S = (azu = '') => shiharai(16500, k.on, k.gaku, azu), P = (r) => [r.pays.genkin, r.pays.card, r.nokori, r.msg];
+  assert.deepEqual([S().ok, ...P(S())], [true, 0, 16500, 0, undefined]);
+  k = oshita(k.on, k.gaku, 'genkin'); assert.deepEqual([S().ok, ...P(S())], [false, null, null, null, 'カードの金額を入れてください。']);
+  k.gaku.card = '10,000'; assert.deepEqual(P(S()).slice(0, 3), [6500, 10000, 0]); assert.equal(S().ok, false); assert.equal(S('7000').otsuri, 500); assert.equal(S('7000').ok, true);
+  k = oshita(k.on, k.gaku, 'genkin'); assert.deepEqual([S('20000').ok, S('20000').azukari, ...P(S('20000')).slice(0, 3)], [true, null, 0, 16500, 0]);
+  k = oshita(k.on, k.gaku, 'genkin'); assert.deepEqual(k, { on: ['genkin', 'card'], gaku: { card: '' } });
+});
+await t('支払い：ポイント500と現金・多い・0円・足りない・読めない', () => {
+  const r = shiharai(16500, ['genkin', 'point'], { point: '500' }, '20000'); assert.deepEqual([r.ok, r.pays, r.azukari, r.otsuri], [true, { genkin: 16000, card: 0, qr: 0, point: 500 }, 20000, 4000]);
+  const m = (g, a = '20000', on = ['genkin', 'point']) => { const x = shiharai(16500, on, { point: g }, a); return [x.ok, x.msg]; };
+  assert.deepEqual(m('17000'), [false, '支払いが ¥500 多いです。']); assert.deepEqual(m('16500'), [false, '現金は0円です。使わないなら外してください。']);
+  assert.deepEqual(m('500', '15999'), [false, 'お預かりが足りません。']); assert.deepEqual(m('500', ''), [false, 'お預かりを入れてください。']); assert.deepEqual(m('500', 'abc'), [false, 'お預かりの金額を確かめてください。']);
+  for (const v of ['', '0', 'abc', '-500', null, undefined]) assert.deepEqual(m(v), [false, 'ポイントの金額を入れてください。'], String(v));
+  assert.deepEqual(m('', '', []), [false, '支払い方を選んでください。']); assert.equal(shiharai(16500, [], {}, '').nokori, 16500);
+  const z = shiharai(0, ['genkin'], {}, '20000'); assert.deepEqual([z.ok, z.azukari, z.pays.genkin], [true, null, 0]);
+  for (const v of [null, undefined, NaN, -1]) assert.equal(shiharai(v, ['card'], {}, '').ok, false);
+});
+await t('会計中に予約が変わったら止まる（名前を外した・付いた・担当・メニュー）', () => {
+  const moto = { staffId: 'a', menuId: 'cut', custId: 'c1' };
+  assert.equal(yoyakuDou(base(), { bookingId: 'k1', moto }, D), null); run(base(), uri({ moto }));
+  for (const o of [{ custId: null }, { custId: 'c2' }, { staffId: 'b' }, { menuId: 'co' }]) { const s = base(bk(o)); assert.equal(yoyakuDou(s, { bookingId: 'k1', moto }, D).kind, 'kawari'); no(s, uri({ moto }), /予約が変わりました/); assert.equal(s.sales.length, 0); assert.deepEqual(s.bookings[0], bk(o)); }
+  no(base(), uri({ moto: { ...moto, custId: null }, custId: null }), /予約が変わりました/); run(base(bk({ custId: null })), uri({ moto: { ...moto, custId: null }, custId: null }));
+  no(base(), uri({ moto, custId: null }), /お客さまと違います/); no(base(), uri({ moto, custId: 'c2' }), /お客さまと違います/); no(base(), uri({ moto, staffId: 'b' }), /予約が変わりました/); no(base(), uri({ moto, lines: [L({ menuId: 'co' })] }), /予約が変わりました/); // 今までの比べは残る
+  assert.equal(yoyakuDou(run(base(), uri({ moto })), { bookingId: 'k1', moto }, D).kind, 'sumi');
+  for (const s of [base(bk({ status: 'torikeshi' })), base(bk({ status: 'konai' })), base(bk({ date: D2 })), base(bk({ id: 'z' }))]) assert.equal(yoyakuDou(s, { bookingId: 'k1', moto }, D).kind, 'nai');
+});
 
 await t('うち消費税は1円未満を切り捨て', () => { for (const [a, z] of [[16500, 1500], [5500, 500], [100, 9], [10, 0], [11, 1], [16000, 1454], [0, 0]]) assert.equal(goukei(G(a)).tax, z, a); });
 await t('絵6の会計＝16,500・ポイント500と現金16,000・お預かり20,000でおつり4,000', () => {
@@ -127,5 +156,5 @@ await t('割引の設定＝無ければ前の値・知らない値は断る・�
   assert.equal(run(s, nashi({ id: 'u9' })).sales[1].waribiki, 'mise'); for (const x of ['', 'zz', 1]) no(base(), { ...h, waribiki: x }, /だれの売上/, null, sv);
 });
 await t('見本の会計は全部、担当ごとの和が合計と合う', () => { for (const x of sample(D, 800).sales) { const r = tantouUri(x); assert.ok(r.ok); assert.equal(Object.values(r.staff).reduce((p, q) => p + q, r.mise), x.total); } });
-if (n !== 21 || all !== 21) process.exitCode = 1;
-console.log(`会計の決まり ${n}/21`);
+if (n !== 24 || all !== 24) process.exitCode = 1;
+console.log(`会計の決まり ${n}/24`);

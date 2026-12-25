@@ -1,5 +1,5 @@
-// 会計の決まり（定め＝docs/regi-1.md・regi-1b.md）。円は整数だけ。読めない数を 0 とは呼ばない。
-import { isDate, LIVE } from './ops.js';
+// 会計の決まり（定め＝docs/regi-1.md・regi-1b.md・regi-2a2.md）。円は整数だけ。読めない数を 0 とは呼ばない。
+import { isDate, LIVE, num } from './ops.js';
 const MAX = 9999999, PAYS = ['genkin', 'card', 'qr', 'point'], KBN = ['sejutsu', 'shohin'];
 export const WARI = ['wakeru', 'tantou', 'mise'];
 const ng = (msg, f) => ({ ok: false, msg, ...(f && { f }) });
@@ -34,6 +34,44 @@ export function calc(lines, pays, azukari) {
   if (!pays.genkin) return azukari === null ? { ...g, otsuri: null } : ng('現金が無い会計に、お預かりは入れられません。', 'azukari');
   if (!int(azukari, pays.genkin, MAX)) return ng('お預かりを、現金の金額以上で入れてください。', 'azukari');
   return { ...g, otsuri: azukari - pays.genkin };
+}
+
+// 支払い方を押した時。選んだ中で最初の物が「残り全部」＝打つ額を持たない（役が替わった時に、前に打った額を戻さない）
+export const PNAME = { genkin: '現金', card: 'カード', qr: 'QR', point: 'ポイント' };
+const yaku = (on) => PAYS.find((k) => on.includes(k)) ?? null;
+export function oshita(on, gaku, k) {
+  const n = PAYS.filter((x) => (x === k ? !on.includes(k) : on.includes(x))), y = yaku(n);
+  return { on: n, gaku: Object.fromEntries(n.filter((x) => x !== y).map((x) => [x, gaku[x] ?? ''])) };
+}
+// 選んだ支払い方と打った字 → それぞれの額・残り・おつり。読めない額を0にしない（null のまま止める）
+export function shiharai(total, on, gaku, azu) {
+  const o = { ok: false, y: yaku(on), pays: Object.fromEntries(PAYS.map((k) => [k, 0])), nokori: null, azukari: null, otsuri: null };
+  if (!int(total, 0, MAX)) return { ...o, msg: '' };
+  if (!total) return { ...o, ok: true, y: null, nokori: 0 };
+  if (!o.y) return { ...o, nokori: total, msg: '支払い方を選んでください。' };
+  const hoka = PAYS.filter((k) => k !== o.y && on.includes(k));
+  for (const k of hoka) o.pays[k] = num(gaku[k]) || null;
+  const nai = hoka.find((k) => o.pays[k] === null);
+  if (nai) return { ...o, pays: { ...o.pays, [o.y]: null }, msg: `${PNAME[nai]}の金額を入れてください。` };
+  const rest = total - hoka.reduce((n, k) => n + o.pays[k], 0);
+  if (rest < 0) return { ...o, pays: { ...o.pays, [o.y]: null }, nokori: rest, msg: `支払いが ¥${(-rest).toLocaleString('ja-JP')} 多いです。`, aka: true };
+  o.pays[o.y] = rest; o.nokori = 0;
+  if (!rest) return { ...o, msg: `${PNAME[o.y]}は0円です。使わないなら外してください。` };
+  if (!o.pays.genkin) return { ...o, ok: true };
+  o.azukari = kara(azu) ? null : num(azu);
+  if (o.azukari === null) return { ...o, msg: kara(azu) ? 'お預かりを入れてください。' : 'お預かりの金額を確かめてください。', aka: !kara(azu) };
+  if (o.azukari < o.pays.genkin) return { ...o, msg: 'お預かりが足りません。', aka: true };
+  return { ...o, ok: true, otsuri: o.azukari - o.pays.genkin };
+}
+// 会計しようとしている予約が、今も会計できるか。保存の時も画面も、この1本で見る。moto＝開いた時の予約
+export function yoyakuDou(st, a, today) {
+  const b = st.bookings.find((x) => x.id === a.bookingId), no = (kind, msg) => ({ kind, msg });
+  if (!b || b.kind !== 'cust') return no('nai', 'この予約は見つかりません。');
+  if (paid(st, b.id)) return no('sumi', '会計済みです。');
+  if (!LIVE.includes(b.status)) return no('nai', '取り消し・来なかった の予約は会計できません。');
+  if (b.date > today) return no('nai', '明日からの予約は、まだ会計できません。');
+  if (a.moto && ['staffId', 'menuId', 'custId'].some((k) => (b[k] || null) !== (a.moto[k] || null))) return no('kawari', '予約が変わりました。会計を開き直してください。');
+  return null;
 }
 
 // 入力を、残す物と同じ形に整える（押し直しを比べる・計算する・残すのは、全部この値）
@@ -71,10 +109,8 @@ export function finishSale(st, a) { // a.today・a.now は store.run が保存�
   let b = null;
   if (v.bookingId) {
     b = st.bookings.find((x) => x.id === v.bookingId);
-    if (!b || b.kind !== 'cust') return ng('この予約は見つかりません。');
-    if (paid(st, b.id)) return ng('会計済みです。');
-    if (!LIVE.includes(b.status)) return ng('取り消し・来なかった の予約は会計できません。');
-    if (b.date > a.today) return ng('明日からの予約は、まだ会計できません。');
+    const d = yoyakuDou(st, { bookingId: v.bookingId, moto: a.moto }, a.today);
+    if (d) return ng(d.msg);
     if (b.staffId !== v.staffId || v.lines.some((l) => l.src === 'bk' && l.menuId !== b.menuId)) return ng('予約が変わりました。会計を開き直してください。');
     if (b.custId && b.custId !== v.custId) return ng('予約のお客さまと違います。会計を開き直してください。');
   }
