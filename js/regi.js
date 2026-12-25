@@ -97,6 +97,15 @@ function seiri(a) {
 const kagi = (s) => JSON.stringify([s.bookingId, s.custId, s.staffId, PAYS.map((k) => s.pays[k]), s.azukari,
   s.lines.map((l) => (l.src === 'fee' || l.src === 'disc' ? [l.src, l.name, l.price, l.kbn, l.qty, l.staffId] : [l.src, l.menuId, l.qty, l.staffId]))]);
 
+// 予約なしの会計をする時に当たる、今日のまだ会計していない予約。betsu＝「別の会計にする」と押した予約。読めない betsu は [] ＝当たる側
+export function ataru(st, { custId, betsu, today }) {
+  const yoi = Array.isArray(betsu) ? betsu : [];
+  return st.bookings.filter((b) => b.kind === 'cust' && b.date === today && LIVE.includes(b.status) && !paid(st, b.id) && (!b.custId || b.custId === custId) && !yoi.includes(b.id)).sort((p, q) => p.start - q.start);
+}
+// 予約の会計の時に知らせる、予約なしの会計（予約の日から今日まで）。違う名前どうしの時だけ出さない。止めるのには使わない
+export function nashi(st, b, today) {
+  return b ? st.sales.filter((s) => !s.bookingId && b.date <= s.date && s.date <= today && (!s.custId || !b.custId || s.custId === b.custId)) : [];
+}
 export function finishSale(st, a) { // a.today・a.now は store.run が保存の時に取り直した時計
   const n = seiri(a);
   if (!n.ok) return n;
@@ -140,6 +149,7 @@ export function finishSale(st, a) { // a.today・a.now は store.run が保存�
   if (a.shown !== g.total) return ng('金額が変わりました。合計を確かめてください。', 'lines');
   const c = calc(lines, v.pays, v.azukari);
   if (!c.ok) return c;
+  if (!b && ataru(st, { custId: v.custId, betsu: a.betsu, today: a.today }).length) return { ...ng('今日の予約があります。予約の会計にするか、別の会計にするかを選んでください。'), kind: 'yoyaku' };
 
   if (b) { b.status = 'kita'; if (!b.custId) b.custId = v.custId; }
   st.sales.push({ id: v.id, type: 'uri', date: a.today, time: a.now, bookingId: v.bookingId, custId: v.custId, custName: cust?.name ?? '', staffId: tantou.id, staffName: tantou.name, lines, total: c.total, tax: c.tax, pays: v.pays, azukari: v.azukari, otsuri: c.otsuri, waribiki });

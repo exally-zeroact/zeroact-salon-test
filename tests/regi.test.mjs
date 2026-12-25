@@ -1,7 +1,7 @@
 // 会計の決まりに、手で書いた期待値を当てる（定め＝docs/regi-1.md・regi-1b.md）
 import assert from 'node:assert/strict';
 import { apply, addDays } from '../js/ops.js';
-import { calc, goukei, daySales, mikomi, okSale, tantouUri, oshita, shiharai, yoyakuDou } from '../js/regi.js';
+import { calc, goukei, daySales, mikomi, okSale, tantouUri, oshita, shiharai, yoyakuDou, ataru, nashi as nashiNo } from '../js/regi.js';
 import { sample } from '../js/sample.js';
 let n = 0, all = 0; const t = async (name, f) => { all++; try { await f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const D = '2027-03-17', D2 = '2027-03-18'; // 水・木
@@ -156,5 +156,21 @@ await t('割引の設定＝無ければ前の値・知らない値は断る・�
   assert.equal(run(s, nashi({ id: 'u9' })).sales[1].waribiki, 'mise'); for (const x of ['', 'zz', 1]) no(base(), { ...h, waribiki: x }, /だれの売上/, null, sv);
 });
 await t('見本の会計は全部、担当ごとの和が合計と合う', () => { for (const x of sample(D, 800).sales) { const r = tantouUri(x); assert.ok(r.ok); assert.equal(Object.values(r.staff).reduce((p, q) => p + q, r.mise), x.total); } });
-if (n !== 24 || all !== 24) process.exitCode = 1;
-console.log(`会計の決まり ${n}/24`);
+// レジ2a3：二重にもらわない守り
+const OIL = (o) => nashi({ id: 'n1', custId: 'c1', lines: [M()], pays: { card: 3300 }, shown: 3300, ...o });
+const yoy = (s, a) => { const r = apply(s, 'finishSale', a); assert.equal(r.ok, false); assert.equal(r.kind, 'yoyaku'); assert.match(r.msg, /今日の予約があります/); assert.equal(s.sales.length, 0); };
+await t('予約なしの会計は、選んだ人か名前なしの今日の予約が在れば断る', () => { yoy(base(), OIL()); yoy(base(bk({ status: 'kita' })), OIL()); for (const c of [null, '', undefined]) { yoy(base(bk({ custId: c })), OIL()); yoy(base(bk({ custId: c })), OIL({ custId: null })); } });
+await t('別の会計にすると言えば通り、後から足された予約でまた断る', () => { const s = run(base(), OIL({ betsu: ['k1'] })); assert.equal(s.sales.length, 1); assert.equal(s.sales[0].total, 3300); assert.equal('betsu' in s.sales[0], false); assert.equal(s.bookings[0].status, 'yoyaku'); yoy(base(bk(), bk({ id: 'k2', start: 960 })), OIL({ betsu: ['k1'] })); });
+await t('読めない「別の会計」は断る側', () => { for (const x of ['k1', {}, null, undefined, [null]]) yoy(base(), OIL({ betsu: x })); });
+await t('当たらない予約では断らない', () => { for (const o of [{ kind: 'block', custId: null }, { date: '2027-03-16' }, { date: D2 }, { status: 'torikeshi' }, { status: 'konai' }, { custId: 'c2' }]) assert.equal(run(base(bk(o)), OIL()).sales.length, 1, JSON.stringify(o)); assert.equal(run(base(), OIL({ custId: null })).sales.length, 1); assert.equal(run(run(base(), uri()), OIL()).sales.length, 2); });
+await t('同じ会計の押し直しは、後から予約が足されていても1件', () => { const s = run(base(bk({ custId: 'c2' })), OIL()); s.bookings.push(bk({ id: 'k9' })); const r = apply(s, 'finishSale', OIL()); assert.ok(r.ok && r.dup); assert.equal(s.sales.length, 1); });
+await t('予約の会計は、同じ人の別の今日の予約が在っても通る', () => { assert.equal(run(base(bk(), bk({ id: 'k2', start: 960 })), uri()).sales.length, 1); });
+await t('当たる予約は時刻の順', () => { assert.deepEqual(ataru(base(bk({ id: 'x', start: 960 }), bk({ id: 'y', start: 660, custId: null })), { custId: 'c1', today: D }).map((b) => b.id), ['y', 'x']); });
+await t('予約の会計で、予約の日から今日までの予約なしの会計を知らせる', () => {
+  const g = (bd, bc, sd, sc, o) => nashiNo({ sales: [{ id: 's', bookingId: null, date: sd, custId: sc, ...o }] }, bk({ date: bd, custId: bc }), D).length;
+  assert.equal(g(D, 'c1', D, null), 1); assert.equal(g(D, null, D, 'c2'), 1); assert.equal(g(D, 'c1', D, 'c1'), 1); assert.equal(g(D, 'c1', D, 'c2'), 0);
+  assert.equal(g('2027-03-15', 'c1', '2027-03-16', 'c1'), 1); assert.equal(g('2027-03-16', 'c1', '2027-03-16', 'c1'), 1); assert.equal(g('2027-03-16', 'c1', D, null), 1);
+  assert.equal(g('2027-03-16', 'c1', '2027-03-15', 'c1'), 0); assert.equal(g(D, 'c1', D2, 'c1'), 0); assert.equal(g(D, 'c1', D, 'c1', { bookingId: 'k5' }), 0); assert.deepEqual(nashiNo({ sales: [] }, undefined, D), []);
+});
+if (n !== 32 || all !== 32) process.exitCode = 1;
+console.log(`会計の決まり ${n}/32`);
