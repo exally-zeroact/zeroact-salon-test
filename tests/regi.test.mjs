@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { hiKata, tsukiKei } from '../js/regi.js';
 import { apply, addDays } from '../js/ops.js';
-import { henkinKami, ireNaoseru, henRireki, yameHajime, yameMiru, yameOsu, henHajime, henErabu, henKata, henYen, henMiru, henOsu, henkinMise, betsuNoHenkin, henkinYomenai, henkinKazu, kaeseruKata, henkinOf, henkinWake, henkinWari, kaeseru, nokoruGaku, hiTantou, kawari, atoIchiran, hiNoKaikei, calc, goukei, daySales, mikomi, okSale, tantouUri, oshita, shiharai, yoyakuDou, ataru, kouho, nashi as nashiNo, reshito, inshi, misesha, dashinaoseru, modoseru, hazuseru, ryoshuDaseru, tadashiHajime, ryoshuKami, ryoshuNai, ryogakuOf, naosu, madoHajime, madoTan, madoPay, madoMiru, madoOsu, madoTasu, madoAkeru, madoYame, madoIre, madoWakeru, madoKosu, madoHiku, madoModosu, madoBetsu, naoshiOf, kichin, finishSale, ryoshuMae, toki, ryoshuGaku } from '../js/regi.js';
+import { shimeZumi, henkinKami, ireNaoseru, henRireki, yameHajime, yameMiru, yameOsu, henHajime, henErabu, henKata, henYen, henMiru, henOsu, henkinMise, betsuNoHenkin, henkinYomenai, henkinKazu, kaeseruKata, henkinOf, henkinWake, henkinWari, kaeseru, nokoruGaku, hiTantou, kawari, atoIchiran, hiNoKaikei, calc, goukei, daySales, mikomi, okSale, tantouUri, oshita, shiharai, yoyakuDou, ataru, kouho, nashi as nashiNo, reshito, inshi, misesha, dashinaoseru, modoseru, hazuseru, ryoshuDaseru, tadashiHajime, ryoshuKami, ryoshuNai, ryogakuOf, naosu, madoHajime, madoTan, madoPay, madoMiru, madoOsu, madoTasu, madoAkeru, madoYame, madoIre, madoWakeru, madoKosu, madoHiku, madoModosu, madoBetsu, naoshiOf, kichin, finishSale, ryoshuMae, toki, ryoshuGaku } from '../js/regi.js';
 import { sample } from '../js/sample.js';
 let n = 0, all = 0; const t = async (name, f) => { all++; try { await f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const D = '2027-03-17', D2 = '2027-03-18'; // 水・木
@@ -1161,6 +1161,17 @@ await t('3b3a 乱数：行の増減でも、通した物は必ず保存でき、
     }
     const a = structuredClone(h); a.sales[0].smn = -1; assert.equal(hiKata(a, D3).msg, '読めない会計があります。');
   });
+  await t('締めた後の会計のお金を変える時だけ、日締めが済んでいると出す（docs/regi-4c1.md）', () => {
+    const IK = (date) => ({ date }), KE = (date) => ({ date, torikeshi: {} }), G5 = { genkin: 5500 }, C5 = { card: 5500 };
+    const Z = (pays, shime, o, smn) => { const st = E3({ card: 16500 }); Object.assign(st.sales[0], { lines: [{ ...st.sales[0].lines[0], price: 5500, qty: 1 }], total: 5500, tax: 500, pays: PY(pays), azukari: pays.genkin ? 5500 : null, otsuri: pays.genkin ? 0 : null }); st.shime = shime; if (smn !== undefined) st.sales[0].smn = smn; else delete st.sales[0].smn; const { m, d } = madoHajime(st, st.sales[0].id), r = madoMiru(st, m, { ...d, ...o }); return [shimeZumi(st, m, r), r.kotowari === null]; };
+    const M14 = [IK('2027-03-14')], CA = { on: ['card'], azu: '' }, QR = { on: ['qr'], azu: '' };
+    assert.deepEqual(Z(G5, M14, CA), ['2027-03-14', true]); assert.deepEqual(Z(G5, M14, CA, 0), ['2027-03-14', true]); assert.deepEqual(Z(C5, M14, QR), ['2027-03-14', true]); assert.deepEqual(Z(C5, M14, { p0: '6600' }), ['2027-03-14', true]); assert.deepEqual(Z({ qr: 5500 }, M14, { p0: '6600' }), ['2027-03-14', true]);
+    assert.deepEqual(Z(G5, M14, { main: 'b' }), [null, true]); assert.deepEqual(Z(G5, M14, {}), [null, true]); assert.deepEqual(Z(G5, M14, { azu: '6000' }), [null, true]); // 担当だけ・そのまま・お預かりだけ
+    assert.deepEqual(Z(G5, [], CA), [null, true]); assert.deepEqual(Z(G5, [KE('2027-03-14')], CA), [null, true]); assert.deepEqual(Z(G5, M14, CA, 1), [null, true]); // 締め0件・取り消した後・締めた後の会計
+    assert.deepEqual(Z(G5, [KE('2027-03-14'), IK('2027-03-15'), IK('2027-03-16')], CA), ['2027-03-15', true]); assert.deepEqual(Z(G5, [IK('2027-03-14'), IK('2027-03-15')], CA, 1), ['2027-03-15', true]);
+    for (const g of ['', '6000']) assert.deepEqual(Z(G5, M14, { on: ['genkin', 'card'], g_card: g }), [null, false]); // カードの額が空・合計を超えた
+    for (const k of [{}, null, { date: 'x' }]) assert.deepEqual(Z(G5, [k], CA), ['', true]); // 壊れた締めも、済んでいる側
+  });
 }
-if (n !== 147 || all !== 147) process.exitCode = 1;
-console.log(`会計の決まり ${n}/147`);
+if (n !== 148 || all !== 148) process.exitCode = 1;
+console.log(`会計の決まり ${n}/148`);

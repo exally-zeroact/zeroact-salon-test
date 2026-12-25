@@ -1,6 +1,6 @@
 // レジの画面（定め＝docs/regi-2a.md・regi-2a2.md・予約なしは regi-2a3g.md）。計算と断りは regi.js だけ＝ここでは足し引きしない。
 // x＝app.js から借りる物（中身 S・窓 P は替わるので、毎回 x.S() で取る）
-import { atoIchiran, goukei, shiharai, oshita, calc, yoyakuDou, ataru, nashi, okSale, paid, kbnOf, PNAME, kouho, reshito, inshi, misesha, tsukau, dashinaoseru, modoseru, hazuseru, ryoshuOf, ryoshuDaseru, ryoshuNai, ryoshuKami, ryoshuGaku, ryogakuOf, ryoshuMae, naoshiOf, toki, hiNoKaikei, madoHajime, madoTan, madoPay, madoMiru, madoOsu, madoTasu, madoAkeru, madoYame, madoIre, madoWakeru, madoKosu, madoHiku, madoModosu, madoBetsu, henkinMise, henkinKami, betsuNoHenkin, henkinYomenai, gname, henHajime, ireNaoseru, henErabu, henKata, henYen, henMiru, henOsu, henkinKazu, henRireki, yameHajime, yameMiru, yameOsu, itsuKiku, erabiHajime, erabiOsu } from './regi.js';
+import { atoIchiran, goukei, shiharai, oshita, calc, yoyakuDou, ataru, nashi, okSale, paid, kbnOf, PNAME, kouho, reshito, inshi, misesha, tsukau, dashinaoseru, modoseru, hazuseru, ryoshuOf, ryoshuDaseru, ryoshuNai, ryoshuKami, ryoshuGaku, ryogakuOf, ryoshuMae, naoshiOf, toki, hiNoKaikei, madoHajime, madoTan, madoPay, madoMiru, madoOsu, shimeZumi, madoTasu, madoAkeru, madoYame, madoIre, madoWakeru, madoKosu, madoHiku, madoModosu, madoBetsu, henkinMise, henkinKami, betsuNoHenkin, henkinYomenai, gname, henHajime, ireNaoseru, henErabu, henKata, henYen, henMiru, henOsu, henkinKazu, henRireki, yameHajime, yameMiru, yameOsu, itsuKiku, erabiHajime, erabiOsu } from './regi.js';
 import { num, raku, kaneji, md, hm, nameOf, isDate, telKey, resiOf, addDays, dow } from './ops.js';
 import { namae } from './raiten.js';
 const KEY = 'salon-kaikei', KS = Object.entries(PNAME), MACHI = 800;
@@ -259,11 +259,13 @@ ${suru}<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao &&
   };
   const nkawaru = (r) => r.kotowari ? `<p>${esc(r.kotowari)}</p>` : r.onaji ? '<p>まだ変わっていません。</p>' : r.kawari ? r.kawari.map((k) => `<b>${kajiH(k)}</b>`).join('') : '<p>変わる所を出せません。</p>';
   const nashiAzu = (r) => r.total !== null && r.s.pays.genkin === 0; // 現金を使わない時だけ、お預かりをしまう
+  const zumi = (m, r) => { const h = shimeZumi(x.S(), m, r); return h === null ? '' : `この会計は、${h ? tsukihi(h) + 'の' : ''}日締めが済んでいます。打ち間違いを直す時だけ、このまま進んでください。今お金を受け取った時は新しい会計で、返した時は返金で入れてください。`; };
   function nao() { // 打っている欄を作り直さずに、額と字だけを変える
     const { m, d } = x.P(), r = madoMiru(x.S(), m, d);
     set('kn-kei', yen(r.total)); set('kn-y', yen(r.s.y ? r.s.pays[r.s.y] : null)); set('kn-nokori', yen(r.s.nokori)); set('kn-otsuri', yen(r.s.otsuri));
     el('kn-pay').hidden = r.total === 0; if (el('kn-azu')) el('kn-azu').hidden = nashiAzu(r);
     el('kn-kawaru').innerHTML = nkawaru(r); el('kn-kami').hidden = !r.kami;
+    const z = el('kn-shime'); if (z) { z.textContent = zumi(m, r); z.hidden = !z.textContent; } // 「まだ保存していません」の間は欄が無い
   }
   const naoMado = () => {
     const P = x.P(), { m, d } = P, { moto } = m, r = madoMiru(x.S(), m, d), na = gname(m, d), iru = d.gyo.filter((g) => !g.hazu), hitori = d.gyo.length === 1 && iru.length === 1 && iru[0].src !== 'disc';
@@ -278,7 +280,7 @@ ${suru}<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao &&
       + (d.on.includes('genkin') ? `<div id="kn-azu" class="kz" ${nashiAzu(r) ? 'hidden' : ''}>${kr('<label for="f-azu">お預かり</label>', kane('azu', 'お預かり'))}${kr('<span>おつり</span>', `<b id="kn-otsuri">${yen(r.s.otsuri)}</b>`)}</div>` : '') + '</div>'
       + `<div class="knk"><p class="mut">変わる所</p><div id="kn-kawaru" aria-live="polite">${nkawaru(r)}</div></div>`
       + fl('直す訳', era(Object.entries(WNAME), d.wake, 'wake')) + fl('直した人', era(x.S().staff.filter((s) => !s.del).map((s) => [s.id, s.name]), d.naoHito, 'naoHito'))
-      + `<div id="kn-kami" ${r.kami ? '' : 'hidden'}>${KAESU(moto)}</div>${hrire(moto)}${x.yoko() ? '' : hiri(moto)}`, `<p class="mut">前の内容と、直した人・時刻が残ります。</p>${btn('この内容に直す', 'knaosu', {}, 'k big')}`];
+      + `<div id="kn-kami" ${r.kami ? '' : 'hidden'}>${KAESU(moto)}</div>${hrire(moto)}${x.yoko() ? '' : hiri(moto)}`, `<p class="mut">前の内容と、直した人・時刻が残ります。</p><p id="kn-shime" class="note" role="status" ${zumi(m, r) ? '' : 'hidden'}>${zumi(m, r)}</p>${btn('この内容に直す', 'knaosu', {}, 'k big')}`];
   };
   /* 返金する窓（定め＝docs/regi-3d2b.md）。数と断りは regi.js の henMiru だけ。出した日と設定 mita を p.mieta に置き、押した時に渡す */
   const HKATA = [['card', 'カードに戻す'], ['qr', 'QRに戻す'], ['point', 'ポイントで戻す'], ['genkin', '現金で返す']], HWAKE = [['henpin', '商品の返品'], ['gaku', '金額違い'], ['hoka', 'ほか']];

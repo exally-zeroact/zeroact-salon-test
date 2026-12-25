@@ -360,6 +360,12 @@ export function madoMiru(st, m, d) {
   const kami = total !== moto.total || s.azukari !== moto.azukari || PAYS.some((k) => s.pays[k] !== moto.pays[k]) || kamiGyo(l) !== kamiGyo(moto.lines);
   return { a, total, s, kotowari: n.ok ? null : n.msg, onaji, kami, kawari: !n.ok ? null : onaji ? [] : kawari(moto, { ...moto, ...n.ato8 }) };
 }
+// 締めた後の会計のお金を変える時の知らせ（定め＝docs/regi-4c1.md）。null＝出さない。答え＝最初の生きた締めの日（読めない日は ''）。r＝今の madoMiru の答え。会計の回 smn は開いた時の写しでなく今の中身で見る
+export function shimeZumi(st, m, r) {
+  if (r.kotowari !== null || !['genkin', 'card', 'qr'].some((k) => r.s.pays[k] !== m.moto.pays[k])) return null;
+  const s = st.shime.slice(st.sales.find((v) => v.id === m.moto.id).smn ?? 0).find((v) => v?.torikeshi === undefined);
+  return s === undefined ? null : isDate(s?.date) ? s.date : '';
+}
 export const madoOsu = (r, d) => r.kotowari ?? (r.onaji ? ONAJI : !r.kawari ? '変わる所を出せません。' : !d.naoHito ? HITO : !WAKE.includes(d.wake) ? DOUSHITE : null);
 // 今の設定から作る店の写し。会計と出し直しで同じ1本。toroku は null＝登録の有無が未設定・''＝なし。設定が読めなければ null
 export function misesha(shop) {
