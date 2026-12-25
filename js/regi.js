@@ -77,7 +77,7 @@ export function yoyakuDou(st, a, today) {
 }
 
 // 料金と割引の名前の整え方。会計と直しで同じ1本
-const NAGAI = '名前は30字までで入れてください。', namae = (l) => String(l.name ?? '').trim() || (l.src === 'fee' ? '追加料金' : '割引');
+const KESHITA = '消したメニューです。選び直してください。', NAGAI = '名前は30字までで入れてください。', namae = (l) => String(l.name ?? '').trim() || (l.src === 'fee' ? '追加料金' : '割引');
 // 入力を、残す物と同じ形に整える（押し直しを比べる・計算する・残すのは、全部この値）
 function seiri(a) {
   if (typeof a.id !== 'string' || !a.id) return ng('会計を開き直してください。');
@@ -243,7 +243,8 @@ export function naoshita(st, s, ato, a) {
       if (!x) return ng(GYOU, 'lines');
     } else if (l.src === 'menu') {
       const m = st.menus.find((y) => y.id === l.menuId && !y.del);
-      if (!m) return ng('消したメニューです。選び直してください。', 'lines');
+      if (!m) return ng(KESHITA, 'lines');
+      if ((l.name !== undefined && l.name !== m.name) || (l.kbn !== undefined && l.kbn !== kbnOf(m))) return ng(`${l.name ?? m.name}の名前か種類が変わっています。その行を外して、足し直してください。`, 'lines'); // 窓で見せた字と違う物を保存しない
       x = { src: 'menu', menuId: m.id, kbn: kbnOf(m), name: m.name, rate: 10 };
     } else if (l.src === 'fee' || l.src === 'disc') {
       const name = namae(l);
@@ -263,7 +264,8 @@ export function naoshita(st, s, ato, a) {
   if (a.shown !== c.total) return ng('金額が変わりました。もう一度確かめてください。', 'lines');
   return { ok: true, ato8: { staffId: t.id, staffName: t.name, lines, total: c.total, tax: c.tax, pays: Object.fromEntries(PAYS.map((k) => [k, a.pays[k]])), azukari: a.azukari, otsuri: c.otsuri } };
 }
-// 直す窓（定め＝docs/regi-3b2a.md）。m＝開いた時の写し・d＝打つ値（字）。保存に渡す値を作るのは madoMiru だけ
+const TOCHUU = { ire: '', nm: '', yn: '', kb: '' }; // 足す途中の割引・料金。普段は空
+// 直す窓（定め＝docs/regi-3b2a.md・行の増減は regi-3b3a.md）。m＝開いた時の写し・d＝打つ値（字）。保存に渡す値を作るのは madoMiru だけ
 export function madoHajime(st, id) {
   const y = naoseru(st, id);
   if (!y.ok) return y;
@@ -272,6 +274,8 @@ export function madoHajime(st, id) {
   const on = PAYS.filter((k) => moto.pays[k]), d = { main: moto.staffId, on, azu: moto.azukari === null ? '' : String(moto.azukari), naoHito: ima.length === 1 ? ima[0].id : '', wake: '' };
   for (const k of PAYS) d['g_' + k] = on.includes(k) && k !== yaku(on) ? String(moto.pays[k]) : '';
   moto.lines.forEach((l, i) => { d['p' + i] = String(Math.abs(l.price)); d['t' + i] = l.src === 'disc' || l.staffId === moto.staffId ? '' : l.staffId; });
+  d.gyo = moto.lines.map((l, i) => ({ i, ban: i, kara: i, src: l.src, menuId: l.menuId, kbn: l.kbn, name: l.name, qty: l.qty, hazu: false }));
+  Object.assign(d, TOCHUU);
   return { ok: true, m: { moto, kazu: y.ato.length, mai: y.mai, hito, betsu: moto.lines.length > 1 || moto.lines.some((l) => l.src !== 'disc' && l.staffId !== moto.staffId) }, d };
 }
 export const madoTan = (d, i) => d['t' + i] || d.main; // 行の担当。空＝会計の担当と同じ
@@ -279,14 +283,65 @@ export function madoPay(d, k) {
   const o = oshita(d.on, Object.fromEntries(PAYS.map((x) => [x, d['g_' + x]])), k);
   return { ...d, on: o.on, ...Object.fromEntries(PAYS.map((x) => ['g_' + x, o.gaku[x] ?? ''])), azu: o.on.includes('genkin') ? d.azu : '' };
 }
+// 行の増減（定め＝docs/regi-3b3a.md）。d.gyo＝窓の行。i が開いた時の行の数以上なら足した行・kara＝分ける前の行
+const iru = (d) => d.gyo.filter((g) => !g.hazu), TOCHU = '足す途中の行が在ります。足すか、やめるかを選んでください。', GYO50 = '行は50までです';
+const kaeru = (d, i, o) => ({ ...d, gyo: d.gyo.map((g) => (g.i === i ? { ...g, ...o } : g)) });
+function fuyasu(d, o, p, t, ato) { // ato＝この行のすぐ下。無ければ末
+  if (iru(d).length >= 50) return ng(GYO50);
+  const i = Math.max(...d.gyo.map((g) => g.i)) + 1, gyo = [...d.gyo], doko = ato === undefined ? gyo.length : gyo.findIndex((g) => g.i === ato) + 1;
+  gyo.splice(doko, 0, { ban: null, kara: i, menuId: null, qty: 1, hazu: false, ...o, i });
+  return { ok: true, d: { ...d, gyo, ['p' + i]: p, ['t' + i]: t } };
+}
+export function madoTasu(st, d, menuId) {
+  if (d.ire) return ng(TOCHU);
+  const m = st.menus.find((v) => v.id === menuId && !v.del);
+  return m ? fuyasu(d, { src: 'menu', menuId: m.id, kbn: kbnOf(m), name: m.name }, int(m.price, 0, MAX) ? String(m.price) : '', '') : ng(KESHITA);
+}
+export const madoAkeru = (d, src) => (d.ire ? d : { ...d, ...TOCHUU, ire: src, kb: 'sejutsu' });
+export const madoYame = (d) => ({ ...d, ...TOCHUU });
+export function madoIre(d) {
+  if (!['disc', 'fee'].includes(d.ire)) return ng('会計の行を確かめてください。');
+  const name = namae({ src: d.ire, name: d.nm }), yen = num(d.yn);
+  if (!int(yen, 1, MAX)) return ng('金額を1円以上で入れてください。');
+  if (name.length > 30) return ng(NAGAI);
+  return fuyasu(madoYame(d), { src: d.ire, kbn: d.kb, name }, String(yen), '');
+}
+export function madoWakeru(d, i) { // 2個以上から1個を、すぐ下の行へ。元の額・名前のまま
+  const g = iru(d).find((v) => v.i === i);
+  if (g?.src !== 'menu' || g.qty < 2) return { ok: true, d };
+  return fuyasu(kaeru(d, i, { qty: g.qty - 1 }), { ...g, qty: 1 }, d['p' + i], d['t' + i], i);
+}
+export function madoKosu(d, i, n) {
+  const g = iru(d).find((v) => v.i === i);
+  return g?.src === 'menu' && int(g.qty + n, 1, 99) ? kaeru(d, i, { qty: g.qty + n }) : d;
+}
+export const madoBetsu = (m, d) => m.betsu || d.gyo.some((g) => g.i >= m.moto.lines.length || (!g.hazu && g.src !== 'disc' && madoTan(d, g.i) !== d.main));
+const soroeru = (m, d) => (madoBetsu(m, d) ? d : { ...d, ...Object.fromEntries(d.gyo.filter((g) => d['t' + g.i] === d.main).map((g) => ['t' + g.i, ''])) }); // 見えなくなった担当が、後から効かない
+export function madoHiku(m, d, i) {
+  if (i < m.moto.lines.length) return soroeru(m, kaeru(d, i, { hazu: true }));
+  const { ['p' + i]: _p, ['t' + i]: _t, ...n } = d;
+  return soroeru(m, { ...n, gyo: d.gyo.filter((g) => g.i !== i) });
+}
+export const madoModosu = (m, d, i) => (iru(d).length >= 50 ? ng(GYO50) : { ok: true, d: soroeru(m, kaeru(d, i, { hazu: false })) });
+// 紙に出る行。順と担当は見ない
+const kamiGyo = (l) => {
+  const kazu = new Map();
+  for (const x of l) { const k = JSON.stringify([x.name, x.kbn, ['disc', 'fee'].includes(x.src) ? x.src : '', x.price]); kazu.set(k, (kazu.get(k) ?? 0) + x.qty); }
+  return JSON.stringify([...kazu].sort((a, b) => (a[0] < b[0] ? -1 : 1)));
+};
 export function madoMiru(st, m, d) {
-  const { moto } = m, y = naoseru(st, moto.id, m);
-  const lines = moto.lines.map((l, ban) => { const n = num(d['p' + ban]); return { ban, qty: l.qty, price: n !== null && l.src === 'disc' ? -n : n, staffId: l.src === 'disc' ? null : madoTan(d, ban) }; });
-  const g = goukei(moto.lines.map((l, i) => ({ ...l, price: lines[i].price }))), total = g.ok ? g.total : null;
+  const { moto } = m, y = naoseru(st, moto.id, m), l = [];
+  for (const g of iru(d)) {
+    const n = num(d['p' + g.i]), disc = g.src === 'disc', price = n !== null && disc ? -n : n, staffId = disc ? null : madoTan(d, g.i);
+    const a = l.find((x) => x.kara === g.kara && x.price === price && x.staffId === staffId); // 分けただけの行は1行に戻す
+    if (a) a.qty += g.qty; else l.push({ ...g, price, staffId });
+  }
+  const lines = l.map(({ ban, src, menuId, kbn, name, qty, price, staffId }) => ({ ...(ban === null ? { src, menuId, kbn, name } : { ban }), qty, price, staffId }));
+  const g = !l.length ? ng('行を1つは残してください。') : goukei(l), total = g.ok ? g.total : null;
   const s = shiharai(total, d.on, Object.fromEntries(PAYS.map((k) => [k, d['g_' + k]])), d.azu);
   const a = { id: moto.id, kazu: m.kazu, mai: m.mai, hitoId: d.naoHito, wake: d.wake, staffId: d.main, lines, pays: s.pays, azukari: s.azukari, shown: total };
-  const n = !y.ok ? y : !g.ok ? g : !s.ok ? s : naoshita(st, y.s, y.ato, a), onaji = n.ok && onajiYatsu(moto, n.ato8);
-  const kami = total !== moto.total || s.azukari !== moto.azukari || PAYS.some((k) => s.pays[k] !== moto.pays[k]) || lines.some((l, i) => l.price !== moto.lines[i].price);
+  const n = !y.ok ? y : l.length && d.ire ? ng(TOCHU) : !g.ok ? g : !s.ok ? s : naoshita(st, y.s, y.ato, a), onaji = n.ok && onajiYatsu(moto, n.ato8);
+  const kami = total !== moto.total || s.azukari !== moto.azukari || PAYS.some((k) => s.pays[k] !== moto.pays[k]) || kamiGyo(l) !== kamiGyo(moto.lines);
   return { a, total, s, kotowari: n.ok ? null : n.msg, onaji, kami, kawari: !n.ok ? null : onaji ? [] : kawari(moto, { ...moto, ...n.ato8 }) };
 }
 export const madoOsu = (r, d) => r.kotowari ?? (r.onaji ? ONAJI : !r.kawari ? '変わる所を出せません。' : !d.naoHito ? HITO : !WAKE.includes(d.wake) ? DOUSHITE : null);

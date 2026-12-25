@@ -1,7 +1,7 @@
 // 会計の決まりに、手で書いた期待値を当てる（定め＝docs/regi-1.md・regi-1b.md）
 import assert from 'node:assert/strict';
 import { apply, addDays } from '../js/ops.js';
-import { kawari, atoIchiran, hiNoKaikei, calc, goukei, daySales, mikomi, okSale, tantouUri, oshita, shiharai, yoyakuDou, ataru, kouho, nashi as nashiNo, reshito, inshi, misesha, dashinaoseru, modoseru, ryoshuDaseru, tadashiHajime, ryoshuKami, ryoshuNai, ryogakuOf, naosu, madoHajime, madoTan, madoPay, madoMiru, madoOsu, naoshiOf, kichin, finishSale, ryoshuMae, toki, ryoshuGaku } from '../js/regi.js';
+import { kawari, atoIchiran, hiNoKaikei, calc, goukei, daySales, mikomi, okSale, tantouUri, oshita, shiharai, yoyakuDou, ataru, kouho, nashi as nashiNo, reshito, inshi, misesha, dashinaoseru, modoseru, ryoshuDaseru, tadashiHajime, ryoshuKami, ryoshuNai, ryogakuOf, naosu, madoHajime, madoTan, madoPay, madoMiru, madoOsu, madoTasu, madoAkeru, madoYame, madoIre, madoWakeru, madoKosu, madoHiku, madoModosu, madoBetsu, naoshiOf, kichin, finishSale, ryoshuMae, toki, ryoshuGaku } from '../js/regi.js';
 import { sample } from '../js/sample.js';
 let n = 0, all = 0; const t = async (name, f) => { all++; try { await f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const D = '2027-03-17', D2 = '2027-03-18'; // 水・木
@@ -622,6 +622,97 @@ await t('3b2a 乱数：窓が通した物は必ず保存でき、見せた物と
   }
   assert.ok(tootta > 400 && kotowatta > 400, `${tootta}/${kotowatta}`);
 });
+// 3b3a 行を足す・外す・個数・分ける（定め＝docs/regi-3b3a.md）。ヘアオイル（商品）は3,000円の店
+const OIL = (st) => { const k = structuredClone(st); k.menus.find((v) => v.id === 'ho').price = 3000; return k; };
+const OK = (v) => { assert.equal(v.ok, true, v.msg); return v.d; }, TA = (st, d) => OK(madoTasu(st, d, 'ho')), IR = (d, src, o) => madoIre({ ...madoAkeru(d, src), ...o });
+const OILS = (qty, o) => { const k = OIL({ ...base(), bookings: [] }); k.staff.push({ id: 'c', name: '水野', start: 600, end: 1200, offDow: [] }); return run(k, uri({ bookingId: null, custId: null, lines: [M({ menuId: 'ho', qty, ...o })], pays: { card: 3000 * qty }, azukari: null, shown: 3000 * qty })); };
+const SA = (d) => ({ ...d, naoHito: 'a', wake: 'gaku' }), TOCHU = '足す途中の行が在ります。足すか、やめるかを選んでください。';
+const HOZON = (st, m, d) => { const e = SA(d), q = V(st, m, e); assert.equal(madoOsu(q, e), null); const [v, k] = HO(st, q, e); assert.ok(v.ok, v.msg); return k.sales[0]; };
+await t('3b3a 足す：合計・おつり・担当の売上・割引の分け方', () => {
+  const st = OIL(CASH()), { m, d } = W(st), a = TA(st, d), q = V(st, m, a);
+  assert.deepEqual([q.total, q.s.otsuri, q.kotowari, q.kami, q.onaji], [8500, 1500, null, true, false]); assert.deepEqual(q.a.lines[1], { src: 'menu', menuId: 'ho', kbn: 'shohin', name: 'ヘアオイル', qty: 1, price: 3000, staffId: 'a' });
+  assert.deepEqual(J(q), ['金額 ¥5,500 → ¥8,500', '足した行 null → ヘアオイル（商品） ¥3,000']);
+  assert.deepEqual(tantouUri(HOZON(st, m, a)).staff, { a: 8500 }); assert.deepEqual(tantouUri(HOZON(st, m, { ...a, t1: 'b' })).staff, { a: 5500, b: 3000 });
+  const s2 = CARD([KAT(), KC('b')], 13200), w = W(s2), w1 = OK(IR(w.d, 'disc', { nm: ' 紹介 ', yn: '1320' })), h = HOZON(s2, w.m, w1);
+  assert.deepEqual([h.total, h.lines[2].name, h.lines[2].price, tantouUri(h).staff], [11880, '紹介', -1320, { a: 4950, b: 6930 }]);
+  const f1 = HOZON(s2, w.m, OK(IR(w.d, 'fee', { yn: '1000' }))); assert.deepEqual([f1.total, f1.lines[2].name, f1.lines[2].staffId], [14200, '追加料金', 'a']);
+  const s3 = OIL(CASH()); s3.menus.find((v) => v.id === 'ho').price = 3300; s3.sales[0] = HOZON(st, m, a); delete s3.sales[0].naoshi; // 前に3,000で売った品が今3,300
+  const e = W(s3), e1 = TA(s3, e.d); assert.deepEqual(V(s3, e.m, e1).a.lines.map((l) => l.price), [5500, 3000, 3300]);
+});
+await t('3b3a 個数・外す・戻す', () => {
+  const st = OILS(2), { m, d } = W(st), T = (x) => V(st, m, x).total;
+  assert.deepEqual([T(madoKosu(d, 0, 1)), T(madoKosu(d, 0, -1)), madoKosu(madoKosu(d, 0, -1), 0, -1).gyo[0].qty, madoKosu({ ...d, gyo: [{ ...d.gyo[0], qty: 99 }] }, 0, 1).gyo[0].qty], [9000, 3000, 1, 99]);
+  const kr = V(st, m, { ...madoKosu(d, 0, 1), p0: '2000' }); assert.deepEqual([kr.total, kr.kami], [6000, true]); // 合計は同じでも紙は変わる
+  const s2 = CASH(), w = W(s2), h = madoHiku(w.m, w.d, 0); assert.equal(V(s2, w.m, h).kotowari, '行を1つは残してください。'); assert.equal(V(s2, w.m, h).kawari, null);
+  const md = OK(madoModosu(w.m, h, 0)); assert.equal(JSON.stringify(md), JSON.stringify(w.d)); assert.equal(V(s2, w.m, md).onaji, true);
+  assert.equal(madoKosu(TA(OIL(s2), w.d), 0, 1).gyo[0].qty, 2);
+  const by = run(base(), uri({ pays: { genkin: 5500 }, azukari: 10000 })), y = W(by); assert.deepEqual([y.d.gyo[0].src, madoKosu(y.d, 0, 1)], ['bk', y.d]); // 予約の行は個数なし
+  const c = OK(madoTasu(by, madoHiku(y.m, y.d, 0), 'co')), cr = V(by, y.m, c); assert.deepEqual([cr.total, cr.s.otsuri], [7700, 2300]);
+  const [cv, ck] = HO(by, cr, c); assert.ok(cv.ok, cv.msg); assert.deepEqual(ck.bookings, by.bookings); assert.deepEqual([ck.sales[0].bookingId, ck.sales[0].lines.map((l) => l.name)], ['k1', ['カラー']]);
+  const z = NS([KAT(), { src: 'disc', kbn: 'sejutsu', name: '', price: -5500, qty: 1 }], {}, null, 0), q = W(z); assert.equal(V(z, q.m, madoHiku(q.m, q.d, 1)).kotowari, '支払い方を選んでください。');
+});
+await t('3b3a 分ける：元の額と名前のまま・分けただけなら変わらない', () => {
+  for (const ugoku of [() => {}, (k) => { k.menus.find((v) => v.id === 'ho').del = true; }, (k) => { Object.assign(k.menus.find((v) => v.id === 'ho'), { price: 3300, name: '新しい名' }); }]) {
+    const st = OILS(2); ugoku(st); const { m, d } = W(st), a = OK(madoWakeru(d, 0));
+    assert.deepEqual(a.gyo.map((g) => [g.i, g.ban, g.kara, g.qty]), [[0, 0, 0, 1], [1, 0, 0, 1]]); assert.deepEqual([V(st, m, a).onaji, V(st, m, a).kami], [true, false]);
+    const b = { ...a, t1: 'b' }, q = V(st, m, b); assert.deepEqual([q.total, q.kami], [6000, false]); assert.deepEqual(tantouUri(HOZON(st, m, b)).staff, { a: 3000, b: 3000 });
+    const g = madoHiku(m, b, 0); assert.deepEqual(URI(V(st, m, g).a.lines), { a: 0, b: 3000, c: 0 }); // 元の行を外す→戻す→個数
+    assert.deepEqual(URI(V(st, m, madoKosu(OK(madoModosu(m, g, 0)), 1, 1)).a.lines), { a: 3000, b: 6000, c: 0 }); assert.equal(V(st, m, madoHiku(m, a, 1)).total, 3000);
+  }
+  const s1 = OILS(1), w = W(s1); assert.equal(OK(madoWakeru(w.d, 0)), w.d);
+  const s3 = OILS(3), x = W(s3), y = OK(madoWakeru({ ...OK(madoWakeru(x.d, 0)), p1: '2500' }, 0)); assert.deepEqual(y.gyo.map((g) => g.i), [0, 2, 1]); assert.deepEqual(V(s3, x.m, y).a.lines.map((l) => [l.qty, l.price]), [[2, 3000], [1, 2500]]);
+});
+await t('3b3a 見えない担当・足して外すと元の字', () => {
+  const st = OIL(CASH()), { m, d } = W(st), a = TA(st, d); assert.deepEqual([madoBetsu(m, d), madoBetsu(m, a)], [false, true]);
+  assert.deepEqual(V(st, m, TA(st, a)).a.lines.map((l) => l.qty), [1, 1, 1]); // 別々に足した同じ品は、まとめない
+  assert.equal(JSON.stringify(madoHiku(m, a, 1)), JSON.stringify(d)); const h = madoHiku(m, { ...a, t0: 'a' }, 1); assert.equal(JSON.stringify(h), JSON.stringify(d));
+  assert.deepEqual(URI(V(st, m, { ...h, main: 'b' }).a.lines), { a: 0, b: 5500, c: 0 }); assert.equal(madoBetsu(m, madoHiku(m, { ...a, t0: 'b' }, 1)), true);
+  const k = OK(madoModosu(m, madoHiku(m, madoHiku(m, { ...a, t0: 'a' }, 0), 1), 0)); assert.equal(JSON.stringify(k), JSON.stringify(d));
+});
+await t('3b3a 断り：途中・50行・品が変わった・割引の区分', () => {
+  const st = OIL(CASH()), { m, d } = W(st), i = { ...madoAkeru(d, 'disc'), yn: '500' };
+  assert.deepEqual([i.ire, i.kb, madoAkeru(i, 'fee'), madoTasu(st, i, 'ho'), V(st, m, i).kotowari], ['disc', 'sejutsu', i, { ok: false, msg: TOCHU }, TOCHU]); assert.equal(JSON.stringify(madoYame(i)), JSON.stringify(d));
+  const [vi, ki] = HO(st, V(st, m, { ...d, p0: '' }), SA(d)); assert.equal(vi.ok, false); assert.equal(ki, st);
+  for (const yn of ['', '0', '-5', '1.5', 'x', '10000000']) assert.equal(IR(d, 'disc', { yn }).msg, '金額を1円以上で入れてください。');
+  assert.equal(IR(d, 'fee', { yn: '1', nm: 'あ'.repeat(31) }).msg, '名前は30字までで入れてください。'); assert.equal(IR(d, 'fee', { yn: '1', nm: ' ' + 'あ'.repeat(30) + ' ' }).ok, true); assert.equal(madoIre(d).ok, false);
+  assert.equal(V(st, m, OK(IR(d, 'disc', { yn: '100', kb: 'shohin' }))).kotowari, '割引が、商品の金額より大きくなっています。');
+  let f = d; for (let j = 0; j < 49; j++) f = TA(st, f); const G = '行は50までです';
+  assert.equal(V(st, m, f).total, 5500 + 49 * 3000); assert.deepEqual([madoTasu(st, f, 'ho').msg, IR(f, 'fee', { yn: '1' }).msg, madoWakeru(madoKosu(f, 1, 1), 1).msg], [G, G, G]);
+  const f2 = TA(st, madoHiku(m, f, 0)); assert.equal(madoModosu(m, f2, 0).msg, G);
+  assert.equal(madoTasu(st, d, 'zz').msg, '消したメニューです。選び直してください。'); const nk = structuredClone(st); nk.menus.find((v) => v.id === 'ho').price = null; assert.equal(V(nk, m, TA(nk, d)).kotowari, '金額を確かめてください。');
+  const a = TA(st, d);
+  for (const [o, msg] of [[{ name: '新しい名' }, 'ヘアオイルの名前か種類が変わっています。その行を外して、足し直してください。'], [{ kbn: 'sejutsu' }, 'ヘアオイルの名前か種類が変わっています。その行を外して、足し直してください。'], [{ del: true }, '消したメニューです。選び直してください。']]) {
+    const k = structuredClone(st); Object.assign(k.menus.find((v) => v.id === 'ho'), o); assert.equal(V(k, m, a).kotowari, msg);
+    const [v, n2] = HO(k, V(st, m, a), SA(a)); assert.deepEqual([v.ok, v.msg, n2], [false, msg, k]); // 窓を見た後に変わった
+  }
+});
+await t('3b3a 紙の知らせ', () => {
+  const st = OIL(CASH()), { m, d } = W(st), h = madoHiku(m, d, 0), D5 = (id, p) => ({ ...OK(madoTasu(st, h, id)), p1: p });
+  assert.equal(V(st, m, D5('cut', '5500')).kami, false); assert.equal(V(st, m, D5('co', '5500')).kami, true); // 同じ名・同じ額なら紙は同じ
+  assert.equal(V(st, m, { ...OK(IR(h, 'fee', { nm: 'カット', yn: '5500' })) }).kami, true);
+});
+await t('3b3a 乱数：行の増減でも、通した物は必ず保存でき、紙の知らせは紙と合う', () => {
+  let x = 11; const R = (l) => l[(x = (x * 48271) % 2147483647) % l.length];
+  const KM = (s) => { const v = reshito(s); assert.ok(v.ok, v.msg); return JSON.stringify([v.gyo.map((g) => JSON.stringify(g)).sort(), v.total, v.tax, v.pays, s.azukari, v.otsuri]); };
+  const naka = { tootta: 0, kotowatta: 0, kami: 0, nashi: 0, wakeru: 0 };
+  for (let j = 0; j < 6000; j++) {
+    const st = R([() => OIL(CASH()), () => OILS(3), () => OIL(CARD([KAT(), KC('b')], 13200)), () => OIL(run(base(), uri()))])();
+    const { m, d: d0 } = W(st); let d = SA(d0); const U = (v) => { if (v.ok) d = v.d; };
+    for (let i = 0; i < 6; i++) {
+      const g = R(d.gyo).i, op = R(['tasu', 'ire', 'wake', 'ko', 'hiku', 'modo', 't', 'p', 'main', 'pay']);
+      if (op === 'tasu') U(madoTasu(st, d, R(['cut', 'co', 'ho']))); else if (op === 'ire') U(IR(d, R(['disc', 'fee']), { yn: R(['500', '1100']), kb: R(['sejutsu', 'shohin']) }));
+      else if (op === 'wake') { const mae = d; U(madoWakeru(d, g)); if (d !== mae) naka.wakeru++; } else if (op === 'ko') d = madoKosu(d, g, R([1, -1])); else if (op === 'hiku') d = madoHiku(m, d, g); else if (op === 'modo') U(madoModosu(m, d, g));
+      else if (op === 't' && d.gyo.find((v) => v.i === g).src !== 'disc') d = { ...d, ['t' + g]: R(['a', 'b', 'c']) }; else if (op === 'p') d = { ...d, ['p' + g]: R(['', '500', '3000', '5500']) }; else if (op === 'main') d = { ...d, main: R(['a', 'b', 'c']) }; else if (op === 'pay') d = madoPay(d, R(['card', 'qr']));
+    }
+    if (!madoBetsu(m, d)) for (const g of d.gyo) if (!g.hazu && g.src !== 'disc') assert.equal(madoTan(d, g.i), d.main);
+    const r = V(st, m, d), osu = madoOsu(r, d), [v, k] = HO(st, r, d); if (osu !== null) { naka.kotowatta++; if (r.kotowari) assert.equal(v.ok, false, osu); continue; }
+    naka.tootta++; assert.ok(v.ok, v.msg); const s = k.sales[0], o = { ...s, ...s.naoshi[0].mae }; assert.ok(kichin(s));
+    assert.equal(s.total, d.gyo.reduce((y, g) => (g.hazu ? y : y + (g.src === 'disc' ? -1 : 1) * Number(d['p' + g.i]) * g.qty), 0)); // 窓に見えている額を足した物
+    assert.deepEqual(kawari(o, s), r.kawari); const nk = (z) => JSON.stringify([...new Set(z.lines.map((l) => l.name + l.kbn))].sort());
+    assert.equal(r.kami, KM(o) !== KM(s) || nk(o) !== nk(s)); naka[r.kami ? 'kami' : 'nashi']++;
+  }
+  assert.ok(naka.tootta > 600 && naka.kotowatta > 600 && naka.kami > 300 && naka.nashi > 50 && naka.wakeru > 300, JSON.stringify(naka));
+});
 }
-if (n !== 86 || all !== 86) process.exitCode = 1;
-console.log(`会計の決まり ${n}/86`);
+if (n !== 93 || all !== 93) process.exitCode = 1;
+console.log(`会計の決まり ${n}/93`);
