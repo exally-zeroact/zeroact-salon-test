@@ -560,12 +560,16 @@ const YOMENAI = '読めない返金があります。', HWAKE = ['henpin', 'gaku
 export const DARE = ['tantou', 'mise'], HI = ['kaeshita', 'moto'];
 const itsuDare = (v) => !!v && typeof v === 'object' && isDate(v.date) && int(v.time, 0, 1439) && aru(v.hitoId) && aru(v.hitoName);
 const ikiru = (h) => h.torikeshi === undefined;
-// 取り消しの印の itsu（定め＝docs/regi-4b4.md）：mae＝打ち間違いの直し（お金は動いていない）・ima＝お金が戻った。smn＝取り消した時の締めの数。2つは、両方在るか両方無い
-const ITSU = ['mae', 'ima'], toriOk = (t) => itsuDare(t) && (t.itsu === undefined ? t.smn === undefined : ITSU.includes(t.itsu) && Number.isSafeInteger(t.smn) && t.smn >= 0);
+// 取り消しの印の itsu（定め＝docs/regi-4b4.md）：mae＝打ち間違いの直し（お金は動いていない）・ima＝お金が戻った。smn＝取り消した時の締めの数。2つは、両方在るか両方無い。erabi＝選び直した人と時（docs/regi-4b4b.md）
+const ITSU = ['mae', 'ima'], toriOk = (t) => itsuDare(t) && (t.itsu === undefined ? t.smn === undefined : ITSU.includes(t.itsu) && Number.isSafeInteger(t.smn) && t.smn >= 0) && (t.erabi === undefined || (t.itsu !== undefined && itsuDare(t.erabi)));
 // どちらかを訊くか＝返した日が今日より前か、返した回をもう締めてある。締めの中身は読まない（壊れていても返金は取り消せる）
 export const itsuIru = (st, h, today) => h.date < today || st.shime.slice(h.smn ?? 0).some((r) => r?.torikeshi === undefined);
 // お金が戻った返金。前の回では出たまま・取り消した回に同じ額が戻る。形の読めない会計は henkinWari が先に null を返す
 export const henkinModori = (s) => (henkinKatachi(s) ?? []).filter((h) => h.torikeshi?.itsu === 'ima').map((h) => ({ h, yen: h.gyo.reduce((n, g) => n + g.yen, 0) }));
+// 入れ直し（moto）でつながる返金の全部（元も先も）。この中で、生きた物か ima は1つまで＝同じ返金を2回数えない（定め＝docs/regi-4b4b.md）
+const hajime = (l, i) => (l[i].moto === undefined ? i : hajime(l, l[i].moto));
+const tsunagari = (l, ban) => l.filter((_, i) => hajime(l, i) === hajime(l, ban));
+const modotta = (h) => h.torikeshi?.itsu === 'ima';
 const henkinAru = (s) => (henkinOf(s) ?? []).some(ikiru); // 生きている返金が在るか。読めない物は、呼ぶ前に断る
 const onajiGyo = (a, b) => a.length === b.length && a.every((v, i) => GYO.every((k) => k === 'staffId' || k === 'staffName' || v[k] === b[i][k])); // 担当のほかは同じか
 const tojiLines = (s, ato, h) => (h.nao < ato.length ? ato[h.nao].mae.lines : s.lines); // 返した時の行
@@ -642,7 +646,7 @@ export function henkinSuru(st, a) {
   if (!isDate(a.today) || !int(a.now, 0, 1439)) return ng('この端末の時計を確かめてください。');
   const ire = a.moto !== undefined, mo = ire ? s.henkin?.[a.moto] : null; // 入れ直しは、日・時刻・だれから・どの日からを前の返金から写す＝数が動かない
   if (ire && (!mo || ikiru(mo) || s.henkin.some((h) => h.moto === a.moto))) return ng('入れ直す返金を選び直してください。', 'moto');
-  if (ire && mo.torikeshi.itsu === 'ima') return ng('お金が戻った返金は、入れ直せません。新しい返金を入れてください。', 'moto');
+  if (ire && tsunagari(s.henkin, a.moto).some(modotta)) return ng('お金が戻った返金は、入れ直せません。新しい返金を入れてください。', 'moto');
   const { date, time } = mo ?? { date: a.today, time: a.now }, smn = mo ? mo.smn ?? 0 : st.shime.length;
   if (date < s.date) return ng('会計の日より前の日付です。この端末の時計を確かめてください。');
   const hito = st.staff.find((p) => p.id === a.hitoId && !p.del);
@@ -698,6 +702,29 @@ export function henkinYame(st, a) {
   s.henkin = henkin;
   return { ok: true };
 }
+// 取り消した返金の「お金が戻ったか」を選び直す（定め＝docs/regi-4b4b.md）。取り消した時の回 smn は動かさない。同じ値なら何も変えない
+const ERABINAI = '選び直していません。';
+export function henkinErabi(st, a) { // a＝{id, ban, itsu, hitoId, today, now}
+  const s = st.sales.find((v) => v?.id === a.id);
+  if (!kichin(s)) return ng('この会計は読めません。' + ERABINAI);
+  const l = henkinKatachi(s);
+  if (!l) return ng('返金の控えを読めません。' + ERABINAI);
+  const t = Number.isInteger(a.ban) ? l[a.ban]?.torikeshi : undefined;
+  if (!t?.itsu) return ng('その行がありません。');
+  if (!isDate(a.today) || !int(a.now, 0, 1439)) return ng('この端末の時計を確かめてください。');
+  const hito = st.staff.find((p) => p.id === a.hitoId && !p.del);
+  if (!hito) return ng('替えた人を選んでください。', 'hito');
+  if (!ITSU.includes(a.itsu)) return ng('お金が動いたかを選んでください。', 'itsu');
+  if (a.itsu === t.itsu) return { ok: true };
+  if (a.itsu === 'ima') {
+    const hoka = tsunagari(l, a.ban); // 自分は今 mae なので、当たらない
+    if (hoka.some(ikiru)) return ng('入れ直した返金を、先に取り消してください。');
+    if (hoka.some(modotta)) return ng('入れ直した返金か、元の返金が「お金が戻った」になっています。先に、そちらを選び直してください。');
+  }
+  t.itsu = a.itsu;
+  t.erabi = { date: a.today, time: a.now, hitoId: hito.id, hitoName: hito.name };
+  return { ok: true };
+}
 // 「返す額」1つを、選んだ行へ返せる額の割合で分ける。0円になった行は入れない
 export function henkinWake(s, bans, yen) {
   const l = kaeseru(s);
@@ -736,7 +763,7 @@ export function henkinWari(s) {
 // 入れ直せる返金の番（定め＝docs/regi-3d2e.md）。取り消してあり、まだ入れ直しに使っていない物。今日より後の日付の物は入れ直さない
 export function ireNaoseru(s, today) {
   const l = henkinKatachi(s) ?? [], sumi = new Set(l.map((h) => h.moto));
-  return l.flatMap((h, ban) => (!ikiru(h) && h.torikeshi.itsu !== 'ima' && !sumi.has(ban) && h.date <= today ? [ban] : []));
+  return l.flatMap((h, ban) => (!ikiru(h) && !tsunagari(l, ban).some(modotta) && !sumi.has(ban) && h.date <= today ? [ban] : []));
 }
 // 入れ直しの初めの値。行と額は、今の割り振りが前の行ごとの額と全部同じ時だけ入れる＝違う担当の売上から引かない
 function ireHajime({ m, d }, ire, today) {

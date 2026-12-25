@@ -181,14 +181,14 @@ export function shimeYame(st, a) {
   return { ok: true };
 }
 // 締める前に動いていたお金を、その締めの回へ移す（kai＝st.shime の数 なら今の回へ戻す）。書き換えるのは印 smn だけ
-export function kaiUtsusu(st, a) { // a＝{nani:'uri'|'hen'|'tsu', id, ban（返金が何番目か）, kai}
+export function kaiUtsusu(st, a) { // a＝{nani:'uri'|'hen'|'mod'|'tsu', id, ban（返金が何番目か）, kai}。mod＝お金が戻った返金の、戻りの方（docs/regi-4b4b.md）
   const yomu = ugoki(st, 0, 0), l = shimeYomu(st), { nani, id, ban, kai } = a, suru = (v) => { if ((v.smn ?? 0) !== kai) v.smn = kai; return { ok: true }; };
   if (!yomu.ok) return yomu;
   if (!l) return ng(YOMENAI_S);
-  const s = nani === 'uri' || nani === 'hen' ? st.sales.find((v) => v.id === id) : null;
-  const m = nani === 'tsu' ? ikiteru(st.tsukai, id) : nani === 'hen' ? ikiteru((s?.henkin ?? []).map((h, i) => ({ id: i, torikeshi: h.torikeshi, h })), ban) : s ? { ok: true, r: s } : ng('その行がありません。');
+  const ima = (h) => h.torikeshi?.itsu === 'ima', s = ['uri', 'hen', 'mod'].includes(nani) ? st.sales.find((v) => v.id === id) : null;
+  const m = nani === 'tsu' ? ikiteru(st.tsukai, id) : nani === 'hen' ? ikiteru((s?.henkin ?? []).map((h, i) => ({ id: i, torikeshi: ima(h) ? undefined : h.torikeshi, h })), ban) : nani === 'mod' ? ikiteru((s?.henkin ?? []).flatMap((h, i) => (ima(h) ? [{ id: i, h: h.torikeshi }] : [])), ban) : s ? { ok: true, r: s } : ng('その行がありません。');
   if (!m.ok) return m;
   if (!int(kai, 0, l.length)) return ng('その日締めがありません。');
   if (kai < l.length && !ikiru(l[kai])) return ng('その締めは、取り消されています。');
-  return suru(nani === 'hen' ? m.r.h : m.r);
+  return suru(m.r.h ?? m.r);
 }
