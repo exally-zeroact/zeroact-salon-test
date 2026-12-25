@@ -1251,7 +1251,12 @@ try {
     await p.selectOption('#f-start', { label: '19:30' }); await tap(p, 'この内容に変える'); await p.locator('.pn [data-a=force]').waitFor(); await p.fill('#f-date', '2027-03-19'); await ko('3 はみ出しの断りも消える', [await p.locator('.pn .err').count(), await ashi()], [0, FU]); await p.waitForTimeout(850);
     await p.fill('#f-memo', '窓側'); await tap(p, '予約を取り消す'); await ko('4 1打目', (await ashi())[0], '本当に取り消す'); await p.fill('#f-date', '2027-03-18'); await ko('4 1打目へ戻る', await ashi(), FU); await p.waitForTimeout(850); await tap(p, '予約を取り消す'); await ko('4 次の1打では取り消さない', [(await ashi())[0], (await yo()).status], ['本当に取り消す', 'yoyaku']);
     await tap(p, '閉じる'); await ko('5 打ちかけを確かめる', await ashi(), ['保存しないで閉じる', '続きを打つ']); await p.fill('#f-date', '2027-03-19'); await ko('5 日付を替えると戻る', await ashi(), FU);
-    await p.selectOption('#f-start', { label: '13:00' }); await ko('6 ほかの欄も残る', [await v(), await p.inputValue('#f-memo'), await p.inputValue('#f-start')], ['2027-03-19', '窓側', '780']); await p.waitForTimeout(850); await tap(p, 'この内容に変える'); await p.locator('.pn').waitFor({ state: 'detached' }); await ko('6 保存', await yo().then((b) => [b.date, b.start, b.memo]), ['2027-03-19', 780, '窓側']); await c.close();
+    await p.selectOption('#f-start', { label: '13:00' }); await ko('6 ほかの欄も残る', [await v(), await p.inputValue('#f-memo'), await p.inputValue('#f-start')], ['2027-03-19', '窓側', '780']); await p.waitForTimeout(850); await tap(p, 'この内容に変える'); await p.locator('.pn').waitFor({ state: 'detached' }); await ko('6 保存', await yo().then((b) => [b.date, b.start, b.memo]), ['2027-03-19', 780, '窓側']);
+    // 年が打ちかけ（定め＝docs/yoyaku-nen.md）
+    const NEN = ['日にちの年を確かめてください。', 1, 0, HI], mi = async () => { await p.locator('.pn .err').waitFor({ timeout: 3000 }).catch(() => {}); return [await mado() ? await p.locator('.pn .err').allInnerTexts().then((l) => l.join()) : '', await mado(), await p.locator('[data-a=force]').count(), (await yo()).date]; };
+    if (kind === 'chromium') { await oku({ date: HI }); await hiUtsu(p, 0, '2'); await tap(p, 'この内容に変える'); await ko('8 年に2だけ打って保存', await mi(), NEN); }
+    await oku({ date: HI }); await p.fill('#f-date', '0002-12-26'); await tap(p, 'この内容に変える'); await ko('8 0002年は断る', await mi(), NEN); { const o = await p.evaluate(look); is(N + '年の断り・はみ出し', !o.length, o.join(' ／ ')); if (shots) await p.screenshot({ path: shots + '/bknen-' + w + '.png' }); }
+    await p.waitForTimeout(850); await p.fill('#f-date', '2027-03-19'); await p.waitForTimeout(850); if (await mado()) await tap(p, 'この内容に変える'); await p.locator('.pn').waitFor({ state: 'detached' }); await ko('8 直すと保存', [(await yo()).date, await p.evaluate(() => location.hash), await p.locator('.ev').count()], ['2027-03-19', '#cal/day/2027-03-19', 1]); await c.close();
   }
   const KUMI = process.env.KUMI?.split(','), kumi = (n, ...f) => (!KUMI || KUMI.includes(n) ? f : []);
   const habaE = (l, f) => l.filter(([w]) => !process.env.HABA || process.env.HABA === String(w)).map((v) => () => f(...v)), FU2 = [[390, 844], [1366, 1000]];
@@ -1300,4 +1305,4 @@ try {
   { const [p, c] = await mk(390, 844); const f = p.locator('.now1 .rw').first(); is('まで は担当と同じ行', / まで$/.test((await f.locator('.g p').innerText()).trim())); const n = await f.locator('.g b').innerText(); await f.getByRole('button', { name: 'カルテ' }).click(); is('ホームからカルテへ', await p.getByRole('heading', { name: n }).isVisible()); await c.close(); }
   is('JSエラー0', !errs.length, errs.slice(0, 3).join(' | '));
 } catch (e) { bad++; console.log('✗ 途中で止まった ' + e.stack.split('\n').slice(0, 9).join('\n')); }
-await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 5259 ? 1 : 0);
+await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 5268 ? 1 : 0);

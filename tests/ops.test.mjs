@@ -56,6 +56,21 @@ t('断りが2つ在る時は、認めた文の断りだけ通す', () => {
   const kasa = run(base(), 'saveBooking', bk({ id: 'k0', start: 1080 })); const r = apply(kasa, 'saveBooking', bk({ start: 1140, force: [D, H] })); assert.equal(r.ok, false); assert.match(r.msg, /重なります/); assert.ok(!r.canForce);
   assert.ok(apply(base(), 'saveCustomer', { ...nc, isNew: true, force: [D] }).ok); no(base(), 'saveCustomer', { ...nc, isNew: true, force: [H] }, /同じ電話/);
 });
+t('年が打ちかけの予約は残さない（定め＝docs/yoyaku-nen.md）', () => {
+  const NG = '日にちの年を確かめてください。', AT = base(); AT.shop.closedDow = []; AT.staff.forEach((x) => { x.offDow = []; });
+  const dame = (st, o) => { const r = apply(st, 'saveBooking', bk(o)); assert.equal(r.msg, NG, JSON.stringify(o)); assert.equal(r.ok, false); assert.equal(r.state, undefined); assert.ok(!r.canForce); };
+  const s = run(AT, 'saveBooking', bk()), yotei = { kind: 'block', title: '会議' };
+  for (const y of ['0000', '0002', '0020', '0202', '1999', '2100', '9999']) {
+    const date = y + '-12-26';
+    for (const force of [false, true]) { dame(AT, { date, force }); dame(AT, { date, force, ...yotei }); for (const status of ['yoyaku', 'kita', 'konai', 'torikeshi']) dame(s, { isNew: false, date, force, status }); }
+  }
+  for (const date of ['2000-01-01', '2099-12-31']) { const r = run(AT, 'saveBooking', bk({ date })); assert.equal(r.bookings[0].date, date); }
+  dame(base(), { date: '0002-12-26', staffId: 'zz' }); // 担当・休みの断りより先
+  dame(AT, { date: '0002-12-26', custId: null, newCust: { id: 'n1', name: '新井 花', yomi: '', tel: '' } }); assert.equal(AT.customers.length, base().customers.length);
+  const f = structuredClone(s); f.bookings[0].date = '0002-12-26'; // 前に残った物
+  const m = run(run(f, 'setStatus', { id: 'k1', status: 'torikeshi' }), 'setStatus', { id: 'k1', status: 'yoyaku' }); assert.equal(m.bookings[0].status, 'yoyaku');
+  dame(f, { isNew: false, date: '0002-12-26', memo: '窓側' }); assert.equal(run(f, 'saveBooking', bk({ isNew: false })).bookings[0].date, W);
+});
 t('日にちと時間が読めない予約は、来なかった・取り消しでも残さない', () => {
   const s = run(base(), 'saveBooking', bk()), nao = (o, st = s) => apply(st, 'saveBooking', bk({ isNew: false, ...o }));
   for (const status of ['konai', 'torikeshi']) {

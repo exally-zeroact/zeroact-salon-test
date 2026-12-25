@@ -148,6 +148,7 @@ export const OPS = {
         if (b.custId && !st.customers.some((c) => c.id === b.custId)) return ng('お客さまが見つかりません。');
       }
     }
+    if (isDate(b.date) && (b.date < '2000' || b.date >= '2100')) return ng('日にちの年を確かめてください。'); // 打ちかけの年（0002年など）は残さない（定め＝docs/yoyaku-nen.md）
     if (LIVE.includes(b.status)) {
       const r = put(st, b, a.force);
       if (!r.ok) return r;
