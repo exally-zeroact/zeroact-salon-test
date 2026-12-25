@@ -1,4 +1,4 @@
-import { addDays, dow, hm, md, isDate, norm, telKey, rowOf, workOf, nameOf, LIVE, STEP } from './ops.js';
+import { addDays, dow, hm, md, isDate, norm, telKey, rowOf, workOf, nameOf, LIVE, STEP, raku, kaneji } from './ops.js';
 import { store, clock } from './store.js';
 import { LINE as SEN } from './supa-config.js';
 import { paid } from './regi.js';
@@ -146,8 +146,9 @@ ${blk ? '' : cust + fl('指名', sg([['1', 'あり'], ['', 'なし']], d.shimei 
 };
 const resHtml = () => { if (!norm(P.d.q) && !telKey(P.d.q)) return ''; const l = find(P.d.q); return l.slice(0, 6).map((c, i) => `<button type="button" class="row ${i ? '' : 'f'}" data-a="cpick" data-v="${c.id}"><div class="g"><b>${esc(c.name)} 様</b><p>${esc(c.yomi)}　${esc(c.tel)}</p></div></button>`).join('') + (l.length > 6 ? `<p class="mut" style="padding:8px 0">ほか${l.length - 6}人。もう少し打つと絞れます。</p>` : '') || '<p class="mut" style="padding:10px 0">見つかりません。「新しいお客さま」から足せます。</p>'; };
 PN.cust = () => [P.isNew ? 'お客さまを足す' : 'お客さまを直す', inp('name', 'お名前', 'maxlength="40"') + inp('yomi', 'よみ（ひらがな）', 'maxlength="40"') + inp('tel', '電話', 'type="tel" inputmode="tel" maxlength="20"') + area('note', '注意すること') + area('memo', '好み・メモ'), (P.isNew ? '' : btn(P.ask2 ? '本当に消す' : 'このお客さまを消す', 'cdel', {}, 'red')) + btn('保存する', 'save', {}, 'k big')];
+const kane = (f, l) => `<input class="ip kane" data-f="${f}" data-kane id="f-${f}" value="${esc(kaneji(P.d[f]))}" inputmode="numeric" maxlength="10" aria-label="${l}" autocomplete="off" placeholder="¥">`;
 const nm = (f, u, l) => `<div class="un"><input class="ip" data-f="${f}" id="f-${f}" value="${esc(P.d[f])}" inputmode="numeric" maxlength="7" aria-label="${l}" autocomplete="off"><span>${u}</span></div>`;
-PN.menu = () => [P.isNew ? 'メニューを足す' : 'メニューを直す', inp('name', '名前', 'maxlength="40"') + `<div class="g2">${fl('値段（税込）', nm('price', '円', '値段'))}${fl('かかる時間', nm('min', '分', 'かかる時間'))}</div>${fl('待ち時間（カラーなど・なければ空）', `<div class="g2">${nm('waitAt', '分後に', '待ちが始まるまで')}${nm('waitLen', '分間', '待ちの長さ')}</div>`)}${fl('種類', sg([['sejutsu', '施術'], ['shohin', '商品']], P.d.kbn, 'kbn'))}${swRow('line', 'LINEの予約に出す', '切ると、お店だけで使えます。')}${area('desc', 'LINEの「くわしく」に出す説明')}${P.isNew ? '' : '<p class="mut">値段を変えても、もう入っている予約は受けた時の値段のままです。</p>'}`, (P.isNew ? '' : btn(P.ask2 ? '本当に消す' : 'このメニューを消す', 'mdel', {}, 'red')) + btn('保存する', 'save', {}, 'k big')];
+PN.menu = () => [P.isNew ? 'メニューを足す' : 'メニューを直す', inp('name', '名前', 'maxlength="40"') + `<div class="g2">${fl('値段（税込）', kane('price', '値段'))}${fl('かかる時間', nm('min', '分', 'かかる時間'))}</div>${fl('待ち時間（カラーなど・なければ空）', `<div class="g2">${nm('waitAt', '分後に', '待ちが始まるまで')}${nm('waitLen', '分間', '待ちの長さ')}</div>`)}${fl('種類', sg([['sejutsu', '施術'], ['shohin', '商品']], P.d.kbn, 'kbn'))}${swRow('line', 'LINEの予約に出す', '切ると、お店だけで使えます。')}${area('desc', 'LINEの「くわしく」に出す説明')}${P.isNew ? '' : '<p class="mut">値段を変えても、もう入っている予約は受けた時の値段のままです。</p>'}`, (P.isNew ? '' : btn(P.ask2 ? '本当に消す' : 'このメニューを消す', 'mdel', {}, 'red')) + btn('保存する', 'save', {}, 'k big')];
 const hrs = () => times(360, 1410), dows = [1, 2, 3, 4, 5, 6, 0].map((x) => [String(x), W[x]]);
 PN.staff = () => [P.isNew ? 'スタッフを足す' : 'スタッフを直す', inp('name', '名前', 'maxlength="10"') + `<div class="g2">${sel('start', '出勤', hrs())}${sel('end', '帰り', hrs())}</div>${fl('毎週の休み', sg(dows, P.d.offDow, 'offDow', 'd'))}`, (P.isNew ? '' : btn(P.ask2 ? '本当に外す' : 'このスタッフを外す', 'sdel', {}, 'red')) + btn('保存する', 'save', {}, 'k big')];
 PN.shift = () => { const d = P.d, w = d.staffId, l = day(d.date).filter((b) => b.staffId === w); return [md(d.date), fl('スタッフ', sg(staff().map((s) => [s.id, s.name]), w, 'staffId')) + fl('この日は', sg([['', 'いつも通り'], ['off', '休み'], ['on', '時間を変える']], d.t, 't')) + (d.t === 'on' ? `<div class="g2">${sel('s', '出勤', hrs())}${sel('e', '帰り', hrs())}</div>` : '') + `<div><p style="font-weight:600">この日の予約　${l.length}件</p>${d.t === 'off' && l.some((b) => b.status === 'yoyaku') ? '<p class="mut">休みにする前に、担当か日を変えます。</p>' : ''}${l.map((b) => `<div class="row"><div class="g"><b>${hm(b.start)} ${who(b)}</b><p>${esc(b.menuName ?? '')}</p></div>${btn('開く', 'open', { id: b.id }, 's')}</div>`).join('')}</div>`, btn('保存する', 'save', {}, 'k big')]; };
@@ -159,7 +160,7 @@ const qrSample = () => { let p = '', r = 7; const N = 21, eye = (x, y) => [[0, 0
 PN.qr = () => ['お客さまに友だち追加してもらう', `${qrSample()}<div class="qt"><p>スマホのカメラで読み取ってもらいます。</p><p class="mut">見本のQRです。読み取れません。</p></div>`, btn('閉じる', 'close', {}, 'k big')];
 PN.reset = () => ['最初の見本に戻す', '<p>この端末に入れた予約・お客さま・メニュー・会計は、全部消えて最初の見本に戻ります。</p>', btn('やめる', 'close', {}, 'big') + btn('全部消して見本に戻す', 'doreset', {}, 'big red')];
 
-const reji = makeReji({ S: () => S, P: () => P, today: () => today, esc, btn, seg, sg, fl, inp, nm, tag, top_, uid, yen, who, stName, menus, custs, toast: (t) => toast(t), dirty: () => dirty(), go: (h, rep) => go(h, rep), open: (p) => open(p), shut: () => shut(), draw: (k) => draw(k), run: (o, a) => run(o, a), yominaosu: () => { try { S = store.load(today, now); return true; } catch { broken(); return false; } } });
+const reji = makeReji({ S: () => S, P: () => P, today: () => today, esc, btn, seg, sg, fl, inp, kane, tag, top_, uid, yen, who, stName, menus, custs, toast: (t) => toast(t), dirty: () => dirty(), go: (h, rep) => go(h, rep), open: (p) => open(p), shut: () => shut(), draw: (k) => draw(k), run: (o, a) => run(o, a), yominaosu: () => { try { S = store.load(today, now); return true; } catch { broken(); return false; } } });
 V.reji = () => reji.view(R); Object.assign(PN, reji.PN);
 
 /* 描く */
@@ -244,12 +245,22 @@ const shiftOf = (d, s) => { const o = S.shifts[d + '|' + s], p = S.staff.find((x
 const clr = () => { P.err = ''; P.force = false; P.sameId = null; P.ask2 = false; P.leave = false; };
 
 app.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && !reji.locked(b)) A[b.dataset.a]({ ...b.dataset }); });
+// お金の欄は、打つたびに ¥20,000 の形にする。かなの変換中は触らず、決まった時に直す。字の位置は、左に在る数字の数で戻す
+const katachi = (t) => {
+  const v = kaneji(t.value); if (v === t.value) return;
+  const hidari = t.value.slice(0, t.selectionStart).normalize('NFKC').replace(/\D/g, '').length, saki = document.activeElement === t;
+  t.value = v; if (!saki) return;
+  let i = 0, n = 0; while (i < v.length && (n < hidari || v[i] === '¥')) if (/\d/.test(v[i++])) n++;
+  t.setSelectionRange(i, i);
+};
+app.addEventListener('compositionend', (e) => { if (e.target.dataset.kane !== undefined) katachi(e.target); });
 app.addEventListener('input', (e) => {
   const t = e.target;
+  if (t.dataset.kane !== undefined && !e.isComposing) katachi(t);
   if (t.id === 'q') { ui.q = t.value; $('#cl').innerHTML = custList(); return; }
   if (t.dataset.kg) return reji.input(t);
   if (!P || !t.dataset.f) return;
-  P.d[t.dataset.f] = t.dataset.n ? +t.value : t.value; clr();
+  P.d[t.dataset.f] = t.dataset.n ? +t.value : t.dataset.kane !== undefined ? raku(t.value) : t.value; clr();
   if (t.dataset.f === 'q') $('#res').innerHTML = resHtml(); // 打っている途中の字を消さないよう、結果だけ描き直す
 });
 app.addEventListener('change', (e) => { const t = e.target; if (P && (t.tagName === 'SELECT' || t.type === 'date')) draw(true); });

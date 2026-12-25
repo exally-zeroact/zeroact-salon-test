@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { apply, busy, workOf, num, norm, rowOf, addDays, dow, md, isDate } from '../js/ops.js';
+import { apply, busy, workOf, num, raku, kaneji, norm, rowOf, addDays, dow, md, isDate } from '../js/ops.js';
 import { sample } from '../js/sample.js';
 let n = 0; const t = (name, f) => { try { f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.message); process.exitCode = 1; } };
 const base = () => ({ v: 1, shop: { name: 'x', open: 600, close: 1200, closedDow: [2], waitDouble: true }, staff: [{ id: 'a', name: '青木', start: 600, end: 1200, offDow: [] }, { id: 'b', name: '佐伯', start: 600, end: 1200, offDow: [1] }],
@@ -9,7 +9,7 @@ const bk = (o) => ({ id: 'k1', isNew: true, date: W, start: 840, len: 120, staff
 const run = (s, op, a) => { const r = apply(s, op, a); assert.ok(r.ok, r.msg); return r.state; };
 const no = (s, op, a, re) => { const r = apply(s, op, a); assert.equal(r.ok, false); assert.match(r.msg, re); return r; };
 t('日付', () => { assert.equal(dow(W), 3); assert.equal(addDays('2027-02-28', 1), '2027-03-01'); assert.equal(addDays('2027-12-31', 1), '2028-01-01'); assert.equal(md(W), '3月17日（水）'); assert.ok(!isDate('2027-02-30')); });
-t('数の読み', () => { assert.equal(num('１３，２００円'), 13200); assert.equal(num('¥5,500'), 5500); assert.equal(num(''), null); assert.equal(num('-5'), null); assert.equal(num('5.5'), null); assert.equal(num('abc'), null); });
+t('数の読み', () => { assert.equal(num('１３，２００円'), 13200); assert.equal(num('¥5,500'), 5500); assert.equal(num(''), null); assert.equal(num('-5'), null); assert.equal(num('5.5'), null); assert.equal(num('abc'), null); assert.deepEqual(['20000', '¥20,000', '２００００', '05', '0', '', '999', '1000000'].map(kaneji), ['¥20,000', '¥20,000', '¥20,000', '¥5', '¥0', '', '¥999', '¥1,000,000']); assert.deepEqual(['¥20,000', 'あ', '-5', ''].map(raku), ['20000', 'あ', '-5', '']); });
 t('検索の字と行', () => { assert.equal(norm('イシカワ ミサキ'), 'いしかわみさき'); assert.equal(rowOf('がとう'), 'か'); assert.equal(rowOf('イシ'), 'あ'); assert.equal(rowOf(''), 'ほか'); });
 t('待ちを抜いた手のふさがり', () => assert.deepEqual(busy(base(), { start: 840, len: 120, waitAt: 60, waitLen: 30 }), [[840, 900], [930, 960]]));
 t('重なりは断る・隣り合わせは入る・待ちには入る', () => {

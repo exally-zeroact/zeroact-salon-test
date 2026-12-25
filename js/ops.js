@@ -19,6 +19,12 @@ export const num = (s) => {
   const t = String(s ?? '').normalize('NFKC').replace(/[,\s¥\\円分]/g, '');
   return /^\d{1,7}$/.test(t) ? +t : null;
 };
+// お金を打つ欄の字。覚えるのは数字だけ（raku）・見せるのは ¥20,000（kaneji）。数で無い字は打ったまま残す（黙って消さない）
+export const raku = (s) => {
+  const t = String(s ?? '').normalize('NFKC').replace(/[,\s¥\\円]/g, '');
+  return t === '' ? '' : /^\d+$/.test(t) ? t.replace(/^0+(?=\d)/, '') : String(s);
+};
+export const kaneji = (s) => { const t = raku(s); return /^\d+$/.test(t) ? '¥' + t.replace(/\B(?=(\d{3})+$)/g, ',') : t; };
 const ROWS = ['あいうえお', 'かきくけこがぎぐげご', 'さしすせそざじずぜぞ', 'たちつてとだぢづでど', 'なにぬねの', 'はひふへほばびぶべぼぱぴぷぺぽ', 'まみむめも', 'やゆよ', 'らりるれろ', 'わをん'];
 export const rowOf = (yomi) => {
   const c = kana(String(yomi || '').normalize('NFKC').trim())[0];
