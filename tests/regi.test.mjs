@@ -139,6 +139,11 @@ const R = (staffId, price, kbn = 'sejutsu', qty = 1) => ({ src: 'menu', menuId: 
 const E6 = [R('a', 5500), R('b', 7700), R('a', 3300, 'shohin')], wake = (w, l, z, id) => assert.deepEqual(tantouUri(kai(w, l, id)), { ok: true, ...z });
 await t('割引をだれの売上から引くか（3つの設定）', () => {
   wake('wakeru', [...E6, H(500)], { staff: { a: 8592, b: 7408 }, mise: 0 }); wake('tantou', [...E6, H(500)], { staff: { a: 8300, b: 7700 }, mise: 0 }); wake('mise', [...E6, H(500)], { staff: { a: 8800, b: 7700 }, mise: -500 });
+  { // 同じメニューを担当で2行に分けた時（docs/regi-2a5.md）
+    const B = [R('a', 5500), R('a', 3300, 'shohin'), R('b', 3300, 'shohin')], h = H(300, 'shohin');
+    wake('wakeru', B, { staff: { a: 8800, b: 3300 }, mise: 0 }); wake('wakeru', [...B, h], { staff: { a: 8650, b: 3150 }, mise: 0 }); wake('tantou', [...B, h], { staff: { a: 8500, b: 3300 }, mise: 0 }); wake('mise', [...B, h], { staff: { a: 8800, b: 3300 }, mise: -300 });
+    wake('wakeru', [R('a', 3300, 'shohin', 2), R('c', 3300, 'shohin'), H(200, 'shohin')], { staff: { a: 6467, c: 3233 }, mise: 0 }); wake('wakeru', [R('a', 3300, 'shohin'), R('a', 3300, 'shohin'), R('c', 3300, 'shohin'), H(200, 'shohin')], { staff: { a: 6466, c: 3234 }, mise: 0 });
+  }
   wake('wakeru', [...E6, H(13200)], { staff: { a: 3300, b: 0 }, mise: 0 }); wake('wakeru', [...E6, H(500), H(300, 'shohin')], { staff: { a: 8292, b: 7408 }, mise: 0 });
   wake('wakeru', [R('a', 5500), R('b', 3300, 'shohin'), H(300, 'shohin')], { staff: { a: 5500, b: 3000 }, mise: 0 });
   wake('tantou', [R('a', 5500), R('b', 3300, 'shohin'), H(300, 'shohin')], { staff: { a: 5200, b: 3300 }, mise: 0 });
