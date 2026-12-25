@@ -175,7 +175,7 @@ const qrSample = () => { let p = '', r = 7; const N = 21, eye = (x, y) => [[0, 0
 PN.qr = () => ['お客さまに友だち追加してもらう', `${qrSample()}<div class="qt"><p>スマホのカメラで読み取ってもらいます。</p><p class="mut">見本のQRです。読み取れません。</p></div>`, btn('閉じる', 'close', {}, 'k big')];
 PN.reset = () => ['最初の見本に戻す', '<p>この端末に入れた予約・お客さま・メニュー・会計は、全部消えて最初の見本に戻ります。</p>', btn('やめる', 'close', {}, 'big') + btn('全部消して見本に戻す', 'doreset', {}, 'big red')];
 
-const reji = makeReji({ S: () => S, P: () => P, today: () => today, esc, btn, seg, sg, fl, inp, kane, tag, top_, uid, yen, who, stName, menus, custs, resHtml, toast: (t) => toast(t), dirty: () => dirty(), go: (h, rep) => go(h, rep), open: (p) => open(p), shut: () => shut(), draw: (k) => draw(k), run: (o, a) => run(o, a), tomeru: (ms) => tomeru(ms), yominaosu: () => { try { S = store.load(today, now); return true; } catch { broken(); return false; } } });
+const reji = makeReji({ S: () => S, P: () => P, today: () => today, now: () => now, esc, btn, seg, sg, fl, inp, kane, tag, top_, uid, yen, who, stName, menus, custs, resHtml, toast: (t) => toast(t), dirty: () => dirty(), go: (h, rep) => go(h, rep), open: (p) => open(p), shut: () => shut(), draw: (k) => draw(k), run: (o, a) => run(o, a), tomeru: (ms) => tomeru(ms), yominaosu: () => { try { S = store.load(today, now); return true; } catch { broken(); return false; } } });
 V.reji = () => reji.view(R); Object.assign(PN, reji.PN);
 
 /* 描く */
@@ -217,7 +217,8 @@ function parse() {
 const go = (h, rep) => { const wasP = history.state?.p; P = null; history[wasP || rep ? 'replaceState' : 'pushState'](null, '', '#' + h); R = parse(); rireki(); draw(); scrollTo(0, 0); };
 const open = (p) => { const re = history.state?.p, nao = [p.k, P?.k].includes('knao'); P = p; P.snap = JSON.stringify(p.d); history[re ? 'replaceState' : 'pushState']({ p: 1 }, ''); rireki(); if (nao) ugokasazu(p.m?.moto?.id, draw); else draw(); };
 const dirty = () => P && P.snap && P.k !== 'kkyaku' && JSON.stringify(P.d) !== P.snap;
-const shut = () => { if (['kkyaku', 'kshin', 'ktan'].includes(P?.k)) tomeru(800); soko(); const id = P?.k === 'knao' && P.m.moto.id; P = null; if (id) ugokasazu(id, draw); else draw(); if (history.state?.p) history.back(); };
+const kaiId = () => ['knao', 'khen'].includes(P?.k) && P.m.moto.id; // 閉じても一覧の同じ行に居る窓
+const shut = () => { if (['kkyaku', 'kshin', 'ktan'].includes(P?.k)) tomeru(800); soko(); const id = kaiId(); P = null; if (id) ugokasazu(id, draw); else draw(); if (history.state?.p) history.back(); };
 // 続けて押した2打目を、画面のどこでも捨てる（定め＝docs/regi-2a3b.md）。戻る釦は止めない
 let sute = false, suteT; const tomeru = (ms) => { clearTimeout(suteT); sute = ms > 0; if (sute) suteT = setTimeout(() => { sute = false; }, ms); };
 // 窓を閉じた押しと同じ所（24px 以内）の2打目は、窓の下にあった物（カレンダーの空きなど）を押させない。別の所はすぐ押せる
@@ -238,7 +239,7 @@ addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.repeat) e.preventDefault(); // 押しっぱなしで点滅させない
 }, true);
 document.addEventListener('visibilitychange', () => { if (document.hidden) kakusu(); });
-addEventListener('popstate', () => { const id = P?.k === 'knao' && P.m.moto.id; if (P && !history.state?.p) { if (dirty()) { history.pushState({ p: 1 }, ''); rireki(); P.leave = true; return draw(true); } P = null; } else if (!P && history.state?.p) history.replaceState(null, ''); const { v, n } = R; R = parse(); rireki(); if (id && n === R.n) ugokasazu(id, draw); else draw(); if (v !== R.v || (R.n && n !== R.n)) scrollTo(0, 0); });
+addEventListener('popstate', () => { const id = kaiId(); if (P && !history.state?.p) { if (dirty()) { history.pushState({ p: 1 }, ''); rireki(); P.leave = true; return draw(true); } P = null; } else if (!P && history.state?.p) history.replaceState(null, ''); const { v, n } = R; R = parse(); rireki(); if (id && n === R.n) ugokasazu(id, draw); else draw(); if (v !== R.v || (R.n && n !== R.n)) scrollTo(0, 0); });
 addEventListener('beforeunload', (e) => { if (dirty()) e.preventDefault(); });
 
 async function run(op, args) {
@@ -326,7 +327,7 @@ app.addEventListener('input', (e) => {
   if (P.k === 'kshin') return reji.utta(t.dataset.f, t.value);
   const v = t.dataset.n ? +t.value : t.dataset.kane !== undefined ? raku(t.value) : t.value; if (P.d[t.dataset.f] === v) return;
   P.d[t.dataset.f] = v; clr(); document.querySelectorAll('.pf .err, .pf [data-a=force]').forEach((e) => e.remove()); // 古い断りの釦で、知らせずに入れない（定め＝docs/soredemo.md）
-  if (P.k === 'knao') reji.nao();
+  if (P.k === 'knao') reji.nao(); else if (P.k === 'khen') reji.hen();
   if (t.dataset.f === 'q') $('#res').innerHTML = resHtml(); // 打っている途中の字を消さないよう、結果だけ描き直す
 });
 app.addEventListener('change', (e) => { const t = e.target; if (P && (t.tagName === 'SELECT' || t.type === 'date')) draw(true); });

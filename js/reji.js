@@ -1,6 +1,6 @@
 // レジの画面（定め＝docs/regi-2a.md・regi-2a2.md・予約なしは regi-2a3g.md）。計算と断りは regi.js だけ＝ここでは足し引きしない。
 // x＝app.js から借りる物（中身 S・窓 P は替わるので、毎回 x.S() で取る）
-import { atoIchiran, goukei, shiharai, oshita, calc, yoyakuDou, ataru, nashi, okSale, paid, kbnOf, PNAME, kouho, reshito, inshi, misesha, tsukau, dashinaoseru, modoseru, ryoshuOf, ryoshuDaseru, ryoshuNai, ryoshuKami, ryoshuGaku, ryogakuOf, ryoshuMae, naoshiOf, toki, hiNoKaikei, madoHajime, madoTan, madoPay, madoMiru, madoOsu, madoTasu, madoAkeru, madoYame, madoIre, madoWakeru, madoKosu, madoHiku, madoModosu, madoBetsu, henkinMise, betsuNoHenkin, henkinYomenai, gname } from './regi.js';
+import { atoIchiran, goukei, shiharai, oshita, calc, yoyakuDou, ataru, nashi, okSale, paid, kbnOf, PNAME, kouho, reshito, inshi, misesha, tsukau, dashinaoseru, modoseru, ryoshuOf, ryoshuDaseru, ryoshuNai, ryoshuKami, ryoshuGaku, ryogakuOf, ryoshuMae, naoshiOf, toki, hiNoKaikei, madoHajime, madoTan, madoPay, madoMiru, madoOsu, madoTasu, madoAkeru, madoYame, madoIre, madoWakeru, madoKosu, madoHiku, madoModosu, madoBetsu, henkinMise, betsuNoHenkin, henkinYomenai, gname, henHajime, henErabu, henKata, henYen, henMiru, henOsu } from './regi.js';
 import { num, raku, kaneji, md, hm, nameOf, isDate, telKey, resiOf, addDays, dow } from './ops.js';
 import { namae } from './raiten.js';
 const KEY = 'salon-kaikei', KS = Object.entries(PNAME), MACHI = 800;
@@ -256,8 +256,47 @@ ${suru}<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao &&
       + (d.on.includes('genkin') ? `<div id="kn-azu" class="kz" ${nashiAzu(r) ? 'hidden' : ''}>${kr('<label for="f-azu">お預かり</label>', kane('azu', 'お預かり'))}${kr('<span>おつり</span>', `<b id="kn-otsuri">${yen(r.s.otsuri)}</b>`)}</div>` : '') + '</div>'
       + `<div class="knk"><p class="mut">変わる所</p><div id="kn-kawaru" aria-live="polite">${nkawaru(r)}</div></div>`
       + fl('直す訳', era(Object.entries(WNAME), d.wake, 'wake')) + fl('直した人', era(x.S().staff.filter((s) => !s.del).map((s) => [s.id, s.name]), d.naoHito, 'naoHito'))
-      + `<div id="kn-kami" ${r.kami ? '' : 'hidden'}>${KAESU(moto)}</div>`, `<p class="mut">前の内容と、直した人・時刻が残ります。</p>${btn('この内容に直す', 'knaosu', {}, 'k big')}`];
+      + `<div id="kn-kami" ${r.kami ? '' : 'hidden'}>${KAESU(moto)}</div>${hiri(moto)}`, `<p class="mut">前の内容と、直した人・時刻が残ります。</p>${btn('この内容に直す', 'knaosu', {}, 'k big')}`];
   };
+  /* 返金する窓（定め＝docs/regi-3d2b.md）。数と断りは regi.js の henMiru だけ。出した日と設定 mita を p.mieta に置き、押した時に渡す */
+  const HKATA = [['card', 'カードに戻す'], ['qr', 'QRに戻す'], ['point', 'ポイントで戻す'], ['genkin', '現金で返す']], HWAKE = [['henpin', '商品の返品'], ['gaku', '金額違い'], ['hoka', 'ほか']];
+  const HTAN = { card: ['カードの端末でも<wbr>取り消しました', 'カードに'], qr: ['QRの方でも<wbr>取り消しました', 'QRに'], point: ['ポイントを戻しました', 'ポイントは'] };
+  const hmiru = () => { const p = x.P(), r = henMiru(x.S(), p.m, p.d, x.today(), x.now()); p.mieta = r.mita; return r; };
+  const hiri = (s) => { const r = henHajime(x.S(), s.id); return `<div class="hni">${r.ok ? btn('返金する', 'hnhiraku') : `<p class="mut">${esc(r.msg)}</p>`}</div>`; }; // 直す窓の末
+  const hsk = (on) => `<i class="sk" aria-hidden="true">${on ? '✓' : ''}</i>`;
+  const hwari = (r) => r.wake.length > 1 ? r.wake.map((g) => `<span>${esc(g.na)} ${yen(g.yen)}</span>`).join('・') : '';
+  const hosu = (d) => Number.isInteger(d.yen) && d.yen > 0 ? yen(d.yen) + ' を返金する' : '返金する';
+  const hato = (r, moto) => {
+    const a = r.ato, l = (t, v, so = '') => `<div class="kg2 kr"><span>${t}</span><span class="hv"><b>${v}</b>${so && ` <span>${so}</span>`}</span></div>`, zou = (n) => (n > 0 ? '＋' : '') + yen(n);
+    const dare = !a ? '<b>—</b>' : r.mita.dare === 'mise' ? '<span>だれの売上からも引きません</span>' : [...a.tan.map((t) => [t.na, t.yen]), ...(a.mise ? [['お店', a.mise]] : [])].map(([n, y]) => `<span>${esc(n)} <b>${zou(y)}</b></span>`).join('');
+    return l('元の会計', yen(r.total), '消えません') + r.mae.map((h) => hgyou(moto, h)).join('') + l('返金の1件', a ? yen(-a.yen) : '—', a ? tsukihi(a.hiku) + 'の分に入ります' : '')
+      + `<div class="kg2 kr"><span>だれの売上から</span><span class="hv hdare">${dare}</span></div>` + l('差し引き', yen(a?.sashi));
+  };
+  const henMado = () => {
+    const { m, d } = x.P(), { moto } = m, r = hmiru(), era_ = r.gyo.filter((g) => d.bans.includes(g.ban)), harai = KS.filter(([k]) => moto.pays[k] > 0), hoka = r.kata.filter((k) => k.kata !== 'genkin'), tan = HTAN[d.kata];
+    const gyo = r.gyo.map((g) => { const on = d.bans.includes(g.ban); return `<button type="button" class="hgy ${on ? 'on' : ''}" data-a="hngyo" data-i="${g.ban}" aria-pressed="${on}"${g.nokori ? '' : ' disabled'}>${hsk(on)}<span class="hna">${esc(g.na)}${g.nokori === g.yen ? '' : `<small>${g.nokori ? '返せる額 ' + yen(g.nokori) : '返せる額はありません'}</small>`}</span><span class="hq">${g.qty}</span><b>${yen(g.yen)}</b></button>`; }).join('');
+    const kata = HKATA.filter(([k]) => r.kata.some((v) => v.kata === k)).map(([k, t]) => `<button type="button" class="b ${d.kata === k ? 'sel' : ''}" aria-pressed="${d.kata === k}" data-a="hnkata" data-v="${k}">${d.kata === k ? '✓ ' : ''}${t}</button>`).join('');
+    return ['返金', `<div class="hn"><div class="knh"><b>${yobu(moto)}</b><span class="mut">${md(moto.date)}${hm(moto.time)} の会計・${harai.map(([, n]) => n).join('・')}</span></div><p class="mut">返す物を選びます。</p><div class="hgl">${gyo}</div><div class="kg2 kr hmo"><span>元の会計</span><b>${yen(r.total)}</b></div></div>`
+      + `<div class="hn"><div class="knh hnu"><b>${era_.length ? esc(era_[0].na) + (era_.length > 1 ? ` ほか${era_.length - 1}つ` : '') : '返す物を選んでください'}</b><span class="mut">${md(x.today())}</span></div>${fl('返す額', kane('yen', '返す額') + `<p class="mut" id="hn-wari" aria-live="polite">${hwari(r)}</p>`, 'f-yen')}`
+      + fl('返し方', `<div class="sg w" role="group">${kata}</div>${harai.length > 1 ? `<p class="mut">${hoka.map((k) => `${PNAME[k.kata]}で返せるのは ${yen(k.ue)} までです。`).join('')}</p><p class="mut">分けて返す時は、1つずつ返金します。</p>` : ''}`)
+      + fl('返す訳', era(HWAKE, d.wake, 'wake')) + fl('返金した人', era(m.hito, d.hito, 'hito'))
+      + (tan ? `<button type="button" class="note htn" id="hn-tan" data-a="flip" data-f="tan" aria-pressed="${d.tan}">${hsk(d.tan)}<span><b>${tan[0]}</b><span>このアプリだけでは、<wbr>${tan[1]}<wbr>戻りません。</span></span></button>` : '') + '</div>'
+      + `<div class="hn"><h3>返金のあと</h3><div id="hn-ato" aria-live="polite">${hato(r, moto)}</div></div>`, `<p class="mut hnk">だれが、いつ、<wbr>いくら返したかが<wbr>残ります。</p>${btn(`<span id="hn-osu">${hosu(d)}</span>`, 'hnosu', {}, 'k big')}`];
+  };
+  function hen() { // 額を打っている間。欄は作り直さない。打った額は字で来るので数に直す
+    const p = x.P(); p.d = henYen(p.d, num(p.d.yen) ?? p.d.yen);
+    const r = hmiru(), t = el('hn-tan'); el('hn-wari').innerHTML = hwari(r); el('hn-ato').innerHTML = hato(r, p.m.moto); set('hn-osu', hosu(p.d));
+    if (t) { t.setAttribute('aria-pressed', 'false'); t.querySelector('.sk').textContent = ''; }
+  }
+  const henKae = (d) => { const p = x.P(); p.d = d; p.err = ''; p.leave = false; x.draw(true); };
+  async function henHozon() {
+    const p = x.P(), r = henOsu(henMiru(x.S(), p.m, p.d, x.today(), x.now()), p.m, p.d, p.mieta); if (!r.ok) { p.err = r.msg; return x.draw(true); }
+    x.tomeru(MACHI);
+    const v = await x.run('henkinSuru', r.a); if (v.busy) return;
+    if (v.ok) { if (x.P() === p) x.shut(); else x.draw(true); return x.toast('返金しました'); }
+    if (x.P() !== p) { x.toast(v.msg); if (x.yominaosu()) x.draw(true); return; } // 保存の間に窓を閉じた
+    p.err = v.msg; if (x.yominaosu()) { x.draw(true); x.tomeru(MACHI); }
+  }
   function gyoKae(r, tome = true) { // 行の釦の後始末。断られたら打った物も開いた所もそのまま。［−］［＋］だけは続けて押せる
     const p = x.P(), kotowari = r.ok === false;
     p.err = kotowari ? r.msg : ''; p.leave = false;
@@ -308,6 +347,7 @@ ${suru}<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao &&
   /* 窓 */
   const PN = {
     knao: naoMado,
+    khen: henMado,
     knhi: hiMado,
     ktochu: () => ['途中の会計があります', `<p>${K && meimei() ? `${meimei()}の会計が、まだ終わっていません。` : 'まだ終わっていない会計があります。'}</p>${K && nasi() ? '' : '<p class="mut">やめると、足した行と支払いは消えます。予約はそのままです。</p>'}`, btn('やめて新しく開く', 'katarashiku', {}, 'red big') + btn('途中の会計を続ける', 'ktsuzuku', {}, 'k big')],
     kkyaku: () => ['お客さま', inp('q', 'お客さまを探す', 'type="search" placeholder="名前・よみ・電話番号"') + `<div class="res" id="res">${x.resHtml()}</div>`, btn('新しいお客さま', 'kshin', {}, 'big') + btn('名前なしにする', 'kerabu', { v: '' }, 'big')],
@@ -373,6 +413,10 @@ ${suru}<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao &&
     knmodosu: (d) => gyoKae(madoModosu(x.P().m, x.P().d, +d.i)),
     knpay: (d) => { const p = x.P(); p.d = madoPay(p.d, d.v); p.err = ''; p.leave = false; x.draw(true); },
     knaosu: () => naoHozon(),
+    hnhiraku: () => { const p = x.P(); if (x.dirty()) { p.leave = true; return x.draw(true); } const r = henHajime(x.S(), p.m.moto.id); if (!r.ok) { p.err = r.msg; return x.draw(true); } x.open({ k: 'khen', m: r.m, d: r.d }); x.tomeru(MACHI); },
+    hngyo: (d) => henKae(henErabu(x.P().m, x.P().d, +d.i)),
+    hnkata: (d) => henKae(henKata(x.P().d, d.v)),
+    hnosu: () => henHozon(),
     knmodoru: () => { x.go('reji'); x.tomeru(MACHI); },
     kaikei: (d) => { if (uchikake()) return; if (K?.bookingId === d.id) return modoru(); if (K && !kara()) return x.open({ k: 'ktochu', d: { id: d.id } }); hiraku(d.id); },
     khajime: () => { if (uchikake()) return; if (K && !kara()) return x.open({ k: 'ktochu', d: { id: null } }); hajime(); },
@@ -445,7 +489,7 @@ ${suru}<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao &&
   const wakeru = () => { const { i } = x.P().d, l = i === null ? null : K.lines[i]; return l?.src === 'menu' && l.qty >= 2 ? l : null; };
   const kotowaru = (t) => { x.P().err = t; x.draw(true); };
   return {
-    view, PN, A, nao, naoAtama, hidari, yomu, suteru, machi, chu: (R) => R.v === 'reji' && (R.k || R.a) && !!K,
+    view, PN, A, nao, hen, naoAtama, hidari, yomu, suteru, machi, chu: (R) => R.v === 'reji' && (R.k || R.a) && !!K,
     locked: (e) => lock && !!e.closest('.rj,.rz'),
     input: (t) => { if (!K) return; const k = t.dataset.kg; shin = koe = false; if (k === 'azu') K.azu = raku(t.value); else K.gaku[k] = raku(t.value); err = ''; nokosu(); kaeru(); },
     utta: (f, v) => { const P = x.P(); if (P.d[f] === v) return; P.d[f] = v; P.err = ''; P.sameId = null; document.querySelector('.pf .err')?.remove(); document.querySelector('#onaji').innerHTML = ''; }, // 窓は描き直さない＝変換中の字と欄を残す
