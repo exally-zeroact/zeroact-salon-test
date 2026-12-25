@@ -1,7 +1,7 @@
 // レジの画面（定め＝docs/regi-2a.md・regi-2a2.md・予約なしは regi-2a3g.md）。計算と断りは regi.js だけ＝ここでは足し引きしない。
 // x＝app.js から借りる物（中身 S・窓 P は替わるので、毎回 x.S() で取る）
 import { goukei, shiharai, oshita, calc, yoyakuDou, ataru, nashi, okSale, paid, kbnOf, PNAME } from './regi.js';
-import { num, raku, kaneji, md, hm, nameOf, isDate } from './ops.js';
+import { num, raku, kaneji, md, hm, nameOf, isDate, telKey } from './ops.js';
 const KEY = 'salon-kaikei', KS = Object.entries(PNAME), MACHI = 800;
 const okYen = (n) => Number.isInteger(n) && n >= 0 && n <= 9999999;
 
@@ -137,10 +137,30 @@ ${btn(ask === 'yame' ? (nasi() ? '本当にやめる' : '本当にやめる（�
   /* 窓 */
   const PN = {
     ktochu: () => ['途中の会計があります', `<p>${K && meimei() ? `${meimei()}の会計が、まだ終わっていません。` : 'まだ終わっていない会計があります。'}</p>${K && nasi() ? '' : '<p class="mut">やめると、足した行と支払いは消えます。予約はそのままです。</p>'}`, btn('やめて新しく開く', 'katarashiku', {}, 'red big') + btn('途中の会計を続ける', 'ktsuzuku', {}, 'k big')],
-    kkyaku: () => ['お客さま', inp('q', 'お客さまを探す', 'type="search" placeholder="名前・よみ・電話番号"') + `<div class="res" id="res">${x.resHtml()}</div>`, btn('名前なしにする', 'kerabu', { v: '' }, 'big')],
+    kkyaku: () => ['お客さま', inp('q', 'お客さまを探す', 'type="search" placeholder="名前・よみ・電話番号"') + `<div class="res" id="res">${x.resHtml()}</div>`, btn('新しいお客さま', 'kshin', {}, 'big') + btn('名前なしにする', 'kerabu', { v: '' }, 'big')],
+    kshin: () => ['新しいお客さま', btn('いるお客さまから探す', 'ksagasu') + inp('name', 'お名前', 'maxlength="40"') + inp('yomi', 'よみ（ひらがな）', 'maxlength="40"') + inp('tel', '電話', 'type="tel" inputmode="tel" maxlength="20"') + `<div class="res" id="onaji">${onaji()}</div>`, btn('足して選ぶ', 'ktasuk', {}, 'k big')],
     ktan: () => ['担当', sg(hito().map((s) => [s.id, s.name]), x.P().d.staffId, 'staffId'), btn('この担当にする', 'ktanset', {}, 'k big')],
     kgyo: () => { const d = x.P().d, w = d.src === 'disc'; return [w ? '割引' : '料金', inp('name', '名前', `maxlength="30" placeholder="${w ? '割引' : '追加料金'}"`) + fl(w ? '引く金額' : '金額（税込）', kane('yen', '金額')) + fl(w ? 'どちらから引く？' : '種類', sg([['sejutsu', '施術'], ['shohin', '商品']], d.kbn, 'kbn')) + (w ? '' : fl('担当', sg(hito().map((s) => [s.id, s.name]), d.staffId, 'staffId'))), btn(d.i === null ? (w ? '割引を足す' : '料金を足す') : 'この内容に変える', 'kgyoset', {}, 'k big')]; },
   };
+
+  // 会計の窓で足す新しいお客さま（定め＝docs/regi-2a3b.md）。同じ電話の人は全部出す
+  const onaji = () => { const P = x.P(); if (!P.sameId) return ''; const k = telKey(P.d.tel); return x.custs().filter((c) => c.id !== P.d.id && telKey(c.tel) === k).map((c, i) => `<div class="row ${i ? '' : 'f'}"><div class="g"><b>${esc(c.name)} 様</b><p>${esc(c.yomi)}　${esc(c.tel)}</p></div>${btn('この人にする', 'kerabu', { v: c.id }, 's')}</div>`).join('') + `<div class="ob">${btn('別の人として足す', 'kshinb', {}, 'big')}</div>`; };
+  async function tasu(force) {
+    const p = x.P(), d = p.d, kid = K.id; x.tomeru(MACHI);
+    const r = await x.run('saveCustomer', { id: d.id, name: d.name, yomi: d.yomi, tel: d.tel, note: '', memo: '', isNew: true, force });
+    if (r.busy) return;
+    if (r.ok) {
+      const c = x.custs().find((v) => v.id === d.id); p.sameId = null;
+      if (K?.id === kid && (c || x.P())) A.kerabu({ v: d.id }); // 消されていたら、ここで断る
+      return c ? x.toast(`${c.name} 様を足しました`) : undefined;
+    }
+    if (!x.P()) return x.toast(r.msg); // 保存の間に戻る釦で閉じた
+    p.err = r.msg; p.sameId = r.sameId || null; p.leave = false;
+    if (!p.sameId) { x.tomeru(0); return x.draw(true); }
+    if (!x.yominaosu()) return;
+    x.draw(true); x.tomeru(MACHI);
+    const b = document.querySelector('.pb'), o = document.querySelector('#onaji'); b.scrollTop += o.getBoundingClientRect().top - b.getBoundingClientRect().top - 8;
+  }
 
   /* 動き */
   const kaku = () => { nokosu(); x.draw(); };
@@ -165,6 +185,8 @@ ${btn(ask === 'yame' ? (nasi() ? '本当にやめる' : '本当にやめる（�
     ktsuzuku: () => modoru(), katarashiku: () => { const { id } = x.P().d; if (id === null) hajime(); else hiraku(id); }, kaki: () => hiraku(K.bookingId, K.custId),
     kkyaku: () => x.open({ k: 'kkyaku', d: { q: '' } }),
     kerabu: (d) => { const id = d.v || null; if (id && !x.custs().some((c) => c.id === id)) return kotowaru('お客さまが見つかりません。選び直してください。'); if (id !== K.moto.custId) { K.moto.custId = id; K.betsu = []; } ask = err = ''; nokosu(); x.shut(); },
+    kshin: () => { const q = x.P().d.q.trim(), t = telKey(q) && /^[\d\s\-‐−–—ー()]+$/.test(q.normalize('NFKC')); x.open({ k: 'kshin', d: { id: uid(), name: t ? '' : q.slice(0, 40), yomi: '', tel: t ? q.slice(0, 20) : '' } }); },
+    ksagasu: () => { if (!uchikake()) A.kkyaku(); }, ktasuk: () => tasu(false), kshinb: () => { if (x.P().sameId) tasu(true); },
     kshu: () => x.open({ k: 'ktan', d: { i: null, staffId: K.moto.staffId } }),
     kyoyaku: (d) => { if (K.lines.length && ask !== 'y' + d.id) { ask = 'y' + d.id; return x.draw(); } hiraku(d.id, K.moto.custId); },
     kbetsu: (d) => kaeta(() => K.betsu.push(...d.ids.split(' '))),
@@ -207,6 +229,7 @@ ${btn(ask === 'yame' ? (nasi() ? '本当にやめる' : '本当にやめる（�
     view, PN, A, yomu, suteru, machi, chu: (R) => R.v === 'reji' && R.k && !!K,
     locked: (e) => lock && !!e.closest('.rj,.rz'),
     input: (t) => { if (!K) return; const k = t.dataset.kg; if (k === 'azu') K.azu = raku(t.value); else K.gaku[k] = raku(t.value); err = ''; nokosu(); kaeru(); },
+    utta: (f, v) => { const P = x.P(); if (P.d[f] === v) return; P.d[f] = v; P.err = ''; P.sameId = null; document.querySelector('.pf .err')?.remove(); document.querySelector('#onaji').innerHTML = ''; }, // 窓は描き直さない＝変換中の字と欄を残す
     hoka: () => { if (document.activeElement?.dataset?.kg) { kaeru(); return true; } return false; }, // 別の窓の保存が来た時、打っている間は欄を作り直さない
     kesu: () => { suteru(); },
   };
