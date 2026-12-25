@@ -359,5 +359,11 @@ await t('ほかの日の分：0:10 に足した出し入れでは出さない。
   assert.deepEqual(H(URI(b, 'u2', { genkin: 100 }, D2)), [D2]); const h = HEN(b, 'u1', D2); assert.deepEqual(H(h), [D2]);
   const y = run(h, 'henkinYame', { id: 'u1', kazu: henkinKazu(h.sales[0]), nao: 0, hitoId: 'a', itsu: 'ima', today: D3, now: 600 }); assert.deepEqual(H(y), [D2, D3]);
 });
-if (n !== 45 || all !== 45) process.exitCode = 1;
-console.log(`出し入れと日締めの決まり ${n}/45`);
+await t('締めた日の「変わりました」：月の合計だけが変わった日の kawariHi は空。その日の数が変わった日は出る', () => {
+  const a = SM(URI(base(), 'u0', { genkin: 5500 }, '2027-03-05'), { date: '2027-03-05', kara: '2027-03-05', kazoe: 55500 }), b = SM(URI(a, 'u1', { genkin: 44000 }), { kazoe: 94000 });
+  const KA = (st) => [0, 1].map((i) => { const m = K(st, i); return [m.kawari, m.kawariHi]; });
+  assert.deepEqual(KA(b), [['', ''], ['', '']]); const c = CARD(b, 'u0', D2), z = JSON.stringify(c); assert.deepEqual(KA(c), [[KAWARI, KAWARI], [KAWARI, '']]); assert.equal(JSON.stringify(c), z); // 見ただけで記録は変わらない
+  const d = URI(b, 'u2', { genkin: 1000 }); assert.deepEqual(KA(d), [['', ''], [KAWARI, KAWARI]]);
+});
+if (n !== 46 || all !== 46) process.exitCode = 1;
+console.log(`出し入れと日締めの決まり ${n}/46`);

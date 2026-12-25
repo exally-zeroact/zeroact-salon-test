@@ -144,13 +144,15 @@ export function shimeKazu(st, ban, u) {
 }
 const kazuDake = (k) => { if (!k || typeof k !== 'object') return null; const { mae, niju, ...v } = k; return v; }; // 気づかせる一覧は、数が変わったかの比べに入れない
 const onaji = (a, b) => JSON.stringify(kazuDake(a)) === JSON.stringify(kazuDake(b));
-// 締めてある物の今の数と、締めた時から変わったか
+const tsukiNuki = (k) => { const v = kazuDake(k); if (v) delete v.tsuki; return v; }; // 写しは書き換えない（kazuDake が作った別の入れ物から抜く）
+const KAWARI = '締めた後の直しで、数が変わりました。';
+// 締めてある物の今の数と、締めた時から変わったか。kawari＝月の合計も見る・kawariHi＝その日の数だけ（締めた日の画面は月の合計を出さない）
 export function shimeMiru(st, ban) {
   const l = shimeYomu(st);
   if (!l) return ng(YOMENAI_S);
   if (!l[ban]) return ng('その日締めがありません。');
   const kazu = shimeKazu(st, ban, l[ban]);
-  return kazu.ok ? { ok: true, kazu, kawari: onaji(kazu, l[ban].utsushi) ? '' : '締めた後の直しで、数が変わりました。' } : kazu;
+  return kazu.ok ? { ok: true, kazu, kawari: onaji(kazu, l[ban].utsushi) ? '' : KAWARI, kawariHi: onaji(tsukiNuki(kazu), tsukiNuki(l[ban].utsushi)) ? '' : KAWARI } : kazu;
 }
 const dare = (st, id) => st.staff.find((p) => p.id === id && !p.del);
 const HITO = '入れた人を選んでください。';

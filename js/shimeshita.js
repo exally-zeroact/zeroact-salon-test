@@ -27,12 +27,16 @@ function hani(st, l, today) {
   return { ok: true, hajime, shoki: ato < hajime ? hajime : ato, his: u.hi };
 }
 // 日締めの画面で何を出すか。ban＝番地の日（無ければ null）・h＝hodoku の答え。答え H を残し、答え hi が番地と違えば番地を替える
-// nani：dame＝口の文だけ／shimeta＝締めた1行／betsu＝別の日を打ちかけている1行／utsu＝打つ画面（furui＝作った日が今日でない。出すのは開いた時だけ＝画面が決める）
+// nani：dame＝口の文だけ／shimeta＝締めた日（shimeBan＝その日の生きた締めの番。0も在る。無ければ1行だけ）／betsu＝別の日を打ちかけている1行／utsu＝打つ画面（furui＝作った日が今日でない。出すのは開いた時だけ＝画面が決める）
 export function michi(st, ban, h, today) {
   const l = shimeYomu(st), d = isDate(ban) ? ban : null;
   if (!l) return { nani: 'dame', hi: ban, msg: YOMENAI_S, H: h };
   const { H, bun } = yomu(l, h, today), mae = l.findLast(ikiru);
-  const shimeta = (v) => (!mae || v > mae.date ? null : { nani: 'shimeta', hi: v, msg: l.some((r) => ikiru(r) && r.date === v) ? `${tsukihi(v)}を締めてあります。` : `${tsukihi(mae.date)}までを締めてあります。`, H });
+  const shimeta = (v) => {
+    if (!mae || v > mae.date) return null;
+    const shimeBan = l.findIndex((r) => ikiru(r) && r.date === v), s = { nani: 'shimeta', hi: v, H };
+    return shimeBan < 0 ? { ...s, msg: `${tsukihi(mae.date)}までを締めてあります。` } : { ...s, msg: `${tsukihi(v)}を締めてあります。`, shimeBan };
+  };
   const s = d && shimeta(d);
   if (s) return s;
   const n = hani(st, l, today);

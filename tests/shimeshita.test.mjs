@@ -166,5 +166,10 @@ t('出し入れを足しても、締める日と数え始めた日は動かな�
   const y = run(IRE(TSU(base(), 'k1', 1280), 'k2', 864, D2, D2, 10), 'tsukaiYame', { id: 'k1', today: D2, now: 20 }); assert.deepEqual(MI(y, D2), [D2, D2, 0, 864, 49136, '']);
   assert.equal(mi(TSU(URI(base(), 'u1', 49500), 'k1', 500, '2027-03-10'), '2027-03-10', null, D)[1], '2027-03-10'); // 範囲の初めは出し入れの日も入れる
 });
-if (n !== 21 || all !== 21) process.exitCode = 1;
-console.log(`日締めの行き先と下書き ${n}/21`);
+t('締めた日の番 shimeBan（docs/regi-4c3a.md）：生きた締めの番だけ。取り消した物は飛ばす・番0も在る・無い日は付けない', () => {
+  const B = (st, ban, today = D) => { const m = michi(st, ban, null, today); return [m.nani, m.hi, m.shimeBan, 'shimeBan' in m]; };
+  const a = SM(URI(base(), 'u1', 1000), 's0', { kara: D, moto: 0, kazoe: 1000, asu: 0 }); assert.deepEqual([B(a, D), B(a, null), B(a, D0)], [['shimeta', D, 0, true], ['shimeta', D, 0, true], ['shimeta', D0, undefined, false]]);
+  const y = SM(YAME(a, 's0', D), 's1', { kara: D, moto: 0, sumi: 0, kazoe: 1000, asu: 0 }); assert.deepEqual([B(y, D), B(y, null)], [['shimeta', D, 1, true], ['shimeta', D, 1, true]]);
+});
+if (n !== 22 || all !== 22) process.exitCode = 1;
+console.log(`日締めの行き先と下書き ${n}/22`);
