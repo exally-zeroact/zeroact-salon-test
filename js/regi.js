@@ -400,6 +400,7 @@ const harai = (s) => ['point', 'qr', 'card', 'genkin'].filter((k) => s.pays[k]).
 export function reshito(s) {
   const u = tsukau(s), h = u.shop;
   if (!u.ok) return u;
+  if (!henkinOf(s)) return ng('返金の控えを読めないので、レシートは出せません。');
   const yome = ng('レシートを読めません。');
   const gyo = [];
   for (const l of s.lines) {
@@ -679,6 +680,14 @@ export function henkinWari(s) {
 }
 // 返した後に残る額。null＝読めない
 export const nokoruGaku = (s) => { const l = okSale(s) ? henkinWari(s) : null; return l && l.reduce((n, h) => n - h.yen, s.total); };
+// 返金の見せ方（定め＝docs/regi-3d1.md）。生きている返金を足した順に1件ずつ。null＝読めない
+export function henkinMise(s) {
+  const l = okSale(s) ? henkinWari(s) : null;
+  return l && { gyo: l.map(({ h, yen, hi }) => ({ date: h.date, time: h.time, yen, kata: PNAME[h.kata], hitoName: h.hitoName, hi })), nokori: nokoruGaku(s) };
+}
+// その日に返した、別の日の会計の返金。時刻の順
+export const betsuNoHenkin = (st, date) => st.sales.flatMap((s) => (s?.date === date ? [] : henkinMise(s)?.gyo ?? []).filter((h) => h.date === date).map((h) => ({ s, h }))).sort((a, b) => a.h.time - b.h.time);
+export const henkinYomenai = (st) => st.sales.filter((s) => henkinOf(s) === null); // 返金の控えを読めない会計を全部
 // その日の担当ごとの売上（税込・返金を引いた後）。日の担当の数はこの1本だけで出す。いつも Σstaff＋mise＝daySales の合計
 export function hiTantou(st, date) {
   const d = daySales(st, date);

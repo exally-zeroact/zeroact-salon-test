@@ -1,7 +1,7 @@
 // 会計の決まりに、手で書いた期待値を当てる（定め＝docs/regi-1.md・regi-1b.md）
 import assert from 'node:assert/strict';
 import { apply, addDays } from '../js/ops.js';
-import { henkinKazu, kaeseruKata, henkinOf, henkinWake, henkinWari, kaeseru, nokoruGaku, hiTantou, kawari, atoIchiran, hiNoKaikei, calc, goukei, daySales, mikomi, okSale, tantouUri, oshita, shiharai, yoyakuDou, ataru, kouho, nashi as nashiNo, reshito, inshi, misesha, dashinaoseru, modoseru, ryoshuDaseru, tadashiHajime, ryoshuKami, ryoshuNai, ryogakuOf, naosu, madoHajime, madoTan, madoPay, madoMiru, madoOsu, madoTasu, madoAkeru, madoYame, madoIre, madoWakeru, madoKosu, madoHiku, madoModosu, madoBetsu, naoshiOf, kichin, finishSale, ryoshuMae, toki, ryoshuGaku } from '../js/regi.js';
+import { henkinMise, betsuNoHenkin, henkinYomenai, henkinKazu, kaeseruKata, henkinOf, henkinWake, henkinWari, kaeseru, nokoruGaku, hiTantou, kawari, atoIchiran, hiNoKaikei, calc, goukei, daySales, mikomi, okSale, tantouUri, oshita, shiharai, yoyakuDou, ataru, kouho, nashi as nashiNo, reshito, inshi, misesha, dashinaoseru, modoseru, ryoshuDaseru, tadashiHajime, ryoshuKami, ryoshuNai, ryogakuOf, naosu, madoHajime, madoTan, madoPay, madoMiru, madoOsu, madoTasu, madoAkeru, madoYame, madoIre, madoWakeru, madoKosu, madoHiku, madoModosu, madoBetsu, naoshiOf, kichin, finishSale, ryoshuMae, toki, ryoshuGaku } from '../js/regi.js';
 import { sample } from '../js/sample.js';
 let n = 0, all = 0; const t = async (name, f) => { all++; try { await f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const D = '2027-03-17', D2 = '2027-03-18'; // 水・木
@@ -887,6 +887,29 @@ await t('3b3a 乱数：行の増減でも、通した物は必ず保存でき、
     }
     assert.ok(naka.kaeshi > 400 && naka.yame > 300 && naka.ire > 80 && naka.nao > 200 && naka.ng > 200, JSON.stringify(naka));
   });
+  const MI = (st) => { const r = henkinMise(st.sales[0]); return r && [r.gyo.map((h) => [h.date, h.yen, h.kata, h.hitoName, h.hi]), r.nokori]; }, BE = (st) => [D, D2, D3].map((d) => betsuNoHenkin(st, d).map(({ s, h }) => [s.id, h.date, h.yen]));
+  await t('3d1 期待値1〜5：返金は1件ずつ・足した順・返した日と引く日・取り消した物は出ない', () => {
+    const st = E3(), CA = { kata: 'card' };
+    assert.deepEqual(MI(st), [[], 16500]); assert.deepEqual(BE(st), [[], [], []]);
+    const a = HS(st, [[2, 3300]], CA); assert.deepEqual(MI(a), [[[D2, 3300, 'カード', '青木', D2]], 13200]); assert.deepEqual(BE(a), [[], [['u1', D2, 3300]], []]);
+    const b = HS(st, [[2, 3300]], { ...CA, today: D, now: 1400 }); assert.deepEqual(MI(b), [[[D, 3300, 'カード', '青木', D]], 13200]); assert.deepEqual(BE(b), [[], [], []]);
+    const c = HS(HS(st, [[0, 1000]], { ...CA, today: D, now: 1400 }), [[2, 3300]], CA); assert.deepEqual(MI(c), [[[D, 1000, 'カード', '青木', D], [D2, 3300, 'カード', '青木', D2]], 12200]); assert.deepEqual(BE(c), [[], [['u1', D2, 3300]], []]);
+    const m = structuredClone(st); m.shop.henkinHi = 'moto'; const d = HS(m, [[2, 3300]], CA); assert.deepEqual(MI(d), [[[D2, 3300, 'カード', '青木', D]], 13200]); assert.deepEqual(BE(d), [[], [['u1', D2, 3300]], []]);
+    const e = YM(c); assert.deepEqual(MI(e), [[[D, 1000, 'カード', '青木', D]], 15500]); assert.deepEqual(BE(e), [[], [], []]); assert.deepEqual(MI(YM(e)), [[], 16500]);
+    for (const [v, u] of [[a, [16500, -3300]], [b, [13200, 0]], [c, [15500, -3300]], [d, [13200, 0]]]) assert.deepEqual(BI(v).slice(0, 2), u);
+  });
+  await t('3d1 別の日の会計の返金は、返した時刻の順（会計の順ではない）', () => {
+    const st = HS(E3(), [[2, 3300]], { kata: 'card', now: 900 }), k = structuredClone(st.sales[0]); k.id = 'u2'; k.henkin[0].time = 600; st.sales.push(k);
+    assert.deepEqual(betsuNoHenkin(st, D2).map(({ s, h }) => [s.id, h.time]), [['u2', 600], ['u1', 900]]);
+  });
+  await t('3d1 期待値6：読めない返金は、額を出さない・レシートを出さない・会計を全部並べる', () => {
+    const st = HS(E3(), [[2, 3300]], { kata: 'card' }), ok = reshito(st.sales[0]); assert.ok(ok.ok); assert.equal(ok.total, 16500); assert.deepEqual(henkinYomenai(st), []);
+    for (const w of [5, null, [{ ...st.sales[0].henkin[0], gyo: [{ ban: 2, yen: 3301 }] }], [{ ...st.sales[0].henkin[0], nao: 1 }]]) {
+      const k = structuredClone(st); k.sales[0].henkin = w; k.sales.push({ ...structuredClone(k.sales[0]), id: 'u2', date: null }, E3().sales[0]);
+      assert.equal(henkinMise(k.sales[0]), null); assert.deepEqual(reshito(k.sales[0]), { ok: false, msg: '返金の控えを読めないので、レシートは出せません。' });
+      assert.deepEqual(henkinYomenai(k).map((s) => s.id), ['u1', 'u2']); assert.deepEqual(betsuNoHenkin(k, D2), []); assert.equal(daySales(k, D).ok, false);
+    }
+  });
 }
-if (n !== 112 || all !== 112) process.exitCode = 1;
-console.log(`会計の決まり ${n}/112`);
+if (n !== 115 || all !== 115) process.exitCode = 1;
+console.log(`会計の決まり ${n}/115`);
