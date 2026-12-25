@@ -1,0 +1,26 @@
+// 中身の置き場。今はこの端末のブラウザの中だけ（触れるテスト版）。倉庫につなぐ時はここだけを替える。
+import { apply } from './ops.js';
+import { sample } from './sample.js';
+const KEY = 'salon-touch-1';
+const okShape = (s) => s && s.v === 1 && s.shop && ['staff', 'menus', 'customers', 'bookings'].every((k) => Array.isArray(s[k])) && s.shifts;
+export const store = {
+  load(today, now) {
+    const raw = localStorage.getItem(KEY);
+    if (raw === null) return store.reset(today, now);
+    let s = null;
+    try { s = JSON.parse(raw); } catch { /* 下で読めないとして止める */ }
+    if (!okShape(s)) throw new Error('broken'); // 読めない時に見本で上書きしない
+    return s;
+  },
+  reset(today, now) { const s = sample(today, now); localStorage.setItem(KEY, JSON.stringify(s)); return s; },
+  // 毎回その時の中身を読み直してから当てる（別の窓で入れた予約を消さない）。書けなければ「できた」と言わない
+  async run(op, args, today, now) {
+    let s;
+    try { s = store.load(today, now); } catch { return { ok: false, msg: '中身を読めませんでした。何も変えていません。' }; }
+    const r = apply(s, op, args);
+    if (!r.ok) return r;
+    try { localStorage.setItem(KEY, JSON.stringify(r.state)); } catch { return { ok: false, msg: '保存できませんでした。この端末の空きを確かめてください。' }; }
+    return r;
+  },
+  onOther(f) { addEventListener('storage', (e) => { if (e.key === KEY || e.key === null) f(); }); },
+};

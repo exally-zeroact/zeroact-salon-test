@@ -1,0 +1,208 @@
+// 予約の決まり（画面から切り離した計算だけ・同じ入力なら同じ答え）。
+// 倉庫につなぐ時（作る順番の3）は、この ops を倉庫の関数に置き換える＝画面は変えない。
+export const STEP = 30;
+export const LIVE = ['yoyaku', 'kita']; // 時間を使う予約（取り消し・来なかった は使わない）
+const DAY = 86400000;
+export const toDate = (s) => new Date(s + 'T00:00:00Z');
+export const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(toDate(s)) && toDate(s).toISOString().slice(0, 10) === s;
+export const addDays = (s, n) => new Date(+toDate(s) + n * DAY).toISOString().slice(0, 10);
+export const dow = (s) => toDate(s).getUTCDay();
+export const hm = (m) => Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0');
+export const md = (s) => +s.slice(5, 7) + '月' + +s.slice(8, 10) + '日（' + '日月火水木金土'[dow(s)] + '）';
+
+const kana = (s) => s.replace(/[\u30a1-\u30f6]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+export const norm = (s) => kana(String(s ?? '').normalize('NFKC')).toLowerCase().replace(/[\s\-‐−–—ー()]/g, '');
+export const telKey = (s) => String(s ?? '').normalize('NFKC').replace(/\D/g, '');
+// 打たれた数（全角・カンマ・円記号も読む）。読めない時は null＝0 とは呼ばない
+export const num = (s) => {
+  const t = String(s ?? '').normalize('NFKC').replace(/[,\s¥\\円分]/g, '');
+  return /^\d{1,7}$/.test(t) ? +t : null;
+};
+const ROWS = ['あいうえお', 'かきくけこがぎぐげご', 'さしすせそざじずぜぞ', 'たちつてとだぢづでど', 'なにぬねの', 'はひふへほばびぶべぼぱぴぷぺぽ', 'まみむめも', 'やゆよ', 'らりるれろ', 'わをん'];
+export const rowOf = (yomi) => {
+  const c = kana(String(yomi || '').normalize('NFKC').trim())[0];
+  const i = c ? ROWS.findIndex((r) => r.includes(c)) : -1;
+  return i < 0 ? 'ほか' : ROWS[i][0];
+};
+
+// その日その人の勤務。休みは null
+export function workOf(st, date, staffId) {
+  const p = st.staff.find((x) => x.id === staffId);
+  if (!p || p.del) return null;
+  const o = st.shifts[date + '|' + staffId];
+  if (o) return o.off ? null : { s: o.s, e: o.e };
+  if (st.shop.closedDow.includes(dow(date)) || p.offDow.includes(dow(date))) return null;
+  return { s: p.start, e: p.end };
+}
+// 手がふさがっている時間。待ち時間に別の予約を入れてよい店では、待ちを抜く
+export function busy(st, b) {
+  const s = b.start, e = b.start + b.len;
+  if (!st.shop.waitDouble || !b.waitLen) return [[s, e]];
+  const a = s + b.waitAt, z = Math.min(a + b.waitLen, e);
+  return [[s, Math.min(a, e)], [z, e]].filter(([x, y]) => y > x);
+}
+export const hits = (st, a, b) => busy(st, a).some(([s, e]) => busy(st, b).some(([x, y]) => s < y && x < e));
+export const clash = (st, b) => st.bookings.find((x) => x.id !== b.id && x.date === b.date && x.staffId === b.staffId && LIVE.includes(x.status) && hits(st, x, b));
+export const nameOf = (st, b) => (b.kind === 'block' ? b.title : b.custId ? (st.customers.find((c) => c.id === b.custId)?.name ?? '名前なし') : '名前はあとで');
+
+const ng = (msg, x) => ({ ok: false, msg, ...x });
+const text = (v, n) => String(v ?? '').trim().slice(0, n);
+function put(st, b, force) {
+  const p = st.staff.find((x) => x.id === b.staffId);
+  if (!p || p.del) return ng('担当を選んでください。');
+  if (!isDate(b.date)) return ng('日にちを選んでください。');
+  if (!Number.isInteger(b.start) || b.start < 0 || !Number.isInteger(b.len) || b.len < 5 || b.start + b.len > 1440) return ng('時間を確かめてください。');
+  const w = workOf(st, b.date, b.staffId);
+  if (!w) return ng(`${md(b.date)}は ${p.name} が休みです。`);
+  const c = clash(st, b);
+  if (c) return ng(`${hm(c.start)}〜${hm(c.start + c.len)} の ${nameOf(st, c)} と重なります。`);
+  if (!force && (b.start < w.s || b.start + b.len > w.e)) return ng(`${p.name} の勤務（${hm(w.s)}〜${hm(w.e)}）からはみ出します。`, { canForce: true });
+  return { ok: true };
+}
+const later = (st, today, f) => st.bookings.filter((b) => b.date >= today && b.status === 'yoyaku' && f(b)).sort((a, b) => (a.date + String(a.start).padStart(4, '0')).localeCompare(b.date + String(b.start).padStart(4, '0')));
+const nokori = (st, l) => `先に予約を動かしてください。${md(l[0].date)} ${hm(l[0].start)} ${nameOf(st, l[0])}${l.length > 1 ? ` ほか${l.length - 1}件` : ''}`;
+// 勤務を変えた後に「休みの日の予約」が残るなら止める
+function offCheck(st, next, today) {
+  const l = later(st, today, (b) => workOf(st, b.date, b.staffId) && !workOf(next, b.date, b.staffId));
+  return l.length ? ng(nokori(st, l)) : null;
+}
+
+export const OPS = {
+  saveBooking(st, a) {
+    const old = st.bookings.find((x) => x.id === a.id);
+    if (old && a.isNew) return { ok: true, dup: true }; // 2度押し＝1件のまま
+    if (!old && !a.isNew) return ng('この予約は見つかりません。');
+    const b = { id: a.id, kind: a.kind === 'block' ? 'block' : 'cust', date: a.date, start: a.start, len: a.len, staffId: a.staffId, src: a.src, shimei: !!a.shimei, memo: text(a.memo, 300), status: !old ? 'yoyaku' : ['yoyaku', 'kita', 'konai', 'torikeshi'].includes(a.status) ? a.status : old.status };
+    if (b.kind === 'block') {
+      b.title = text(a.title, 30) || '休憩';
+    } else {
+      if (old && old.menuId === a.menuId) Object.assign(b, { menuId: old.menuId, menuName: old.menuName, price: old.price, waitAt: old.waitAt, waitLen: old.waitLen }); // 受けた時の値段のまま
+      else {
+        const m = st.menus.find((x) => x.id === a.menuId && !x.del);
+        if (!m) return ng('メニューを選んでください。');
+        Object.assign(b, { menuId: m.id, menuName: m.name, price: m.price, waitAt: m.waitAt, waitLen: m.waitLen });
+      }
+      if (a.newCust) {
+        const r = OPS.saveCustomer(st, { ...a.newCust, isNew: true });
+        if (!r.ok) return r;
+        b.custId = a.newCust.id;
+      } else {
+        b.custId = a.custId || null;
+        if (b.custId && !st.customers.some((c) => c.id === b.custId)) return ng('お客さまが見つかりません。');
+      }
+    }
+    if (LIVE.includes(b.status)) {
+      const r = put(st, b, a.force);
+      if (!r.ok) return r;
+    }
+    if (old) Object.assign(old, b); else st.bookings.push(b);
+    return { ok: true };
+  },
+  setStatus(st, a) {
+    const b = st.bookings.find((x) => x.id === a.id);
+    if (!b) return ng('この予約は見つかりません。');
+    if (!['yoyaku', 'kita', 'konai', 'torikeshi'].includes(a.status)) return ng('変えられません。');
+    if (LIVE.includes(a.status) && !LIVE.includes(b.status)) { // 戻す時は、空いた所に別の予約が入っていないか
+      const r = put(st, b, true);
+      if (!r.ok) return r;
+    }
+    b.status = a.status;
+    return { ok: true };
+  },
+  saveCustomer(st, a) {
+    const old = st.customers.find((x) => x.id === a.id);
+    if (old && a.isNew) return { ok: true, dup: true };
+    if (!old && !a.isNew) return ng('お客さまが見つかりません。');
+    const c = { id: a.id, name: text(a.name, 40), yomi: text(a.yomi, 40), tel: text(a.tel, 20), note: text(a.note, 500), memo: text(a.memo, 1000) };
+    if (!c.name) return ng('お名前を入れてください。');
+    const k = telKey(c.tel);
+    if (c.tel && (k.length < 9 || k.length > 11)) return ng('電話番号の数字を確かめてください。');
+    const same = k && st.customers.find((x) => x.id !== c.id && !x.del && telKey(x.tel) === k);
+    if (same && !a.force) return ng(`同じ電話番号の ${same.name} 様がいます。`, { canForce: true, sameId: same.id });
+    if (old) Object.assign(old, c); else st.customers.push(c);
+    return { ok: true };
+  },
+  delCustomer(st, a) {
+    const c = st.customers.find((x) => x.id === a.id);
+    if (!c) return ng('お客さまが見つかりません。');
+    const l = later(st, a.today, (b) => b.custId === c.id);
+    if (l.length) return ng(nokori(st, l));
+    c.del = true;
+    return { ok: true };
+  },
+  saveMenu(st, a) {
+    const old = st.menus.find((x) => x.id === a.id);
+    if (old && a.isNew) return { ok: true, dup: true };
+    if (!old && !a.isNew) return ng('このメニューは見つかりません。');
+    const m = { id: a.id, name: text(a.name, 40), price: num(a.price), min: String(a.min ?? '').trim() === '' ? 0 : num(a.min), waitAt: String(a.waitAt ?? '').trim() === '' ? 0 : num(a.waitAt), waitLen: String(a.waitLen ?? '').trim() === '' ? 0 : num(a.waitLen), line: !!a.line, desc: text(a.desc, 300) };
+    if (!m.name) return ng('名前を入れてください。');
+    if (st.menus.some((x) => x.id !== m.id && !x.del && norm(x.name) === norm(m.name))) return ng('同じ名前のメニューがあります。');
+    if (m.price === null) return ng('値段は数字で入れてください。');
+    if (m.min === null || m.min > 720) return ng('かかる時間は 720分までの数字で入れてください。');
+    if (m.waitAt === null || m.waitLen === null) return ng('待ち時間は数字で入れてください。');
+    if (!m.waitLen) m.waitAt = 0;
+    if (m.waitAt + m.waitLen > m.min) return ng('待ち時間が、かかる時間より長くなっています。');
+    if (m.line && !m.min) return ng('LINEの予約に出すには、かかる時間が要ります。');
+    if (old) Object.assign(old, m); else st.menus.push(m);
+    return { ok: true };
+  },
+  delMenu(st, a) { // 入っている予約は、受けた時の名前と値段のまま残る
+    const m = st.menus.find((x) => x.id === a.id);
+    if (!m) return ng('このメニューは見つかりません。');
+    m.del = true;
+    return { ok: true };
+  },
+  saveStaff(st, a) {
+    const old = st.staff.find((x) => x.id === a.id);
+    if (old && a.isNew) return { ok: true, dup: true };
+    if (!old && !a.isNew) return ng('スタッフが見つかりません。');
+    const p = { id: a.id, name: text(a.name, 10), start: a.start, end: a.end, offDow: [...new Set(a.offDow)].sort() };
+    if (!p.name) return ng('名前を入れてください。');
+    if (st.staff.some((x) => x.id !== p.id && !x.del && norm(x.name) === norm(p.name))) return ng('同じ名前のスタッフがいます。');
+    if (!(p.start < p.end)) return ng('帰りの時間を、出勤より後にしてください。');
+    const next = { ...st, staff: old ? st.staff.map((x) => (x.id === p.id ? p : x)) : [...st.staff, p] };
+    const r = old && offCheck(st, next, a.today);
+    if (r) return r;
+    st.staff = next.staff;
+    return { ok: true };
+  },
+  delStaff(st, a) {
+    const p = st.staff.find((x) => x.id === a.id);
+    if (!p) return ng('スタッフが見つかりません。');
+    if (st.staff.filter((x) => !x.del).length < 2) return ng('最後の1人は外せません。');
+    const l = later(st, a.today, (b) => b.staffId === p.id);
+    if (l.length) return ng(nokori(st, l));
+    p.del = true;
+    return { ok: true };
+  },
+  setShift(st, a) { // val＝null（いつも通り）／{off:true}／{s,e}
+    const k = a.date + '|' + a.staffId;
+    if (a.val && !a.val.off && !(a.val.s < a.val.e)) return ng('帰りの時間を、出勤より後にしてください。');
+    const shifts = { ...st.shifts };
+    if (a.val) shifts[k] = a.val; else delete shifts[k];
+    const r = offCheck(st, { ...st, shifts }, a.today);
+    if (r) return r;
+    st.shifts = shifts;
+    return { ok: true };
+  },
+  saveShop(st, a) {
+    const s = { name: text(a.name, 30), open: a.open, close: a.close, closedDow: [...new Set(a.closedDow)].sort(), waitDouble: !!a.waitDouble };
+    if (!s.name) return ng('お店の名前を入れてください。');
+    if (!(s.open < s.close)) return ng('閉店を、開店より後にしてください。');
+    const r = offCheck(st, { ...st, shop: s }, a.today);
+    if (r) return r;
+    if (st.shop.waitDouble && !s.waitDouble) { // 待ちに入れた予約が残っているのに切ると、重なりが黙って出来る
+      const n = { ...st, shop: s };
+      const l = later(st, a.today, (b) => clash(n, b));
+      if (l.length) return ng('待ち時間に入れた予約が残っています。' + nokori(st, l));
+    }
+    st.shop = s;
+    return { ok: true };
+  },
+};
+// 途中で断った時に半分だけ変わらないよう、写しに当ててから返す
+export function apply(state, op, args) {
+  const st = structuredClone(state);
+  const r = OPS[op](st, args);
+  return r.ok ? { ...r, state: st } : r;
+}

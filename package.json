@@ -1,0 +1,15 @@
+{
+  "name": "zeroact-salon",
+  "version": "0.0.0",
+  "private": true,
+  "description": "美容室の予約・お客さま・メニュー・スタッフ",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node tests/run.mjs",
+    "kinshi": "node tests/kinshi-ji.test.mjs",
+    "e2e": "node scripts/e2e.mjs"
+  },
+  "devDependencies": { "playwright": "1.62.1" }
+}

@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import { apply, busy, workOf, num, norm, rowOf, addDays, dow, md, isDate } from '../js/ops.js';
+import { sample } from '../js/sample.js';
+let n = 0; const t = (name, f) => { try { f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.message); process.exitCode = 1; } };
+const base = () => ({ v: 1, shop: { name: 'x', open: 600, close: 1200, closedDow: [2], waitDouble: true }, staff: [{ id: 'a', name: '青木', start: 600, end: 1200, offDow: [] }, { id: 'b', name: '佐伯', start: 600, end: 1200, offDow: [1] }],
+  menus: [{ id: 'cut', name: 'カット', price: 5500, min: 60, waitAt: 0, waitLen: 0, line: true, desc: '' }, { id: 'cc', name: 'カット＋カラー', price: 13200, min: 120, waitAt: 60, waitLen: 30, line: true, desc: '' }], customers: [{ id: 'c1', name: '石川 美咲', yomi: 'いしかわ みさき', tel: '090-0000-2154' }], bookings: [], shifts: {} });
+const W = '2027-03-17', T = '2027-03-01'; // 水・今日とみなす日
+const bk = (o) => ({ id: 'k1', isNew: true, date: W, start: 840, len: 120, staffId: 'a', menuId: 'cc', custId: 'c1', src: 'TEL', ...o });
+const run = (s, op, a) => { const r = apply(s, op, a); assert.ok(r.ok, r.msg); return r.state; };
+const no = (s, op, a, re) => { const r = apply(s, op, a); assert.equal(r.ok, false); assert.match(r.msg, re); return r; };
+t('日付', () => { assert.equal(dow(W), 3); assert.equal(addDays('2027-02-28', 1), '2027-03-01'); assert.equal(addDays('2027-12-31', 1), '2028-01-01'); assert.equal(md(W), '3月17日（水）'); assert.ok(!isDate('2027-02-30')); });
+t('数の読み', () => { assert.equal(num('１３，２００円'), 13200); assert.equal(num('¥5,500'), 5500); assert.equal(num(''), null); assert.equal(num('-5'), null); assert.equal(num('5.5'), null); assert.equal(num('abc'), null); });
+t('検索の字と行', () => { assert.equal(norm('イシカワ ミサキ'), 'いしかわみさき'); assert.equal(rowOf('がとう'), 'か'); assert.equal(rowOf('イシ'), 'あ'); assert.equal(rowOf(''), 'ほか'); });
+t('待ちを抜いた手のふさがり', () => assert.deepEqual(busy(base(), { start: 840, len: 120, waitAt: 60, waitLen: 30 }), [[840, 900], [930, 960]]));
+t('重なりは断る・隣り合わせは入る・待ちには入る', () => {
+  let s = run(base(), 'saveBooking', bk());
+  no(s, 'saveBooking', bk({ id: 'k2', start: 870, len: 60, menuId: 'cut' }), /重なります/);
+  assert.ok(apply(s, 'saveBooking', bk({ id: 'k3', start: 900, len: 30, menuId: 'cut' })).ok);
+  assert.ok(apply(s, 'saveBooking', bk({ id: 'k3', start: 960, len: 60, menuId: 'cut' })).ok);
+  assert.ok(apply(s, 'saveBooking', bk({ id: 'k3', start: 780, len: 60, menuId: 'cut' })).ok);
+  assert.ok(apply(s, 'saveBooking', bk({ id: 'k3', staffId: 'b' })).ok);
+  s.shop.waitDouble = false; no(s, 'saveBooking', bk({ id: 'k3', start: 900, len: 30, menuId: 'cut' }), /重なります/);
+});
+t('2度押しは1件', () => { let s = run(base(), 'saveBooking', bk()); s = run(s, 'saveBooking', bk()); assert.equal(s.bookings.length, 1); });
+t('休み・定休日・はみ出し', () => {
+  no(base(), 'saveBooking', bk({ date: '2027-03-16' }), /休み/); no(base(), 'saveBooking', bk({ date: '2027-03-15', staffId: 'b' }), /休み/);
+  assert.ok(no(base(), 'saveBooking', bk({ start: 1140 }), /はみ出します/).canForce); assert.ok(apply(base(), 'saveBooking', bk({ start: 1140, force: true })).ok);
+  no(base(), 'saveBooking', bk({ start: 1380, force: true }), /時間/);
+});
+t('値段を変えても入っている予約は前の値段', () => {
+  let s = run(base(), 'saveBooking', bk()); s = run(s, 'saveMenu', { ...s.menus[1], price: '15000' });
+  s = run(s, 'saveBooking', { ...bk({ isNew: false, start: 870 }) }); assert.equal(s.bookings[0].price, 13200); assert.equal(s.bookings[0].start, 870);
+  s = run(s, 'delMenu', { id: 'cc' }); s = run(s, 'saveBooking', bk({ isNew: false })); assert.equal(s.bookings[0].menuName, 'カット＋カラー');
+  s = run(s, 'saveBooking', bk({ isNew: false, menuId: 'cut', len: 60 })); assert.equal(s.bookings[0].price, 5500);
+});
+t('取り消しは枠を空け、戻す時に重なりを見る', () => {
+  let s = run(base(), 'saveBooking', bk()); s = run(s, 'setStatus', { id: 'k1', status: 'torikeshi' }); s = run(s, 'saveBooking', bk({ id: 'k2' }));
+  no(s, 'setStatus', { id: 'k1', status: 'yoyaku' }, /重なります/); s = run(s, 'setStatus', { id: 'k2', status: 'konai' }); run(s, 'setStatus', { id: 'k1', status: 'yoyaku' });
+  const u = apply(s, 'saveBooking', bk({ isNew: false, status: 'yoyaku', start: 600 })); assert.equal(u.state.bookings[0].status, 'yoyaku'); assert.equal(u.state.bookings[0].start, 600);
+});
+t('新しいお客さまと予約は一緒に入るか、どちらも入らない', () => {
+  const nc = { id: 'n1', name: '新井 涼', yomi: 'あらい りょう', tel: '09000009999' };
+  const s = run(base(), 'saveBooking', bk({ newCust: nc })); assert.equal(s.customers.length, 2); assert.equal(s.bookings[0].custId, 'n1');
+  const r = apply(base(), 'saveBooking', bk({ newCust: nc, date: '2027-03-16' })); assert.equal(r.ok, false); assert.equal(r.state, undefined);
+  assert.equal(no(base(), 'saveBooking', bk({ newCust: { ...nc, tel: '０９０００００２１５４' } }), /同じ電話/).sameId, 'c1');
+});
+t('休みにする時・スタッフとお客さまを外す時は残った予約で止まる', () => {
+  const s = run(base(), 'saveBooking', bk());
+  no(s, 'setShift', { date: W, staffId: 'a', val: { off: true }, today: T }, /石川/); no(s, 'saveStaff', { ...s.staff[0], offDow: [3], today: T }, /石川/);
+  no(s, 'saveShop', { ...s.shop, closedDow: [2, 3], today: T }, /石川/); no(s, 'delStaff', { id: 'a', today: T }, /石川/); no(s, 'delCustomer', { id: 'c1', today: T }, /石川/);
+  run(s, 'setShift', { date: W, staffId: 'a', val: { off: true }, today: '2027-03-18' });
+  const u = run(base(), 'setShift', { date: '2027-03-16', staffId: 'a', val: { s: 600, e: 900 }, today: T }); assert.deepEqual(workOf(u, '2027-03-16', 'a'), { s: 600, e: 900 });
+});
+t('待ちに入れた予約がある間は「入れない」に切れない', () => {
+  let s = run(base(), 'saveBooking', bk()); s = run(s, 'saveBooking', bk({ id: 'k2', start: 900, len: 30, menuId: 'cut' })); no(s, 'saveShop', { ...s.shop, waitDouble: false, today: T }, /待ち時間/);
+});
+t('メニューの打ち間違い', () => {
+  const m = { id: 'm', isNew: true, name: 'パーマ', price: '8800', min: '90', waitAt: '30', waitLen: '30', line: true };
+  run(base(), 'saveMenu', m); no(base(), 'saveMenu', { ...m, name: ' ' }, /名前/); no(base(), 'saveMenu', { ...m, name: 'カット' }, /同じ名前/); no(base(), 'saveMenu', { ...m, price: '' }, /値段/);
+  no(base(), 'saveMenu', { ...m, waitLen: '90' }, /長く/); no(base(), 'saveMenu', { ...m, min: '', waitAt: '', waitLen: '' }, /かかる時間/); run(base(), 'saveMenu', { ...m, min: '', waitAt: '', waitLen: '', line: false });
+});
+t('見本の予約に重なりも休みの日の予約も無い（7つの曜日で）', () => {
+  for (let i = 0; i < 7; i++) {
+    const s = sample(addDays(W, i), 800); assert.ok(s.bookings.length > 200);
+    for (const b of s.bookings) { assert.ok(workOf(s, b.date, b.staffId), b.date); assert.ok(b.custId && b.price > 0); }
+    const live = s.bookings.filter((b) => ['yoyaku', 'kita'].includes(b.status));
+    for (const a of live) for (const b of live) if (a.id < b.id && a.date === b.date && a.staffId === b.staffId) assert.ok(a.start + a.len <= b.start || b.start + b.len <= a.start, a.id + b.id);
+  }
+});
+if (n < 14) process.exitCode = 1;
+console.log(`予約の決まり ${n}/14`);
