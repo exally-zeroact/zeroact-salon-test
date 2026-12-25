@@ -179,5 +179,12 @@ await t('予約の会計で、予約の日から今日までの予約なしの�
   for (const d of [null, undefined, '', '2026-13-40']) { assert.equal(g(D, 'c1', d, 'c1'), 1); assert.equal(g(D, 'c1', d, null), 1); assert.equal(g(D, 'c1', d, 'c2'), 0); assert.equal(g(D, 'c1', d, 'c1', { bookingId: 'k5' }), 0); } // 日にちの読めない会計も黙って落とさない
 });
 await t('お預かりの候補＝現金より大きい千円の倍と1万円の倍', () => { for (const [g, l] of [[16000, [17000, 20000]], [5500, [6000, 10000]], [9500, [10000]], [10000, [11000, 20000]], [1, [1000, 10000]], [9999500, []]]) assert.deepEqual(kouho(g), l); });
-if (n !== 33 || all !== 33) process.exitCode = 1;
-console.log(`会計の決まり ${n}/33`);
+await t('会計に店の写し（定め＝docs/regi-2c1.md）', () => {
+  const T1 = 'T1234567890123', T2 = 'T2222222222222', set = (s, o) => run(s, { addr: '見本市1', tel: '000', ...o }, 'saveResi'), u = (s, id) => run(s, nashi({ id })), sh = (s) => s.sales.map((x) => x.shop);
+  let s = u(base(), 'm0'); s = u(set(s, { inv: true, toroku: T1 }), 'm1'); s = u(set(s, { inv: true, toroku: T2 }), 'm2'); s = u(set(s, { inv: false }), 'm3');
+  const W = (toroku) => ({ name: 'x', addr: '見本市1', tel: '000', toroku }); assert.deepEqual(sh(s), [{ name: 'x', addr: '', tel: '', toroku: null }, W(T1), W(T2), W('')]); assert.equal(s.shop.toroku, T2);
+  assert.deepEqual(sh(u(s, 'm1')), sh(s)); assert.ok(s.sales.every(okSale)); // 同じ会計の2度目は、写しも変わらない
+  for (const o of [{ addr: 1 }, { inv: 'true' }, { inv: true, toroku: 'T1' }]) { const k = base(); Object.assign(k.shop, o); no(k, nashi(), /レシートの設定を読めません/); }
+});
+if (n !== 34 || all !== 34) process.exitCode = 1;
+console.log(`会計の決まり ${n}/34`);

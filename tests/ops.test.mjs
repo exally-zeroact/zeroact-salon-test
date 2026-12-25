@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { apply, busy, workOf, num, raku, kaneji, norm, rowOf, addDays, dow, md, isDate } from '../js/ops.js';
+import { apply, busy, workOf, num, raku, kaneji, norm, rowOf, addDays, dow, md, isDate, resiOf } from '../js/ops.js';
 import { sample } from '../js/sample.js';
 let n = 0; const t = (name, f) => { try { f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.message); process.exitCode = 1; } };
 const base = () => ({ v: 1, shop: { name: 'x', open: 600, close: 1200, closedDow: [2], waitDouble: true }, staff: [{ id: 'a', name: '青木', start: 600, end: 1200, offDow: [] }, { id: 'b', name: '佐伯', start: 600, end: 1200, offDow: [1] }],
@@ -90,5 +90,23 @@ t('見本の予約に重なりも休みの日の予約も無い（7つの曜日�
     for (const a of live) for (const b of live) if (a.id < b.id && a.date === b.date && a.staffId === b.staffId) assert.ok(a.start + a.len <= b.start || b.start + b.len <= a.start, a.id + b.id);
   }
 });
-if (n < 16) process.exitCode = 1;
-console.log(`予約の決まり ${n}/16`);
+t('レシートの店の情報（定め＝docs/regi-2c1.md・期待値は手書き）', () => {
+  const T1 = 'T1234567890123', R = (o) => ({ addr: '', tel: '', inv: true, toroku: T1, ...o }), sv = (o, s = base()) => run(s, 'saveResi', R(o)).shop, ng = (o, re) => no(base(), 'saveResi', R(o), re);
+  for (const v of ['Ｔ1234567890123', '1234567890123', 't 1234-5678-90123', 'T1234ー5678−90123']) assert.equal(sv({ toroku: v }).toroku, T1, v);
+  for (const v of ['T123456789012', 'T12345678901234', '12345678901234', 'X1234567890123', '', undefined]) ng({ toroku: v }, /Tと13桁/);
+  for (const v of ['０３−１２３４−５６７８', '03ー1234ー5678']) assert.equal(sv({ tel: v }).tel, '03-1234-5678', v);
+  for (const v of ['abc', '--', '03-1234-5678（内線）']) ng({ tel: v }, /電話を確かめて/);
+  assert.equal(sv({ tel: '12345678901234567890' }).tel, '12345678901234567890'); ng({ tel: '123456789012345678901' }, /20字まで/);
+  assert.equal(sv({ addr: ' ' + 'あ'.repeat(60) + ' ' }).addr, 'あ'.repeat(60)); ng({ addr: 'あ'.repeat(61) }, /60字まで/);
+  for (const inv of [null, undefined, '', 'false', 'nashi']) ng({ inv }, /あるかないか/);
+  // なし＝前の番号を残し、打ちかけは見ない。字でなければ空
+  let s = run(base(), 'saveResi', R({ addr: '見本市1', tel: '000' })); s = run(s, 'saveResi', R({ inv: false, toroku: 'T9' })); assert.deepEqual([s.shop.inv, s.shop.toroku, s.shop.addr], [false, T1, '']);
+  const k = base(); k.shop.toroku = 5; assert.equal(sv({ inv: false }, k).toroku, '');
+  // お店を直しても4つは残る。窓の古い値からは取らない。レシートを直しても、ほかは変わらない
+  s = run(base(), 'saveResi', R({ addr: '見本市1', tel: '000' })); const a = run(s, 'saveShop', { ...s.shop, name: 'y', addr: '古い', tel: '9', inv: false, toroku: '', today: T }).shop; assert.deepEqual([a.name, a.addr, a.tel, a.inv, a.toroku], ['y', '見本市1', '000', true, T1]);
+  assert.equal('inv' in run(base(), 'saveShop', { ...base().shop, inv: true, today: T }).shop, false);
+  assert.deepEqual({ ...s, shop: base().shop }, base()); assert.deepEqual(s.shop, { ...base().shop, addr: '見本市1', tel: '000', inv: true, toroku: T1 });
+  assert.deepEqual(resiOf({}), { addr: '', tel: '', inv: null, toroku: '' }); for (const o of [{ addr: 1 }, { tel: {} }, { toroku: 5 }, { inv: 'true' }, { inv: true }, { inv: true, toroku: 'T1' }]) assert.equal(resiOf(o), null, JSON.stringify(o));
+});
+if (n < 17) process.exitCode = 1;
+console.log(`予約の決まり ${n}/17`);

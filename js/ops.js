@@ -53,6 +53,14 @@ export const clash = (st, b) => st.bookings.find((x) => x.id !== b.id && x.date 
 export const nameOf = (st, b) => (b.kind === 'block' ? b.title : b.custId ? (st.customers.find((c) => c.id === b.custId)?.name ?? '名前なし') : '名前はあとで');
 
 const ng = (msg, x) => ({ ok: false, msg, ...x });
+// レシートに載せる店の情報（定め＝docs/regi-2c1.md）。無い欄は未設定・型か番号の形が違えば null（読めない）
+const YOKO = /[‐‑−–—―ー-]/g, han = (v) => String(v ?? '').normalize('NFKC'), TOROKU = /^T\d{13}$/;
+export const RESI = ['addr', 'tel', 'inv', 'toroku'];
+export function resiOf(shop) {
+  const r = { addr: shop.addr ?? '', tel: shop.tel ?? '', inv: shop.inv ?? null, toroku: shop.toroku ?? '' };
+  if ([r.addr, r.tel, r.toroku].some((v) => typeof v !== 'string') || ![null, true, false].includes(r.inv)) return null;
+  return r.inv && !TOROKU.test(r.toroku) ? null : r;
+}
 const text = (v, n) => String(v ?? '').trim().slice(0, n);
 // 断りは、画面に出して認めた文だけを通す。true は全部通す（定め＝docs/soredemo-2.md）
 const mita = (force, msg) => force === true || (Array.isArray(force) && force.includes(msg));
@@ -226,6 +234,7 @@ export const OPS = {
   },
   saveShop(st, a) {
     const s = { name: text(a.name, 30), open: a.open, close: a.close, closedDow: [...new Set(a.closedDow)].sort(), waitDouble: !!a.waitDouble, waribiki: a.waribiki ?? st.shop.waribiki ?? 'wakeru' };
+    for (const k of RESI) if (k in st.shop) s[k] = st.shop[k]; // レシートの4つは saveResi だけが変える
     if (!s.name) return ng('お店の名前を入れてください。');
     if (!WARI.includes(s.waribiki)) return ng('割引した分を、だれの売上から引くか選んでください。');
     if (!(s.open < s.close)) return ng('閉店を、開店より後にしてください。');
@@ -237,6 +246,20 @@ export const OPS = {
       if (l.length) return ng('待ち時間に入れた予約が残っています。' + nokori(st, l));
     }
     st.shop = s;
+    return { ok: true };
+  },
+  saveResi(st, a) { // 長すぎる物は切らずに断る（番号や電話が、黙って別の物になるため）
+    const addr = String(a.addr ?? '').trim(), tel = han(a.tel).replace(YOKO, '-').trim();
+    if ([...addr].length > 60) return ng('住所は60字までで入れてください。');
+    if (tel && !(/^[\d\s+()-]+$/.test(tel) && /\d/.test(tel))) return ng('電話を確かめてください。');
+    if (tel.length > 20) return ng('電話は20字までで入れてください。');
+    if (a.inv !== true && a.inv !== false) return ng('インボイスの登録が、あるかないかを選んでください。');
+    let toroku = typeof st.shop.toroku === 'string' ? st.shop.toroku : '';
+    if (a.inv) {
+      toroku = han(a.toroku).replace(YOKO, '').replace(/\s/g, '').toUpperCase().replace(/^(?=\d{13}$)/, 'T');
+      if (!TOROKU.test(toroku)) return ng('登録番号は、Tと13桁の数字で入れてください。');
+    }
+    Object.assign(st.shop, { addr, tel, inv: a.inv, toroku });
     return { ok: true };
   },
 };

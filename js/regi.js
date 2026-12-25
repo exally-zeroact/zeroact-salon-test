@@ -1,5 +1,5 @@
 // 会計の決まり（定め＝docs/regi-1.md・regi-1b.md・regi-2a2.md）。円は整数だけ。読めない数を 0 とは呼ばない。
-import { isDate, LIVE, num } from './ops.js';
+import { isDate, LIVE, num, resiOf } from './ops.js';
 const MAX = 9999999, PAYS = ['genkin', 'card', 'qr', 'point'], KBN = ['sejutsu', 'shohin'];
 export const WARI = ['wakeru', 'tantou', 'mise'];
 const ng = (msg, f) => ({ ok: false, msg, ...(f && { f }) });
@@ -116,6 +116,8 @@ export function finishSale(st, a) { // a.today・a.now は store.run が保存�
   if (!isDate(a.today) || !int(a.now, 0, 1439)) return ng('この端末の時計を確かめてください。');
   const waribiki = st.shop.waribiki ?? 'wakeru';
   if (!WARI.includes(waribiki)) return ng('割引の設定を読めません。設定を確かめてください。');
+  const resi = resiOf(st.shop);
+  if (!resi) return ng('レシートの設定を読めません。設定を確かめてください。');
 
   let b = null;
   if (v.bookingId) {
@@ -154,7 +156,8 @@ export function finishSale(st, a) { // a.today・a.now は store.run が保存�
   if (!b && ataru(st, { custId: v.custId, betsu: a.betsu, today: a.today }).length) return { ...ng('今日の予約があります。予約の会計にするか、別の会計にするかを選んでください。'), kind: 'yoyaku' };
 
   if (b) { b.status = 'kita'; if (!b.custId) b.custId = v.custId; }
-  st.sales.push({ id: v.id, type: 'uri', date: a.today, time: a.now, bookingId: v.bookingId, custId: v.custId, custName: cust?.name ?? '', staffId: tantou.id, staffName: tantou.name, lines, total: c.total, tax: c.tax, pays: v.pays, azukari: v.azukari, otsuri: c.otsuri, waribiki });
+  st.sales.push({ id: v.id, type: 'uri', date: a.today, time: a.now, bookingId: v.bookingId, custId: v.custId, custName: cust?.name ?? '', staffId: tantou.id, staffName: tantou.name, lines, total: c.total, tax: c.tax, pays: v.pays, azukari: v.azukari, otsuri: c.otsuri, waribiki,
+    shop: { name: st.shop.name, addr: resi.addr, tel: resi.tel, toroku: resi.inv === null ? null : resi.inv ? resi.toroku : '' } }); // 会計した時の店の写し。null＝登録の有無が未設定
   return { ok: true };
 }
 
