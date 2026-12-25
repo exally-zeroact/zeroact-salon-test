@@ -284,6 +284,14 @@ export function madoHajime(st, id) {
   Object.assign(d, TOCHUU);
   return { ok: true, m: { moto, kazu: y.ato.length, mai: y.mai, hito, betsu: moto.lines.length > 1 || moto.lines.some((l) => l.src !== 'disc' && l.staffId !== moto.staffId) }, d };
 }
+// 行の名前（定め＝docs/regi-3b3b.md）。外した行も数えて決めるので、外しても個数を替えても変わらない。返金する窓も同じ字
+export function gname(m, d) {
+  const moto = (g) => g.name + (g.src === 'disc' ? `（${g.kbn === 'shohin' ? '商品' : '施術'}）` : ''), all = d.gyo.map(moto), mita = new Map();
+  return new Map(d.gyo.map((g, j) => {
+    const ue = m.moto.lines[g.i], futatsu = all.filter((v) => v === all[j]).length > 1, n = all[j] + (!futatsu ? '' : !ue ? '（足した分）' : g.src === 'disc' ? '' : `（${ue.staffName}）`), k = (mita.get(n) ?? 0) + 1;
+    mita.set(n, k); return [g.i, n + (k > 1 ? ` ${k}つ目` : '')];
+  }));
+}
 export const madoTan = (d, i) => d['t' + i] || d.main; // 行の担当。空＝会計の担当と同じ
 export function madoPay(d, k) {
   const o = oshita(d.on, Object.fromEntries(PAYS.map((x) => [x, d['g_' + x]])), k);
@@ -585,16 +593,23 @@ export function henkinSettei(shop) {
   const dare = shop.henkinDare === undefined ? 'tantou' : shop.henkinDare, hi = shop.henkinHi === undefined ? 'kaeshita' : shop.henkinHi;
   return DARE.includes(dare) && HI.includes(hi) ? { dare, hi } : null;
 }
+const kataKoe = (k, ue) => ng(`${PNAME[k]}で返せる額は${kaku(ue)}までです。`, 'kata');
 const HATA = { card: 'カードの端末でも取り消してから、印を付けてください。', qr: 'QRの方でも取り消してから、印を付けてください。', point: 'ポイントを戻してから、印を付けてください。' };
 const AWASE = { card: 'カードの端末', qr: 'QR', point: 'ポイント' }, awase = (kata) => `${AWASE[kata]}の記録と合わせてから、印を付けてください。`; // 端末は済んでいる時の字。もう1度返させない
-// 返金する（定め＝docs/regi-3c2.md）。a.moto＝入れ直す、取り消した返金の番（docs/regi-3c2b.md）。a.today・a.now は保存の時の時計。断る時は1字も変えない
-export function henkinSuru(st, a) {
-  const s = st.sales.find((v) => v?.id === a.id), NAI = '返金していません。';
+const NAI = '返金していません。';
+function henYomu(st, id) { // 返金できる形で読めるか。窓を開く時と、返金する時で同じ1本
+  const s = st.sales.find((v) => v?.id === id);
   if (!kichin(s)) return ng('この会計は読めません。' + NAI);
   const ato = naoshiOf(s);
   if (!ato) return ng('直した跡を読めません。' + NAI);
   if (!ryoshuOf(s)) return ng('領収書の控えを読めません。' + NAI);
   if (!henkinOf(s)) return ng('返金の控えを読めません。' + NAI);
+  return { ok: true, s, ato };
+}
+// 返金する（定め＝docs/regi-3c2.md）。a.moto＝入れ直す、取り消した返金の番（docs/regi-3c2b.md）。a.today・a.now は保存の時の時計。断る時は1字も変えない
+export function henkinSuru(st, a) {
+  const y = henYomu(st, a.id), { s, ato } = y;
+  if (!y.ok) return y;
   if (a.kazu !== henkinKazu(s) || a.nao !== ato.length) return ng('ほかの画面で会計が変わっています。開き直して確かめてください。');
   if (!isDate(a.today) || !int(a.now, 0, 1439)) return ng('この端末の時計を確かめてください。');
   const ire = a.moto !== undefined, mo = ire ? s.henkin?.[a.moto] : null; // 入れ直しは、日・時刻・だれから・どの日からを前の返金から写す＝数が動かない
@@ -613,7 +628,7 @@ export function henkinSuru(st, a) {
   if (a.kata !== 'genkin') {
     const ue = kaeseruKata(s)[a.kata];
     if (!s.pays[a.kata]) return ng(`${PNAME[a.kata]}で払っていない会計です。`, 'kata');
-    if (wa > ue) return ng(`${PNAME[a.kata]}で返せる額は${kaku(ue)}までです。`, 'kata');
+    if (wa > ue) return kataKoe(a.kata, ue);
     if (a.tanmatsu !== true) return ng(ire ? awase(a.kata) : HATA[a.kata], 'tanmatsu');
   }
   if (a.shown !== wa) return ng('金額が変わりました。もう一度確かめてください。', 'yen');
@@ -677,6 +692,39 @@ export function henkinWari(s) {
     nokori -= yen;
     return { h, yen, tax, hi: h.hi === 'moto' ? s.date : h.date, staff, mise };
   });
+}
+// 返金する窓（定め＝docs/regi-3d2a.md）。m＝開いた時の写し・d＝選んだ物と打った額。書かない
+export function henHajime(st, id) {
+  const y = henYomu(st, id);
+  if (!y.ok) return y;
+  const moto = structuredClone(y.s), ue = kaeseruKata(moto), hoka = PAYS.filter((k) => k !== 'genkin' && ue[k] > 0);
+  if (!ue.genkin) return ng('返せる額はありません。');
+  const kata = !hoka.length ? 'genkin' : PAYS.filter((k) => moto.pays[k]).length === 1 ? hoka[0] : '';
+  return { ok: true, m: { moto, kazu: henkinKazu(moto), nao: y.ato.length, hito: st.staff.filter((p) => !p.del).map((p) => [p.id, p.name]) }, d: { bans: [], yen: '', kata, wake: '', hito: '', tan: false } };
+}
+export function henErabu(m, d, ban) { // 選ぶ・外す。額は選んだ行の返せる額の和
+  const bans = kaeseru(m.moto).filter((g) => g.nokori && d.bans.includes(g.ban) !== (g.ban === ban)), l = bans.map((g) => g.ban);
+  return { ...d, bans: l, yen: l.length ? bans.reduce((n, g) => n + g.nokori, 0) : '', tan: false };
+}
+export const henKata = (d, kata) => ({ ...d, kata, tan: false });
+export const henYen = (d, yen) => ({ ...d, yen, tan: false });
+// 窓に出す物を全部。会計は m.moto だけで計算し、st からは設定だけ取る（別のタブで会計が変わった断りは口に任せる）
+export function henMiru(st, m, d, today, now) {
+  const { moto } = m, na = gname(m, { gyo: moto.lines.map((l, i) => ({ ...l, i })) }), ue = kaeseruKata(moto), settei = henkinSettei(st.shop);
+  const gyo = kaeseru(moto).map(({ ban, nokori }) => { const l = moto.lines[ban]; return { ban, na: na.get(ban), qty: l.qty, yen: l.price * l.qty, nokori }; });
+  const w = henkinWake(moto, d.bans, d.yen), k = w.ok && d.kata && d.yen > ue[d.kata] ? kataKoe(d.kata, ue[d.kata]) : w;
+  const wake = k.ok ? k.gyo.map((g) => ({ ...g, na: na.get(g.ban) })) : [];
+  return {
+    gyo, kata: PAYS.filter((v) => v === 'genkin' || ue[v] > 0).map((v) => ({ kata: v, ue: ue[v] })), wake, msg: k.ok ? null : k.msg, f: k.ok ? null : k.f,
+    total: moto.total, mae: henkinMise(moto).gyo, ato: k.ok && settei && today >= moto.date ? henAto(m, k.gyo, settei, today, now) : null, mita: settei && { date: today, ...settei },
+  };
+}
+function henAto(m, gyo, settei, today, now) { // 返した後の数。写しへ1件足して、保存した後と同じ henkinWari に当てる。訳・人・返し方は数を変えないので仮の値
+  const { moto } = m, s = { ...moto, henkin: [...(moto.henkin ?? []), { nao: m.nao, date: today, time: now, hitoId: moto.staffId, hitoName: moto.staffName, wake: 'gaku', gyo, kata: 'genkin', ...settei }] };
+  const h = henkinWari(s)?.at(-1);
+  if (!h) return null;
+  const na = new Map([...moto.lines.filter((l) => l.src !== 'disc'), moto].map((l) => [l.staffId, l.staffName])); // 行の順、その後に行に居ない主の担当（割引を持つ人）
+  return { yen: h.yen, hiku: h.hi, tan: [...na].filter(([id]) => h.staff[id]).map(([id, n]) => ({ id, na: n, yen: h.staff[id] })), mise: h.mise, sashi: nokoruGaku(s) };
 }
 // 返した後に残る額。null＝読めない
 export const nokoruGaku = (s) => { const l = okSale(s) ? henkinWari(s) : null; return l && l.reduce((n, h) => n - h.yen, s.total); };

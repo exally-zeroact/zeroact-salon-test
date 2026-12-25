@@ -1,6 +1,6 @@
 // レジの画面（定め＝docs/regi-2a.md・regi-2a2.md・予約なしは regi-2a3g.md）。計算と断りは regi.js だけ＝ここでは足し引きしない。
 // x＝app.js から借りる物（中身 S・窓 P は替わるので、毎回 x.S() で取る）
-import { atoIchiran, goukei, shiharai, oshita, calc, yoyakuDou, ataru, nashi, okSale, paid, kbnOf, PNAME, kouho, reshito, inshi, misesha, tsukau, dashinaoseru, modoseru, ryoshuOf, ryoshuDaseru, ryoshuNai, ryoshuKami, ryoshuGaku, ryogakuOf, ryoshuMae, naoshiOf, toki, hiNoKaikei, madoHajime, madoTan, madoPay, madoMiru, madoOsu, madoTasu, madoAkeru, madoYame, madoIre, madoWakeru, madoKosu, madoHiku, madoModosu, madoBetsu, henkinMise, betsuNoHenkin, henkinYomenai } from './regi.js';
+import { atoIchiran, goukei, shiharai, oshita, calc, yoyakuDou, ataru, nashi, okSale, paid, kbnOf, PNAME, kouho, reshito, inshi, misesha, tsukau, dashinaoseru, modoseru, ryoshuOf, ryoshuDaseru, ryoshuNai, ryoshuKami, ryoshuGaku, ryogakuOf, ryoshuMae, naoshiOf, toki, hiNoKaikei, madoHajime, madoTan, madoPay, madoMiru, madoOsu, madoTasu, madoAkeru, madoYame, madoIre, madoWakeru, madoKosu, madoHiku, madoModosu, madoBetsu, henkinMise, betsuNoHenkin, henkinYomenai, gname } from './regi.js';
 import { num, raku, kaneji, md, hm, nameOf, isDate, telKey, resiOf, addDays, dow } from './ops.js';
 import { namae } from './raiten.js';
 const KEY = 'salon-kaikei', KS = Object.entries(PNAME), MACHI = 800;
@@ -222,14 +222,6 @@ ${suru}<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao &&
   };
   // 終えた会計を直す窓（定め＝docs/regi-3b2b.md）。値・断り・変わる所は regi.js の madoMiru だけ。名前・行は開いた時の写し m から描く
   const era = (l, on, f) => sg(l.map(([k, t]) => [k, (k === on ? '✓ ' : '') + t]), on, f);
-  // 行の名前（定め＝docs/regi-3b3b.md）。外した行も数えて決めるので、外しても個数を替えても変わらない
-  const gname = (m, d) => {
-    const moto = (g) => g.name + (g.src === 'disc' ? `（${g.kbn === 'shohin' ? '商品' : '施術'}）` : ''), all = d.gyo.map(moto), mita = new Map();
-    return new Map(d.gyo.map((g, j) => {
-      const ue = m.moto.lines[g.i], futatsu = all.filter((v) => v === all[j]).length > 1, n = all[j] + (!futatsu ? '' : !ue ? '（足した分）' : g.src === 'disc' ? '' : `（${ue.staffName}）`), k = (mita.get(n) ?? 0) + 1;
-      mita.set(n, k); return [g.i, n + (k > 1 ? ` ${k}つ目` : '')];
-    }));
-  };
   const kbtn = (t, a, i, yomi, c = 's', o = '') => `<button type="button" class="b ${c}" data-a="${a}" data-i="${i}" aria-label="${yomi}"${o}>${t}</button>`;
   const ngyo = (g, na, hitori) => { // 窓の1行。［−］［＋］より上は、押しても字も高さも変わらない
     const n = esc(na), menu = g.src === 'menu', t = hitori ? '金額' : n + (g.src === 'disc' ? ' 引く金額' : '');
