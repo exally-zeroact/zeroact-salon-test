@@ -54,7 +54,8 @@ export const nameOf = (st, b) => (b.kind === 'block' ? b.title : b.custId ? (st.
 
 const ng = (msg, x) => ({ ok: false, msg, ...x });
 // レシートに載せる店の情報（定め＝docs/regi-2c1.md）。無い欄は未設定・型か番号の形が違えば null（読めない）
-const YOKO = /[‐‑−–—―ー-]/g, han = (v) => String(v ?? '').normalize('NFKC'), TOROKU = /^T\d{13}$/;
+const YOKO = /[‐‑−–—―ー-]/g, han = (v) => String(v ?? '').normalize('NFKC');
+export const TOROKU = /^T\d{13}$/;
 export const RESI = ['addr', 'tel', 'inv', 'toroku'];
 export function resiOf(shop) {
   const r = { addr: shop.addr ?? '', tel: shop.tel ?? '', inv: shop.inv ?? null, toroku: shop.toroku ?? '' };

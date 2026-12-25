@@ -1,7 +1,7 @@
 // 会計の決まりに、手で書いた期待値を当てる（定め＝docs/regi-1.md・regi-1b.md）
 import assert from 'node:assert/strict';
 import { apply, addDays } from '../js/ops.js';
-import { calc, goukei, daySales, mikomi, okSale, tantouUri, oshita, shiharai, yoyakuDou, ataru, kouho, nashi as nashiNo } from '../js/regi.js';
+import { calc, goukei, daySales, mikomi, okSale, tantouUri, oshita, shiharai, yoyakuDou, ataru, kouho, nashi as nashiNo, reshito } from '../js/regi.js';
 import { sample } from '../js/sample.js';
 let n = 0, all = 0; const t = async (name, f) => { all++; try { await f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const D = '2027-03-17', D2 = '2027-03-18'; // 水・木
@@ -186,5 +186,34 @@ await t('会計に店の写し（定め＝docs/regi-2c1.md）', () => {
   assert.deepEqual(sh(u(s, 'm1')), sh(s)); assert.ok(s.sales.every(okSale)); // 同じ会計の2度目は、写しも変わらない
   for (const o of [{ addr: 1 }, { inv: 'true' }, { inv: true, toroku: 'T1' }]) { const k = base(); Object.assign(k.shop, o); no(k, nashi(), /レシートの設定を読めません/); }
 });
-if (n !== 34 || all !== 34) process.exitCode = 1;
-console.log(`会計の決まり ${n}/34`);
+const LN = (src, name, price, o) => ({ src, menuId: null, kbn: 'sejutsu', name, price, qty: 1, staffId: src === 'disc' ? null : 'a', staffName: src === 'disc' ? null : '青木', rate: 10, ...o }), MISE = { name: 'サンプルサロン', addr: '見本市中央町1-2-3', tel: '000-000-0000', toroku: 'T0000000000000' };
+const UR = (lines, total, tax, pays, azukari, otsuri, shop) => ({ id: 'u1', type: 'uri', date: D, time: 964, bookingId: null, custId: null, custName: '', staffId: 'a', staffName: '青木', lines, total, tax, pays: { genkin: 0, card: 0, qr: 0, point: 0, ...pays }, azukari, otsuri, waribiki: 'tantou', shop });
+const CUT = LN('bk', 'カット', 5500, { menuId: 'cut', kbn: 'sejutsu' }), COL = LN('menu', 'カラー', 7700, { menuId: 'co', kbn: 'sejutsu' }), ABURA = LN('menu', 'ヘアオイル', 3300, { menuId: 'ho', kbn: 'shohin' });
+const E24 = (shop = MISE) => UR([CUT, COL, ABURA], 16500, 1500, { point: 500, genkin: 16000 }, 20000, 4000, shop);
+await t('レシート：絵24 の数', () => {
+  const s = E24(), mae = JSON.stringify(s); assert.equal(okSale(s), true);
+  assert.deepEqual(reshito(s), { ok: true, ...MISE, gyo: [{ name: 'カット', qty: 1, gaku: 5500 }, { name: 'カラー', qty: 1, gaku: 7700 }, { name: 'ヘアオイル', qty: 1, gaku: 3300 }], total: 16500, tax: 1500, pays: [['ポイント', 500], ['現金', 16000]], azukari: 20000, otsuri: 4000, tarinai: null });
+  assert.equal(JSON.stringify(s), mae); // 会計を書き換えない
+});
+await t('レシート：同じ物はまとめ、料金と割引はまとめない', () => {
+  const g = (l, n) => { const r = reshito(UR(l, n, 0, { card: n }, null, null, MISE)); assert.equal(r.ok, true); return r.gyo.map((v) => [v.name, v.qty, v.gaku]); };
+  assert.deepEqual(g([ABURA, { ...ABURA, staffId: 'b', staffName: '佐伯' }], 6600), [['ヘアオイル', 2, 6600]]);
+  assert.deepEqual(g([CUT, ABURA, { ...CUT, src: 'menu' }], 14300), [['カット', 2, 11000], ['ヘアオイル', 1, 3300]]);
+  assert.deepEqual(g([CUT, { ...CUT, src: 'menu', price: 6000 }], 11500), [['カット', 1, 5500], ['カット', 1, 6000]]);
+  assert.deepEqual(g([{ ...ABURA, qty: 2 }, ABURA], 9900), [['ヘアオイル', 3, 9900]]);
+  assert.deepEqual(g([CUT, LN('disc', '割引', -500), LN('disc', '割引', -500)], 4500), [['カット', 1, 5500], ['割引', 1, -500], ['割引', 1, -500]]);
+  assert.deepEqual(g([LN('fee', '追加', 1000), LN('fee', '追加', 1000)], 2000), [['追加', 1, 1000], ['追加', 1, 1000]]);
+});
+await t('レシート：カードだけなら、お預かりもおつりも無い', () => { const r = reshito(UR([CUT], 5500, 500, { card: 5500 }, null, null, MISE)); assert.deepEqual([r.pays, r.azukari, r.otsuri], [[['カード', 5500]], null, null]); });
+await t('レシート：足りない店の情報', () => {
+  const f = (o) => { const r = reshito(E24({ ...MISE, ...o })); return [r.ok, r.toroku, r.tarinai]; };
+  assert.deepEqual(f({ toroku: null }), [true, '', 'toroku']); assert.deepEqual(f({ toroku: '' }), [true, '', null]); assert.deepEqual(f({ toroku: '', addr: '', tel: '' }), [true, '', null]);
+  assert.deepEqual(f({ addr: '', tel: ' ' }), [true, 'T0000000000000', 'mise']); assert.deepEqual(f({ addr: '' }), [true, 'T0000000000000', null]);
+});
+await t('レシート：出せない時', () => {
+  for (const h of [undefined, null]) assert.deepEqual([reshito({ ...E24(), shop: h }).ok, reshito({ ...E24(), shop: h }).msg], [false, 'この会計には、お店の情報が残っていません。']);
+  for (const h of ['x', 1, {}, { ...MISE, name: ' ' }, { ...MISE, addr: 1 }, { ...MISE, tel: null }, { ...MISE, toroku: 'T1' }, { ...MISE, toroku: undefined }, { ...MISE, toroku: false }, { ...MISE, toroku: ['T0000000000000'] }]) assert.equal(reshito(E24(h)).msg, 'レシートを読めません。', JSON.stringify(h));
+  assert.equal(reshito({ ...E24(), total: 16501 }).msg, 'レシートを読めません。');
+});
+if (n !== 39 || all !== 39) process.exitCode = 1;
+console.log(`会計の決まり ${n}/39`);

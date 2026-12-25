@@ -1,7 +1,7 @@
 // レジの画面（定め＝docs/regi-2a.md・regi-2a2.md・予約なしは regi-2a3g.md）。計算と断りは regi.js だけ＝ここでは足し引きしない。
 // x＝app.js から借りる物（中身 S・窓 P は替わるので、毎回 x.S() で取る）
-import { goukei, shiharai, oshita, calc, yoyakuDou, ataru, nashi, okSale, paid, kbnOf, PNAME, kouho } from './regi.js';
-import { num, raku, kaneji, md, hm, nameOf, isDate, telKey } from './ops.js';
+import { goukei, shiharai, oshita, calc, yoyakuDou, ataru, nashi, okSale, paid, kbnOf, PNAME, kouho, reshito } from './regi.js';
+import { num, raku, kaneji, md, hm, nameOf, isDate, telKey, resiOf } from './ops.js';
 const KEY = 'salon-kaikei', KS = Object.entries(PNAME), MACHI = 800;
 const okYen = (n) => Number.isInteger(n) && n >= 0 && n <= 9999999;
 
@@ -158,7 +158,16 @@ ${btn(ask === 'yame' ? (nasi() ? '本当にやめる' : '本当にやめる（�
     const s = x.S().sales.find((v) => v.id === id); if (!s) return null;
     if (!okSale(s)) return top_('レジ', '') + `<section class="card"><p class="err">この会計は読めません。</p>${btn('会計待ちへ', 'kmachi')}</section>`;
     const l = (t, v) => `<div class="kg2 kr"><span>${t}</span><b>${yen(v)}</b></div>`;
-    return `<section class="card rz"><h2>会計が終わりました</h2><p><b>${s.custName ? esc(s.custName) + ' 様' : '名前なし'}</b><br><span class="mut">担当 ${esc(s.staffName)}・${md(s.date)} ${hm(s.time)}</span></p><div class="kg2"><span>合計（税込）</span><b class="kei">${yen(s.total)}</b></div>${KS.filter(([k]) => s.pays[k]).map(([k, n]) => l(n, s.pays[k])).join('')}${s.azukari === null ? '' : l('お預かり', s.azukari) + `<div class="kg2 kr ot"><span>おつり</span><b>${yen(s.otsuri)}</b></div>`}<div class="g2">${btn('次の予約を入れる', 'new', s.custId && x.custs().some((c) => c.id === s.custId) ? { c: s.custId } : {})}${btn('次の会計へ', 'kmachi', {}, 'k')}</div></section>`;
+    const e = reshito(s), o = x.S().shop, now = resiOf(o), nao = e.tarinai && (!now || (e.tarinai === 'toroku' ? now.inv === null : !now.addr.trim() && !now.tel.trim())); // 今の設定もまだ足りない
+    const oto = s.azukari === null ? '' : `<div class="ot"><span>おつり</span><b>${yen(s.otsuri)}</b></div>`;
+    const uchi = e.ok ? '' : KS.filter(([k]) => s.pays[k]).map(([k, n]) => l(n, s.pays[k])).join('') + (s.azukari === null ? '' : l('お預かり', s.azukari));
+    const shirase = !e.ok ? e.msg : e.tarinai === 'toroku' ? '会計した時は、インボイスの登録が未設定でした。このレシートに登録番号は出ません。' : e.tarinai ? '会計した時は、お店の住所も電話も空でした。登録番号のレシートには、お店が分かる物が要ります。' : '';
+    const g = (t, v) => `<div class="kg2"><span>${t}</span><b>${yen(v)}</b></div>`; // 紙の1行
+    const kami = !e.ok ? '' : `<div class="kami"><h3>${esc(e.name)}</h3>${[e.addr, e.tel && '電話 ' + e.tel, e.toroku && '登録番号 ' + e.toroku].filter(Boolean).map((t) => `<p>${esc(t)}</p>`).join('')}<h4>レシート</h4><p class="hi">${s.date.slice(0, 4)}年${md(s.date)}${hm(s.time)}</p>
+<div class="kgy">${e.gyo.map((v) => g(esc(v.name) + (v.qty > 1 ? ' ×' + v.qty : ''), v.gaku)).join('')}</div><div class="kg2 go"><span>合計（税込）</span><b>${yen(e.total)}</b></div>${g('10%対象', e.total) + g('うち消費税', e.tax) + e.pays.map(([n, v]) => g(n, v)).join('')}${e.azukari === null ? '' : g('お預かり', e.azukari) + g('おつり', e.otsuri)}</div>`;
+    return `<div class="rz">${top_('会計が終わりました', btn('次の会計へ', 'kmachi', {}, 'k'))}<section class="card rzk"><div class="rzn"><b>${s.custName ? esc(s.custName) + ' 様' : '名前なし'}</b><span class="mut">担当 ${esc(s.staffName)}・${md(s.date)} ${hm(s.time)}</span></div><div class="g2"><div><span>合計（税込）</span><b class="kei">${yen(s.total)}</b></div>${oto}</div>${uchi}</section>
+<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao ? '設定を直すと、次の会計から載ります。' : ''}</p>${nao ? btn('設定を開く', 'nav', { v: 'set/shop' }) : ''}</div>` : ''}${kami}</section>
+<section class="card rzt"><h3>次の予約</h3>${btn('次の予約を入れる', 'new', s.custId && x.custs().some((c) => c.id === s.custId) ? { c: s.custId } : {})}</section></div>`;
   };
   const view = (R) => {
     if (R.z) { const h = owari(R.z); if (h) return h; }

@@ -1,5 +1,5 @@
 // 会計の決まり（定め＝docs/regi-1.md・regi-1b.md・regi-2a2.md）。円は整数だけ。読めない数を 0 とは呼ばない。
-import { isDate, LIVE, num, resiOf } from './ops.js';
+import { isDate, LIVE, num, resiOf, TOROKU } from './ops.js';
 const MAX = 9999999, PAYS = ['genkin', 'card', 'qr', 'point'], KBN = ['sejutsu', 'shohin'];
 export const WARI = ['wakeru', 'tantou', 'mise'];
 const ng = (msg, f) => ({ ok: false, msg, ...(f && { f }) });
@@ -168,6 +168,23 @@ export function okSale(s) {
   if (s.lines.some((l) => !l || typeof l.name !== 'string' || l.rate !== 10 || (l.src === 'disc' ? l.staffId !== null : typeof l.staffId !== 'string' || !l.staffId))) return false;
   const c = calc(s.lines, s.pays, s.azukari);
   return c.ok && c.total === s.total && c.tax === s.tax && c.otsuri === s.otsuri;
+}
+// レシートに出す物（定め＝docs/regi-2c2.md）。会計に残った物だけから作る＝今の設定やメニューは見ない。s は okSale を通った会計
+export function reshito(s) {
+  const h = s.shop;
+  if (h === undefined || h === null) return ng('この会計には、お店の情報が残っていません。');
+  const yome = ng('レシートを読めません。');
+  if ([h.name, h.addr, h.tel].some((v) => typeof v !== 'string') || !h.name.trim()) return yome;
+  if (h.toroku !== null && h.toroku !== '' && !(typeof h.toroku === 'string' && TOROKU.test(h.toroku))) return yome;
+  const gyo = [];
+  for (const l of s.lines) {
+    const kg = ['bk', 'menu'].includes(l.src) ? JSON.stringify([l.menuId, l.name, l.price, l.kbn]) : null, a = kg && gyo.find((g) => g.kg === kg); // 料金と割引はまとめない
+    if (a) { a.qty += l.qty; a.gaku += l.price * l.qty; } else gyo.push({ kg, name: l.name, qty: l.qty, gaku: l.price * l.qty });
+  }
+  if (gyo.reduce((n, g) => n + g.gaku, 0) !== s.total) return yome;
+  return { ok: true, name: h.name, addr: h.addr, tel: h.tel, toroku: h.toroku || '', gyo: gyo.map(({ name, qty, gaku }) => ({ name, qty, gaku })), total: s.total, tax: s.tax,
+    pays: ['point', 'qr', 'card', 'genkin'].filter((k) => s.pays[k]).map((k) => [PNAME[k], s.pays[k]]), // 現金を最後に＝お預かり・おつりが続く
+    azukari: s.azukari, otsuri: s.otsuri, tarinai: h.toroku === null ? 'toroku' : h.toroku && !h.addr.trim() && !h.tel.trim() ? 'mise' : null };
 }
 // 1件でも読めない会計が在れば、日に関わらず数を出さない（少ない売上を本当の数に見せない）
 export function daySales(st, date) {

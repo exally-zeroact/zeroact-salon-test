@@ -371,9 +371,30 @@ try {
     is(N + '前の会計の写しは変わらない', (await st(p)).sales.at(-1).shop.toroku === 'T1234567890123');
     await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('salon-touch-1')); s.shop.inv = true; s.shop.toroku = 'T1'; localStorage.setItem('salon-touch-1', JSON.stringify(s)); }); await p.reload(); is(N + '読めない時の札', (await ji()).includes('読めません。直してください')); await hami('読めない'); await c.close();
   }
+  const reshi = async (w, h) => { // 終わった画面のレシート（定め＝docs/regi-2c2.md）
+    const [p, c] = await mk(w, h), N = 'レシート ' + w + ' ', ji = async (l) => (await l.innerText()).replace(/\s+/g, ' ').trim(), kami = p.locator('.kami'), note = p.locator('.rz .note');
+    const l = (src, name, price, o) => ({ src, menuId: null, kbn: 'sejutsu', name, price, qty: 1, staffId: 'a', staffName: '青木', rate: 10, ...o }), mise = { name: 'サンプルサロン', addr: '見本市中央町1-2-3', tel: '000-000-0000', toroku: 'T0000000000000' }, oil = l('menu', 'ヘアオイル', 3300, { menuId: 'ho', kbn: 'shohin' }), nagai = 'とても長い名前のトリートメント'.repeat(4);
+    const u = (id, lines, total, tax, pays, azukari, otsuri, shop) => ({ id, type: 'uri', date: '2027-03-17', time: 964, bookingId: null, custId: null, custName: '石川 美咲', staffId: 'a', staffName: '青木', lines, total, tax, pays: { genkin: 0, card: 0, qr: 0, point: 0, ...pays }, azukari, otsuri, waribiki: 'tantou', shop });
+    const e24 = (id, shop) => u(id, [l('bk', 'カット', 5500, { menuId: 'cut', kbn: 'sejutsu' }), l('menu', 'カラー', 7700, { menuId: 'co', kbn: 'sejutsu' }), oil], 16500, 1500, { point: 500, genkin: 16000 }, 20000, 4000, shop);
+    const oku = async (list, shop) => { await p.evaluate(([list, shop]) => { const s = JSON.parse(localStorage.getItem('salon-touch-1')); const sid = s.staff[0].id; for (const v of list) { v.staffId = sid; v.lines.forEach((x) => { if (x.src !== 'disc') x.staffId = sid; }); s.sales = s.sales.filter((x) => x.id !== v.id).concat(v); } Object.assign(s.shop, shop); localStorage.setItem('salon-touch-1', JSON.stringify(s)); }, [list, shop]); await p.reload(); };
+    const aku = async (id) => { await p.goto(url + '#reji/z/' + id); await p.locator('.rz').waitFor(); await p.waitForTimeout(80); }, hami = async (n) => { const o = await p.evaluate(look); is(N + n + '・はみ出し', !o.length, o.join(' ／ ')); if (shots) await p.screenshot({ path: `${shots}/${w}_reshi-${n}.png`, fullPage: true }); };
+    await oku([e24('r1', mise), e24('r2', { ...mise, toroku: null }), e24('r3', { ...mise, addr: '', tel: '' }), e24('r4', undefined), e24('r5', { ...mise, toroku: '' }),
+      u('r6', [oil, oil, l('fee', nagai, 9999999 - 6600), l('disc', '割引', -500, { staffId: null, staffName: null })], 9999499, 909045, { card: 9999499 }, null, null, { ...mise, name: nagai, addr: nagai })], { inv: null, addr: '', tel: '' });
+    await aku('r1'); is(N + '絵24 の字', await ji(kami) === 'サンプルサロン 見本市中央町1-2-3 電話 000-000-0000 登録番号 T0000000000000 レシート 2027年3月17日（水）16:04 カット ¥5,500 カラー ¥7,700 ヘアオイル ¥3,300 合計（税込） ¥16,500 10%対象 ¥16,500 うち消費税 ¥1,500 ポイント ¥500 現金 ¥16,000 お預かり ¥20,000 おつり ¥4,000', await ji(kami));
+    is(N + '会計の札', /石川 美咲 様.*担当 青木.*合計（税込） ¥16,500 おつり ¥4,000/.test(await ji(p.locator('.rzk'))) && !/お預かり/.test(await ji(p.locator('.rzk'))), await ji(p.locator('.rzk'))); is(N + '知らせは無い', await note.count() === 0); is(N + 'レシートに客の名前は無い', !(await ji(kami)).includes('石川'));
+    { const y = await p.evaluate(() => ['.rz .top', '.rzk', '.rzr', '.rzt'].map((q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.left, r.top]; })); is(N + '並び', w >= 1100 ? y[2][0] > y[1][0] && y[3][1] > y[1][1] && y[2][1] === y[1][1] : y.every((v, i) => !i || v[1] > y[i - 1][1]), JSON.stringify(y)); } await hami('絵24');
+    await aku('r2'); is(N + '登録が未設定', await ji(note) === '会計した時は、インボイスの登録が未設定でした。このレシートに登録番号は出ません。設定を直すと、次の会計から載ります。 設定を開く' && !(await ji(kami)).includes('登録番号'), await ji(note)); await hami('未設定');
+    await aku('r3'); is(N + '住所も電話も空', (await ji(note)).startsWith('会計した時は、お店の住所も電話も空でした。登録番号のレシートには、お店が分かる物が要ります。設定を直すと') && !(await ji(kami)).includes('電話'), await ji(note));
+    await note.getByRole('button', { name: '設定を開く' }).click(); await p.locator('#resi').waitFor(); is(N + '設定が開く', await p.evaluate(() => location.hash) === '#set/shop'); await p.goBack(); await kami.waitFor(); is(N + '戻るとレシート', await p.evaluate(() => location.hash) === '#reji/z/r3');
+    await aku('r5'); is(N + '登録なしは番号も知らせも無い', await note.count() === 0 && !(await ji(kami)).includes('登録番号'));
+    await aku('r4'); is(N + '店の情報が無い', await kami.count() === 0 && await ji(note) === 'この会計には、お店の情報が残っていません。' && /ポイント ¥500.*お預かり ¥20,000/.test(await ji(p.locator('.rzk'))), await ji(p.locator('.rz'))); await hami('店なし');
+    await aku('r6'); is(N + 'まとめ・割引・カードだけ', /ヘアオイル ×2 ¥6,600/.test(await ji(kami)) && /割引 −¥500/.test(await ji(kami)) && !/お預かり|おつり/.test(await ji(p.locator('.rz'))), await ji(kami)); await hami('長い');
+    await oku([], { inv: true, toroku: 'T1234567890123', addr: '町', tel: '' }); await aku('r2'); is(N + '直した後は文だけ・番号は足さない', await ji(note) === '会計した時は、インボイスの登録が未設定でした。このレシートに登録番号は出ません。' && !(await ji(kami)).includes('T123')); await aku('r3'); is(N + '直した後の住所も文だけ', await note.locator('button').count() === 0 && !(await ji(kami)).includes('町'));
+    await aku('r1'); is(N + '番号は会計した時のまま', (await ji(kami)).includes('T0000000000000')); await p.locator('.rz .top .k').click(); await p.locator('.rz').waitFor({ state: 'detached' }); is(N + '次の会計へ', await p.evaluate(() => location.hash) === '#reji'); await c.close();
+  };
   // 同時に開く画面は6つまで。11〜16 では WebKit が釦を待つ間に時間切れになる
   const narabi = async (l) => { const it = l[Symbol.iterator](); await Promise.all(Array.from({ length: process.env.KUMI ? 3 : 6 }, async () => { for (const f of it) await f(); })); };
-  // KUMI=mae,haba,wake,nashi,kai1,kai2,atara1,atara2,sore,kaisu,resi,ban で一部だけ走らせる（手元で分けて同時に回す時だけ）。一部だけの時は、数が足りないので必ず赤で終わる＝全部の緑の代わりにならない
+  // KUMI=mae,haba,wake,nashi,kai1,kai2,atara1,atara2,sore,kaisu,resi,reshi,ban で一部だけ走らせる（手元で分けて同時に回す時だけ）。一部だけの時は、数が足りないので必ず赤で終わる＝全部の緑の代わりにならない
   const KUMI = process.env.KUMI?.split(','), kumi = (n, ...f) => (!KUMI || KUMI.includes(n) ? f : []);
   await narabi([...kumi('mae', sawaru, nidouchi, reji), ...kumi('haba', ...[[280, 653], [320, 568], [375, 667], [390, 844], [440, 956], [667, 375], [820, 1180], [1180, 820], [1366, 1000]].map(([w, h]) => async () => {
     const [p, ctx] = await mk(w, h); const id = (await st(p)).bookings.find((x) => x.date === '2027-03-20').id;
@@ -389,6 +410,7 @@ try {
     ...kumi('nashi', ...[[280, 653], [375, 667], [1366, 1000]].map((v) => () => nashi(...v))),
     ...kumi('kai1', ...[[280, 653], [390, 844]].map((v) => () => kai(...v))),
     ...kumi('kai2', ...[[820, 1180], [1366, 1000]].map((v) => () => kai(...v))),
+    ...kumi('reshi', ...[[280, 653], [390, 844], [820, 1180], [1366, 1000]].map((v) => () => reshi(...v))),
     ...kumi('atara1', ...[[280, 653], [667, 375], [390, 844]].map((v) => () => atara(...v))),
     ...kumi('atara2', ...[[820, 1180], [1366, 1000]].map((v) => () => atara(...v))),
     ...kumi('sore', ...[[280, 653], [390, 844], [1366, 1000]].map((v) => () => sore(...v))),
@@ -405,4 +427,4 @@ try {
   { const [p, c] = await mk(390, 844); const f = p.locator('.now1 .rw').first(); is('まで は担当と同じ行', / まで$/.test((await f.locator('.g p').innerText()).trim())); const n = await f.locator('.g b').innerText(); await f.getByRole('button', { name: 'カルテ' }).click(); is('ホームからカルテへ', await p.getByRole('heading', { name: n }).isVisible()); await c.close(); }
   is('JSエラー0', !errs.length, errs.slice(0, 3).join(' | '));
 } catch (e) { bad++; console.log('✗ 途中で止まった ' + e.stack.split('\n').slice(0, 9).join('\n')); }
-await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 1405 ? 1 : 0);
+await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 1485 ? 1 : 0);
