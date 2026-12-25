@@ -3,7 +3,7 @@ import { store, clock } from './store.js';
 import { LINE as SEN } from './supa-config.js';
 import { paid } from './regi.js';
 import { makeReji } from './reji.js';
-import { raiten } from './raiten.js';
+import { raiten, kiroku } from './raiten.js';
 
 const $ = (q) => document.querySelector(q), app = $('#app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -109,10 +109,10 @@ V.kar = () => {
 };
 function karte() {
   const c = S.customers.find((x) => x.id === R.id && !x.del); if (!c) return top_('お客さまが見つかりません', btn('一覧へ戻る', 'nav', { v: 'kar' }));
-  const l = visits(c).sort((a, b) => b.date.localeCompare(a.date) || b.start - a.start), k = (a, b) => `<div class="row"><span class="mut" style="width:84px">${a}</span><span class="g">${b}</span></div>`, NM = { yoyaku: '予約中', kita: '', konai: '来なかった', torikeshi: '取り消し' };
-  return top_(esc(c.name) + ' 様', btn('‹ 一覧', 'nav', { v: 'kar' }) + btn('直す', 'cedit', { id: c.id }) + btn('予約を入れる', 'new', { d: today, c: c.id }, 'k')) + `<div class="two" style="grid-template-columns:${innerWidth < 900 ? '' : 'minmax(0,1fr) minmax(0,1.6fr)'}"><div class="stack"><section class="card"><h3>お客さま</h3>${k('よみ', esc(c.yomi) || '—')}${k('電話', c.tel ? `<a href="tel:${telKey(c.tel)}">${esc(c.tel)}</a>` : '—')}${k('来店', raiten(S, today)(c.id).kai + '回')}${k('来なかった', l.filter((b) => b.status === 'konai').length + '回')}</section>
+  const kr = kiroku(S, c.id), gk = (n) => (n === null ? '—' : yen(n)), k = (a, b) => `<div class="row"><span class="mut" style="width:84px">${a}</span><span class="g">${b}</span></div>`, NM = { yoyaku: '予約中', kita: '会計まだ', konai: '来なかった', torikeshi: '取り消し' };
+  return top_(esc(c.name) + ' 様', btn('‹ 一覧', 'nav', { v: 'kar' }) + btn('直す', 'cedit', { id: c.id }) + btn('予約を入れる', 'new', { d: today, c: c.id }, 'k')) + `<div class="two" style="grid-template-columns:${innerWidth < 900 ? '' : 'minmax(0,1fr) minmax(0,1.6fr)'}"><div class="stack"><section class="card"><h3>お客さま</h3>${k('よみ', esc(c.yomi) || '—')}${k('電話', c.tel ? `<a href="tel:${telKey(c.tel)}">${esc(c.tel)}</a>` : '—')}${k('来店', raiten(S, today)(c.id).kai + '回')}${k('来なかった', visits(c).filter((b) => b.status === 'konai').length + '回')}</section>
 ${c.note ? `<section class="note"><b>注意すること</b><p style="white-space:pre-wrap">${esc(c.note)}</p></section>` : ''}<section class="card"><h3>好み・メモ</h3><p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(c.memo) || '<span class="mut">まだありません。「直す」から書けます。</span>'}</p></section></div>
-<section class="card"><h3>来店と予約<small>${l.length}件</small></h3>${l.map((b) => `<button type="button" class="row" data-a="open" data-id="${b.id}"><div class="g"><b>${md(b.date)} ${hm(b.start)}</b><p>${esc(b.menuName)}・担当 ${esc(stName(b.staffId))}</p>${b.memo ? `<p>${esc(b.memo)}</p>` : ''}</div><span class="mut">${b.status === 'yoyaku' && isDone(b) ? '来店を確かめる' : NM[b.status]}</span><b>${yen(b.price)}</b></button>`).join('') || '<p class="mut">まだありません。</p>'}</section></div>`;
+<section class="card"><h3>来店の記録${kr.goukei === undefined ? '' : `<small>合計 ${gk(kr.goukei)}</small>`}</h3>${kr.gyo.map((r) => { const b = r.b, sub = b ? ['担当 ' + stName(b.staffId), b.memo] : ['予約なし', '担当 ' + r.staffName]; return `<button type="button" class="row kre" ${b ? `data-a="open" data-id="${b.id}"` : `data-a="kiroku" data-id="${esc(r.saleId)}"`}><span class="kdt"><b>${r.date ? md(r.date) : '日にちが読めません'}</b>${r.time < 0 ? '' : `<span class="mut">${hm(r.time)}</span>`}</span><span class="kna"><b>${esc(r.name)}</b><span class="mut">${esc(sub.filter(Boolean).join('・'))}</span></span><b>${r.gaku !== undefined ? gk(r.gaku) : b.status === 'yoyaku' && isDone(b) ? '来店を確かめる' : NM[b.status] ?? ''}</b></button>`; }).join('') || '<p class="mut">まだありません。</p>'}</section></div>`;
 }
 V.set = () => {
   const s = seg([['menu', 'メニュー'], ['staff', 'スタッフ'], ['shop', 'お店']], R.t, 'stab');
@@ -234,7 +234,7 @@ const A = {
   tog: (x) => { const a = P.d[x.f]; P.d[x.f] = a.includes(x.v) ? a.filter((y) => y !== x.v) : [...a, x.v]; clr(); draw(true); },
   flip: (x) => { P.d[x.f] = !P.d[x.f]; clr(); draw(true); }, len: (x) => { const n = (P.d.len ?? 0) + +x.v; if (n >= STEP && n <= 720) P.d.len = n; clr(); draw(true); },
   cmode: (x) => { P.d.mode = x.v; P.d.custId = null; if (x.v === 'new' && P.d.q && !P.d.nname) P.d[telKey(P.d.q).length > 5 ? 'ntel' : 'nname'] = P.d.q; clr(); draw(true); $(x.v === 'new' ? '#f-nname' : '#f-q')?.focus(); },
-  cpick: (x) => { P.d.custId = x.v || null; P.d.q = ''; clr(); draw(true); }, save: () => save(false), force: () => { if (P.force) save(true); },
+  kiroku: (x) => go('reji/z/' + x.id), cpick: (x) => { P.d.custId = x.v || null; P.d.q = ''; clr(); draw(true); }, save: () => save(false), force: () => { if (P.force) save(true); },
   bcancel: () => { if (!P.ask2) { P.ask2 = true; return draw(true); } stat(P.d.id, 'torikeshi', P.d.kind === 'block' ? '予定を消しました' : '予約を取り消しました'); },
   cnew: () => open({ k: 'cust', isNew: true, d: { id: uid(), name: telKey(ui.q) ? '' : ui.q, yomi: '', tel: telKey(ui.q) ? ui.q : '', note: '', memo: '' } }), cedit: (x) => open({ k: 'cust', d: { ...S.customers.find((c) => c.id === x.id) } }),
   mnew: () => open({ k: 'menu', isNew: true, d: { id: uid(), name: '', price: '', min: '', waitAt: '', waitLen: '', line: true, desc: '', kbn: 'sejutsu' } }), menu: (x) => { const m = S.menus.find((y) => y.id === x.id); open({ k: 'menu', d: { ...m, kbn: m.kbn ?? 'sejutsu', min: m.min || '', waitAt: m.waitLen ? m.waitAt : '', waitLen: m.waitLen || '' } }); },

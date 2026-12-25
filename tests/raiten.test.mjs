@@ -1,6 +1,7 @@
-// 来店の数え方に、手で書いた期待値を当てる（定め＝docs/regi-2a4.md）
+// 来店の数え方に、手で書いた期待値を当てる（定め＝docs/regi-2a4.md・regi-2a4b.md）
 import assert from 'node:assert/strict';
-import { raiten } from '../js/raiten.js';
+import { raiten, kiroku } from '../js/raiten.js';
+import { okSale } from '../js/regi.js';
 let n = 0, all = 0; const t = (name, f) => { all++; try { f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const D0 = '2027-03-16', D = '2027-03-17', D2 = '2027-03-18'; // D＝今日
 const bk = (o) => ({ id: 'k1', kind: 'cust', date: D, start: 840, staffId: 'a', custId: 'c1', status: 'kita', ...o });
@@ -24,4 +25,24 @@ t('予約がどこにも無い会計＝1回', () => assert.deepEqual(mi([], [sl(
 t('休憩・まだ・来なかった・取り消し＝0回', () => assert.deepEqual(mi([bk({ kind: 'block' }), bk({ status: 'yoyaku' }), bk({ status: 'konai' }), bk({ status: 'torikeshi' })], []), [0, null, null]));
 t('読めない行が混ざっても落ちない', () => assert.deepEqual(mi([], [null, sl()]), [1, D, '佐伯']));
 
-console.log(`${n === all && all === 16 ? '✓' : '✗'} raiten ${n}/${all}`); if (all !== 16) process.exitCode = 1;
+// 行と合計。ok1＝¥3,300・ok2＝¥5,500×2−¥1,000＝¥10,000（税は手で数えた内税）
+const ln = (o) => ({ src: 'menu', menuId: 'ho', name: 'ヘアオイル', price: 3300, qty: 1, rate: 10, staffId: 'a', kbn: 'shohin', ...o });
+const ok1 = (o) => sl({ lines: [ln()], total: 3300, tax: 300, pays: { genkin: 0, card: 3300, qr: 0, point: 0 }, azukari: null, otsuri: null, waribiki: 'wakeru', ...o });
+const ok2 = (o) => ok1({ id: 's2', lines: [ln({ menuId: 'cut', name: 'カット', price: 5500, qty: 2, kbn: 'sejutsu' }), ln({ src: 'disc', menuId: null, name: '割引', price: -1000, staffId: null, kbn: 'sejutsu' })], total: 10000, tax: 909, pays: { genkin: 0, card: 10000, qr: 0, point: 0 }, ...o });
+const kb = (o) => bk({ menuName: 'カラー', memo: 'メモ', ...o });
+const ki = (bookings, sales, c = 'c1') => { const r = kiroku({ bookings, sales }, c); return [r.goukei, r.gyo.map((g) => [g.bookingId ?? g.saleId, g.name, g.gaku, g.date, g.time])]; };
+t('見本にする会計は読める', () => { assert.ok(okSale(ok1())); assert.ok(okSale(ok2())); });
+t('会計0件＝合計なし・行は予約だけ', () => assert.deepEqual(ki([kb()], []), [undefined, [['k1', 'カラー', undefined, D, 840]]]));
+t('予約の会計と予約なしの会計＝合計は2件の和・割引の行は名前に出さない・新しい順', () => assert.deepEqual(ki([kb({ date: D0 })], [ok2({ bookingId: 'k1' }), ok1()]), [13300, [['s1', 'ヘアオイル', 3300, D, 900], ['k1', 'カット×2', 10000, D0, 840]]]));
+t('名前なしで払った後に人を結んだ予約＝合計に入る', () => assert.deepEqual(ki([kb()], [ok1({ bookingId: 'k1', custId: null })]), [3300, [['k1', 'ヘアオイル', 3300, D, 840]]]));
+t('ほかの人・名前なしの会計は、読めなくても入らない', () => assert.deepEqual(ki([], [ok1({ custId: 'c2' }), ok1({ custId: null }), ok1({ custId: 'c2', total: 1 })]), [undefined, []]));
+t('読めない会計が1件＝合計 —・ほかの行は額が出る（順が逆でも）', () => { for (const f of [(l) => l, (l) => l.reverse()]) { const [g, l] = ki([], f([ok1(), ok2({ total: 1, time: 1000 })])); assert.equal(g, null); assert.deepEqual(l, [['s2', 'カット×2', null, D, 1000], ['s1', 'ヘアオイル', 3300, D, 900]]); } });
+t('予約の読めない会計＝額も合計も —', () => assert.deepEqual(ki([kb()], [ok1({ bookingId: 'k1', lines: null })]), [null, [['k1', 'カラー', null, D, 840]]]));
+t('予約がどこにも無い会計＝行が出て合計 —', () => assert.deepEqual(ki([], [ok1({ bookingId: 'kx' })]), [null, [['s1', 'ヘアオイル', 3300, D, 900]]]));
+t('同じ予約に会計2件＝額も合計も —・行は1つ', () => assert.deepEqual(ki([kb()], [ok1({ bookingId: 'k1' }), ok2({ bookingId: 'k1' })]), [null, [['k1', 'カラー', null, D, 840]]]));
+t('明日の会計＝行と合計に出る', () => assert.deepEqual(ki([], [ok1({ date: D2 })]), [3300, [['s1', 'ヘアオイル', 3300, D2, 900]]]));
+t('時刻が読めない＝その日の最後・日にちが読めない＝一番最後', () => assert.deepEqual(ki([kb({ start: null }), kb({ id: 'k0', date: null }), kb({ id: 'k2', date: D0 })], [ok1()]), [3300, [['s1', 'ヘアオイル', 3300, D, 900], ['k1', 'カラー', undefined, D, -1], ['k2', 'カラー', undefined, D0, 840], ['k0', 'カラー', undefined, null, 840]]]));
+t('休憩は出さず、来なかった・取り消しは出す', () => assert.deepEqual(ki([kb({ kind: 'block' }), kb({ id: 'k2', status: 'konai' }), kb({ id: 'k3', status: 'torikeshi' })], [])[1].map((v) => v[0]), ['k2', 'k3']));
+t('名前が1つも読めない予約なしの会計', () => assert.deepEqual(ki([], [ok1({ lines: null })]), [null, [['s1', '名前が読めません', null, D, 900]]]));
+
+console.log(`${n === all && all === 29 ? '✓' : '✗'} raiten ${n}/${all}`); if (all !== 29) process.exitCode = 1;

@@ -262,7 +262,17 @@ try {
     await p.locator('[data-a=kpay][data-v=card]').click(); await p.locator('#kj-fin').click(); await p.locator('.rz').waitFor(); const id = (await st(p)).customers.at(-1).id, r = p.locator(`.lr[data-id="${id}"]`); await matsu();
     await p.goto(url + '#kar'); await r.waitFor(); { const v = await ji(r); is(N + '一覧に今日・1回・担当', w < 900 ? v.includes('前 今日') : /今日 1回 青木/.test(v), v); } await hami('一覧');
     if (w >= 1100) { await p.getByRole('button', { name: 'しばらく来ていない' }).click(); await r.waitFor(); is(N + 'しばらく来ていないに出る', (await p.locator('.lr').evaluateAll((l) => l.map((e) => e.dataset.id))).includes(id)); }
-    await r.click(); const k = p.locator('.card .row', { has: p.getByText('来店', { exact: true }) }).first(); await k.waitFor(); { const v = await ji(k); is(N + 'カルテも1回', v === '来店 1回', v); } await hami('カルテ'); await c.close();
+    await r.click(); const k = p.locator('.card .row', { has: p.getByText('来店', { exact: true }) }).first(); await k.waitFor(); { const v = await ji(k); is(N + 'カルテも1回', v === '来店 1回', v); } await hami('カルテ');
+    // 行と合計（定め＝docs/regi-2a4b.md）
+    const kf = p.locator('.card', { hasText: '来店の記録' }), gy = kf.locator('.kre'); { const v = await ji(kf); is(N + '行と合計', v === '来店の記録 合計 ¥3,300 3月17日（水） 13:20 ヘアオイル 予約なし・担当 青木 ¥3,300', v); }
+    await gy.click(); await p.locator('.rz').waitFor(); is(N + '行を押すと会計の画面', /^#reji\/z\//.test(await p.evaluate(() => location.hash)) && (await ji(p.locator('.rz'))).includes('¥3,300')); await p.goBack(); await gy.waitFor(); is(N + '戻るとカルテ', await p.evaluate(() => location.hash) === '#kar/' + id);
+    // 会計済みが多い人。長い名前・長いメモ・読めない会計
+    const s = await st(p), sumi = (b) => s.sales.find((v) => v.bookingId === b.id), of = (c) => s.bookings.filter((b) => b.custId === c.id), hito = s.customers.toSorted((a, b) => of(b).filter(sumi).length - of(a).filter(sumi).length)[0], b1 = of(hito).find(sumi), q = await c.newPage(); await q.goto(url);
+    const kaku = async (yomenai) => { await q.evaluate(([b, x, y]) => { const s = JSON.parse(localStorage.getItem('salon-touch-1')), v = s.sales.find((v) => v.bookingId === b); s.bookings.find((v) => v.id === b).memo = 'カラーの持ちを確かめる'.repeat(6); v.lines.filter((l) => l.src !== 'disc')[0].name = 'とても長い名前のメニュー'.repeat(3); if (y) v.total = x; localStorage.setItem('salon-touch-1', JSON.stringify(s)); }, [b1.id, 1, yomenai]); await p.goto(url + '#home'); await p.goto(url + '#kar/' + hito.id); await gy.first().waitFor(); await p.waitForTimeout(150); };
+    await kaku(false); const wa = of(hito).filter(sumi).reduce((n, b) => n + sumi(b).total, 0).toLocaleString('ja-JP'), r1 = p.locator(`.kre[data-id="${b1.id}"]`), tan = s.staff.find((v) => v.id === b1.staffId).name;
+    is(N + '合計は会計の和', (await ji(kf.locator('h3'))) === '来店の記録 合計 ¥' + wa && await gy.count() === of(hito).length, await ji(kf.locator('h3')) + '｜' + wa); { const v = await ji(r1); is(N + '会計済みの行に担当とメモ', v.includes('担当 ' + tan + '・カラーの持ちを確かめる') && v.includes('とても長い名前の') && v.endsWith('¥' + sumi(b1).total.toLocaleString('ja-JP')), v); }
+    { const l = await gy.evaluateAll((l) => l.map((e) => [e.dataset.id, e.innerText])), nai = l.filter(([i]) => !s.sales.some((v) => v.bookingId === i)); is(N + '会計の無い行に値段が無い', nai.every(([, t]) => !/¥/.test(t) && /(予約中|会計まだ|来なかった|取り消し|来店を確かめる)$/.test(t.trim())), nai.length + '行'); } await hami('行が多い');
+    await kaku(true); is(N + '読めない会計が在れば合計は—', (await ji(kf.locator('h3'))) === '来店の記録 合計 —' && (await ji(r1)).endsWith('—')); await c.close();
   }
   // 同時に開く画面は6つまで。11〜16 では WebKit が釦を待つ間に時間切れになる
   const narabi = async (l) => { const it = l[Symbol.iterator](); await Promise.all(Array.from({ length: process.env.KUMI ? 3 : 6 }, async () => { for (const f of it) await f(); })); };
@@ -294,4 +304,4 @@ try {
   { const [p, c] = await mk(390, 844); const f = p.locator('.now1 .rw').first(); is('まで は担当と同じ行', / まで$/.test((await f.locator('.g p').innerText()).trim())); const n = await f.locator('.g b').innerText(); await f.getByRole('button', { name: 'カルテ' }).click(); is('ホームからカルテへ', await p.getByRole('heading', { name: n }).isVisible()); await c.close(); }
   is('JSエラー0', !errs.length, errs.slice(0, 3).join(' | '));
 } catch (e) { bad++; console.log('✗ 途中で止まった ' + e.stack.split('\n').slice(0, 9).join('\n')); }
-await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 958 ? 1 : 0);
+await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 982 ? 1 : 0);
