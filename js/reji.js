@@ -1,6 +1,6 @@
 // レジの画面（定め＝docs/regi-2a.md・regi-2a2.md・予約なしは regi-2a3g.md）。計算と断りは regi.js だけ＝ここでは足し引きしない。
 // x＝app.js から借りる物（中身 S・窓 P は替わるので、毎回 x.S() で取る）
-import { goukei, shiharai, oshita, calc, yoyakuDou, ataru, nashi, okSale, paid, kbnOf, PNAME, kouho, reshito, inshi, misesha, tsukau, dashinaoseru, modoseru, ryoshuOf, ryoshuDaseru, ryoshuNai, ryoshuKami, ryoshuGaku, ryogakuOf, ryoshuMae, naoshiOf, toki, hiNoKaikei } from './regi.js';
+import { atoIchiran, goukei, shiharai, oshita, calc, yoyakuDou, ataru, nashi, okSale, paid, kbnOf, PNAME, kouho, reshito, inshi, misesha, tsukau, dashinaoseru, modoseru, ryoshuOf, ryoshuDaseru, ryoshuNai, ryoshuKami, ryoshuGaku, ryogakuOf, ryoshuMae, naoshiOf, toki, hiNoKaikei } from './regi.js';
 import { num, raku, kaneji, md, hm, nameOf, isDate, telKey, resiOf, addDays, dow } from './ops.js';
 import { namae } from './raiten.js';
 const KEY = 'salon-kaikei', KS = Object.entries(PNAME), MACHI = 800;
@@ -188,10 +188,20 @@ ${suru}<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao &&
   // 日ごとの会計（定め＝docs/regi-3b1.md）。読むだけ
   const yobu = (s) => typeof s.custName === 'string' && s.custName.trim() ? esc(s.custName) + ' 様' : '名前なし';
   const kgyou = ({ s, yomeru }) => `<div class="row rw"><div class="g"><b>${yobu(s)}</b><p>${yomeru ? [hm(s.time), namae(s), '担当 ' + s.staffName].filter(Boolean).map(esc).join('・') : 'この会計は読めません。'}</p></div><span class="ac"><b class="yn">${yomeru ? yen(s.total) : '—'}</b></span></div>`;
+  // 直した跡の札（定め＝docs/regi-3b1t.md）。読むだけ。消す口は作らない
+  const WNAME = { oshi: '押し間違い', gaku: '金額違い', wasure: '入れ忘れ' }, tsukihi = (v) => md(v).split('（')[0];
+  let atoMiru = { d: '', n: 20 }; // 開いた数。日を替えたら20件に戻す
+  const kaji = ({ na, mae: m, ato: a }) => [na, m !== null && a !== null ? m + ' → ' + a : m ?? a].filter((v) => v !== null).join(' ');
+  const agyou = ({ s, n, kawari }) => `<div class="row rw ato"><div class="g">${kawari.map((k) => `<b>${esc(kaji(k)).replace(/−?¥[\d,]+/g, '<span class="gk1">$&</span>')}</b>`).join('')}<p>${tsukihi(n.date)} ${hm(n.time)}　${esc(n.hitoName)}</p><p>${tsukihi(s.date)}の会計・${yobu(s)}</p></div><span class="ac">${WNAME[n.wake]}</span></div>`;
+  const atoFuda = (d) => {
+    if (atoMiru.d !== d) atoMiru = { d, n: 20 };
+    const { ken, koware } = atoIchiran(x.S());
+    return `<section class="card" id="kn-ato"><h3>直した跡<small>消せません</small></h3>${koware ? `<p class="err">直した跡を読めない会計が ${koware}件 あります。</p>` : ''}${ken.slice(0, atoMiru.n).map(agyou).join('') || (koware ? '' : '<p class="mut">まだありません。</p>')}${ken.length > atoMiru.n ? btn('もっと見る', 'knmotto', {}, 'big') : ''}</section>`;
+  };
   const hinichi = (d) => {
     const { gyo: l, fumei } = hiNoKaikei(x.S(), d);
     return top_(`会計を直す<span class="yj">${btn('‹', 'knhi', { d: addDays(d, -1) })}${btn(md(d), 'knmado', { d })}${btn('›', 'knhi', { d: addDays(d, 1) })}</span>`, btn('‹ レジへ戻る', 'knmodoru'))
-      + `<div class="stack"><section class="card" id="kn-hi"><h3>この日の会計<small>${l.length}件</small></h3>${fumei ? `<p class="err">日にちを読めない会計が ${fumei}件 あります。</p>` : ''}${l.map(kgyou).join('') || '<p class="mut">この日の会計はありません。</p>'}</section></div>`;
+      + `<div class="stack"><section class="card" id="kn-hi"><h3>この日の会計<small>${l.length}件</small></h3>${fumei ? `<p class="err">日にちを読めない会計が ${fumei}件 あります。</p>` : ''}${l.map(kgyou).join('') || '<p class="mut">この日の会計はありません。</p>'}</section>${atoFuda(d)}</div>`;
   };
   // 日を選ぶ窓。見ている月は P.m（P.d に入れると「まだ保存していません」が出る）
   const hiMado = () => {
@@ -286,6 +296,7 @@ ${suru}<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao &&
     knhi: (d) => { const w = x.P(); x.go('reji/n/' + d.d, true); if (w) x.tomeru(MACHI); }, // 窓を閉じた後の2打目を捨てる。矢印は続けて押せる
     knmado: (d) => x.open({ k: 'knhi', m: d.d.slice(0, 7), d: { d: d.d } }),
     kntsuki: (d) => { const P = x.P(), a = P.m + '-01'; P.m = addDays(a, +d.v < 0 ? -1 : 31).slice(0, 7); x.draw(true); },
+    knmotto: () => { atoMiru.n += 20; x.draw(); },
     knmodoru: () => { x.go('reji'); x.tomeru(MACHI); },
     kaikei: (d) => { if (uchikake()) return; if (K?.bookingId === d.id) return modoru(); if (K && !kara()) return x.open({ k: 'ktochu', d: { id: d.id } }); hiraku(d.id); },
     khajime: () => { if (uchikake()) return; if (K && !kara()) return x.open({ k: 'ktochu', d: { id: null } }); hajime(); },

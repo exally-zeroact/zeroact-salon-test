@@ -401,6 +401,57 @@ export function tantouUri(s) {
   if (Object.values(staff).reduce((n, x) => n + x, mise) !== s.total) return ng('担当ごとの売上が、合計と合いません。');
   return { ok: true, staff, mise };
 }
+// 直した所を字にする（定め＝docs/regi-3b1k.md）。a＝前・b＝後の会計。null＝担当の売上を数えられない
+const kaku = (n) => (n < 0 ? '−' : '') + '¥' + Math.abs(n).toLocaleString('ja-JP'), KNAME = { sejutsu: '施術', shohin: '商品' };
+const gyoJi = (l, s, itsumo) => l.name + (l.src === 'fee' || l.src === 'disc' || l.kbn === 'shohin' ? `（${KNAME[l.kbn]}）` : '') + (l.qty > 1 ? '×' + l.qty : '') + ' ' + kaku(l.price * l.qty) + (l.src !== 'disc' && (itsumo || l.staffId !== s.staffId) ? `（担当 ${l.staffName}）` : '');
+const haraiJi = (p) => { const l = PAYS.filter((k) => p[k]); return !l.length ? 'なし' : l.length === 1 ? PNAME[l[0]] : l.map((k) => PNAME[k] + ' ' + kaku(p[k])).join('＋'); };
+export function kawari(a, b) {
+  const ua = tantouUri(a), ub = tantouUri(b);
+  if (!ua.ok || !ub.ok) return null;
+  const out = [], push = (na, mae, ato) => out.push({ na, mae, ato });
+  const zen = (s) => s.lines.every((l) => l.src === 'disc' || l.staffId === s.staffId), hitori = zen(a) && zen(b), itsumo = !hitori && a.staffId !== b.staffId;
+  // 行を結ぶ。同じ名前が前に2行以上在る物は、どちらの行か字で分からないので、字に出る物が全部同じ行だけ
+  const pair = new Map(), used = new Set(), musubu = (i, onaji) => { if (pair.has(i)) return; const j = b.lines.findIndex((m, k) => !used.has(k) && onaji(a.lines[i], m)); if (j >= 0) { used.add(j); pair.set(i, j); } };
+  const onajiKa = (l) => (x, y) => l.every((g) => x[g] === y[g]);
+  a.lines.forEach((l, i) => musubu(i, onajiKa(['name', 'kbn', 'price', 'qty', ...(hitori ? [] : ['staffId'])])));
+  a.lines.forEach((l, i) => { if (a.lines.filter((x) => x.name === l.name).length === 1) musubu(i, onajiKa(['src', 'menuId', 'name'])); });
+  if (a.total !== b.total) push('金額', kaku(a.total), kaku(b.total));
+  if (a.staffId !== b.staffId) push(hitori ? '担当' : '会計の担当', a.staffName, b.staffName);
+  const hitotsu = [a, b].every((s) => s.lines.length === 1 && s.lines[0].qty === 1);
+  a.lines.forEach((l, i) => {
+    if (!pair.has(i)) return;
+    const m = b.lines[pair.get(i)];
+    if (l.price !== m.price && !hitotsu) push(l.name + (l.qty > 1 || m.qty > 1 ? ' 1個' : ''), kaku(l.price), kaku(m.price));
+    if (l.qty !== m.qty) push(l.name, l.qty + '個', m.qty + '個');
+    if (l.staffId !== m.staffId && !hitori) push(l.name + 'の担当', l.staffName, m.staffName);
+    if (l.kbn !== m.kbn) push(l.name + 'の種類', KNAME[l.kbn], KNAME[m.kbn]);
+  });
+  a.lines.forEach((l, i) => { if (!pair.has(i)) push('外した行', gyoJi(l, a, itsumo), null); });
+  b.lines.forEach((l, j) => { if (!used.has(j)) push('足した行', null, gyoJi(l, b, itsumo)); });
+  if (!hitori || ua.mise || ub.mise) { // 売上の行き先
+    const na = new Map([a, b].flatMap((s) => [s, ...s.lines]).filter((w) => w.staffId).map((w) => [w.staffId, w.staffName]));
+    for (const [id, n] of na) if ((ua.staff[id] ?? 0) !== (ub.staff[id] ?? 0)) push(n + 'の売上', kaku(ua.staff[id] ?? 0), kaku(ub.staff[id] ?? 0));
+    if (ua.mise !== ub.mise) push('お店の売上', kaku(ua.mise), kaku(ub.mise));
+  }
+  const ha = haraiJi(a.pays), hb = haraiJi(b.pays);
+  if (ha !== hb) push('支払い', ha, hb);
+  if (a.pays.genkin && b.pays.genkin && a.azukari !== b.azukari) push('お預かり', kaku(a.azukari), kaku(b.azukari));
+  if (!out.length) push([...pair].some(([i, j]) => i !== j) ? '行の並び' : a.lines.some((l, i) => l.src !== b.lines[i].src || l.menuId !== b.lines[i].menuId) ? 'メニューの選び直し' : '名前の写し', null, null);
+  return out;
+}
+// 全部の会計の直した跡。新しい順（定め＝docs/regi-3b1t.md）。koware＝跡を読めない会計の数
+export function atoIchiran(st) {
+  const ken = [];
+  let koware = 0;
+  st.sales.forEach((s, i) => {
+    if (!s || typeof s !== 'object' || s.naoshi === undefined) return;
+    const l = kichin(s) ? naoshiOf(s) : null, k = l?.map((n, j) => kawari({ ...s, ...n.mae }, j + 1 < l.length ? { ...s, ...l[j + 1].mae } : s));
+    if (!k || k.includes(null)) { koware++; return; }
+    l.forEach((n, j) => ken.push({ s, n, kawari: k[j], i, j }));
+  });
+  ken.sort((a, b) => (a.n.date < b.n.date ? 1 : a.n.date > b.n.date ? -1 : b.n.time - a.n.time || b.i - a.i || b.j - a.j));
+  return { ken: ken.map(({ s, n, kawari: k }) => ({ s, n, kawari: k })), koware };
+}
 // その日の見込み＝終わった会計＋まだ会計していない予約
 export function mikomi(st, date) {
   const d = daySales(st, date);

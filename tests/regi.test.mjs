@@ -1,7 +1,7 @@
 // 会計の決まりに、手で書いた期待値を当てる（定め＝docs/regi-1.md・regi-1b.md）
 import assert from 'node:assert/strict';
 import { apply, addDays } from '../js/ops.js';
-import { hiNoKaikei, calc, goukei, daySales, mikomi, okSale, tantouUri, oshita, shiharai, yoyakuDou, ataru, kouho, nashi as nashiNo, reshito, inshi, misesha, dashinaoseru, modoseru, ryoshuDaseru, tadashiHajime, ryoshuKami, ryoshuNai, ryogakuOf, naosu, naoshiOf, kichin, finishSale, ryoshuMae, toki, ryoshuGaku } from '../js/regi.js';
+import { kawari, atoIchiran, hiNoKaikei, calc, goukei, daySales, mikomi, okSale, tantouUri, oshita, shiharai, yoyakuDou, ataru, kouho, nashi as nashiNo, reshito, inshi, misesha, dashinaoseru, modoseru, ryoshuDaseru, tadashiHajime, ryoshuKami, ryoshuNai, ryogakuOf, naosu, naoshiOf, kichin, finishSale, ryoshuMae, toki, ryoshuGaku } from '../js/regi.js';
 import { sample } from '../js/sample.js';
 let n = 0, all = 0; const t = async (name, f) => { all++; try { await f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const D = '2027-03-17', D2 = '2027-03-18'; // 水・木
@@ -483,5 +483,79 @@ await t('日ごとの一覧：その日だけ・時刻の早い順・読めな�
   for (const d of ['2027-03-10', '2027-03-11', '2027-03-12', '2027-02-30']) assert.equal(F(st, d)[1], 3);
   assert.equal(F(st, '2027-02-30')[0], ''); const mae = JSON.stringify(st); hiNoKaikei(st, '2027-03-10'); assert.equal(JSON.stringify(st), mae);
 });
-if (n !== 75 || all !== 75) process.exitCode = 1;
-console.log(`会計の決まり ${n}/75`);
+{ // 3b1k 直した所を字にする（定め＝docs/regi-3b1k.md）。佐伯 s・水野 m・田中 t
+const KS = [['s', '佐伯'], ['m', '水野'], ['t', '田中']].map(([id, name]) => ({ id, name })), KM = [['cut', 'カット', 'sejutsu'], ['col', 'カラー', 'sejutsu'], ['oil', 'オイル', 'shohin']].map(([id, name, kbn]) => ({ id, name, kbn, price: 5500 }));
+const KL = (src, name, price, staffId = 's', o) => { const m = KM.find((v) => src !== 'fee' && v.name === name), d = src === 'disc'; return { src, menuId: m?.id ?? null, kbn: m?.kbn ?? 'sejutsu', name, price, qty: 1, staffId: d ? null : staffId, staffName: d ? null : KS.find((v) => v.id === staffId).name, rate: 10, ...o }; };
+const KAI = (lines, main = 's', waribiki = 'wakeru', pays) => { const total = goukei(lines).total; return { id: 'x', type: 'uri', date: '2027-03-16', time: 600, custName: '田辺 由佳', bookingId: null, custId: null, shop: null, staffId: main, staffName: KS.find((v) => v.id === main).name, waribiki, lines, total, tax: Math.floor(total * 10 / 110), pays: { genkin: 0, card: total, qr: 0, point: 0, ...pays }, azukari: null, otsuri: null }; };
+const knao = (s0, { main = s0.staffId, lines = s0.lines.map((_, i) => KB(s0, i)), pays, azukari = null, ...o } = {}) => { // 本物の naosu で直す
+  const st = { sales: [structuredClone(s0)], staff: KS, menus: KM }, total = lines.reduce((n, l) => n + l.price * l.qty, 0);
+  const r = naosu(st, { id: 'x', kazu: s0.naoshi?.length ?? 0, hitoId: 's', wake: 'gaku', staffId: main, lines, pays: pays ?? { genkin: 0, card: total, qr: 0, point: 0 }, azukari, shown: total, today: '2027-03-17', now: 1100, ...o }); return r.ok ? st.sales[0] : r; };
+const KB = (s, ban, o) => ({ ban, price: s.lines[ban].price, qty: s.lines[ban].qty, staffId: s.lines[ban].staffId, ...o }), kji = (l) => l.map((c) => c.mae !== null && c.ato !== null ? `${c.na} ${c.mae} → ${c.ato}` : [c.na, c.mae ?? c.ato].filter((v) => v !== null).join(' '));
+const KT = (s, o, ...kitai) => { const b = knao(s, o); assert.ok(b.naoshi, b.msg); const mae = JSON.stringify([s, b]); assert.deepEqual(kji(kawari(s, b)), kitai); assert.equal(JSON.stringify([s, b]), mae); };
+const M = { staffId: 'm' }, WA = (name, price, kbn = 'sejutsu') => ({ src: 'disc', kbn, name, price, qty: 1 }), cc = () => KAI([KL('menu', 'カット', 5500), KL('menu', 'カラー', 7700)]);
+await t('3b1k 支払い・お預かり・並び・名前の写し', () => {
+  const g = KAI([KL('menu', 'カット', 5500)], 's', 'wakeru', { genkin: 5500, card: 0 }); Object.assign(g, { azukari: 10000, otsuri: 4500 });
+  KT(g, {}, '支払い 現金 → カード'); KT(g, { pays: { genkin: 5000, card: 0, qr: 0, point: 500 }, azukari: 10000 }, '支払い 現金 → 現金 ¥5,000＋ポイント ¥500');
+  KT(g, { pays: g.pays, azukari: 6000 }, 'お預かり ¥10,000 → ¥6,000'); KT(cc(), { lines: [KB(cc(), 1), KB(cc(), 0)] }, '行の並び');
+  assert.deepEqual(kawari(g, { ...g, staffName: '佐伯 花' }), [{ na: '名前の写し', mae: null, ato: null }]);
+  KT(g, { lines: [KB(g, 0), WA('割引', -5500)], pays: { genkin: 0, card: 0, qr: 0, point: 0 } }, '金額 ¥5,500 → ¥0', '足した行 割引（施術） −¥5,500', '支払い 現金 → なし');
+});
+await t('3b1k 額・個数・割引', () => {
+  const o = KAI([KL('menu', 'カラー', 7700)]), z = KAI([KL('menu', 'オイル', 5500, 's', { qty: 2 })]);
+  KT(o, { lines: [KB(o, 0, { price: 6600 })] }, '金額 ¥7,700 → ¥6,600'); KT(o, { lines: [KB(o, 0), WA('', -1100)] }, '金額 ¥7,700 → ¥6,600', '足した行 割引（施術） −¥1,100');
+  KT({ ...o, waribiki: 'mise' }, { lines: [KB(o, 0), WA('', -1100)] }, '金額 ¥7,700 → ¥6,600', '足した行 割引（施術） −¥1,100', 'お店の売上 ¥0 → −¥1,100');
+  KT(cc(), { lines: [KB(cc(), 0, { price: 5000 }), KB(cc(), 1, { price: 8200 })] }, 'カット ¥5,500 → ¥5,000', 'カラー ¥7,700 → ¥8,200');
+  KT(z, { lines: [KB(z, 0, { price: 5000 })] }, '金額 ¥11,000 → ¥10,000', 'オイル 1個 ¥5,500 → ¥5,000'); KT(z, { lines: [KB(z, 0, { qty: 1 })] }, '金額 ¥11,000 → ¥5,500', 'オイル 2個 → 1個');
+  KT(cc(), { lines: [KB(cc(), 0), { src: 'menu', menuId: 'oil', price: 5500, qty: 2, staffId: 's' }] }, '金額 ¥13,200 → ¥16,500', '外した行 カラー ¥7,700', '足した行 オイル（商品）×2 ¥11,000');
+});
+await t('3b1k 担当と売上の行き先', () => {
+  const c = cc(), z = KAI([KL('menu', 'オイル', 5500, 's', { qty: 2 })]), l2 = [KB(c, 0, M), KB(c, 1, M)], f = KAI([KL('fee', '追加料金', 3000), KL('fee', '追加料金', 1000)]), w = KAI([KL('bk', 'カット', 5500), KL('menu', 'カット', 5500)]);
+  const u = ['佐伯の売上 ¥13,200 → ¥7,700', '水野の売上 ¥0 → ¥5,500'];
+  KT(c, { main: 'm', lines: l2 }, '担当 佐伯 → 水野'); KT(c, { main: 'm' }, '会計の担当 佐伯 → 水野'); KT(c, { lines: [l2[0], KB(c, 1)] }, 'カットの担当 佐伯 → 水野', ...u);
+  KT(c, { main: 'm', lines: [l2[0], KB(c, 1)] }, '会計の担当 佐伯 → 水野', 'カットの担当 佐伯 → 水野', ...u); KT(c, { main: 'm', lines: [...l2, WA('割引', -1100)] }, '金額 ¥13,200 → ¥12,100', '担当 佐伯 → 水野', '足した行 割引（施術） −¥1,100');
+  KT(w, { main: 'm', lines: [KB(w, 0, M), KB(w, 1, M)] }, '担当 佐伯 → 水野');
+  KT(w, { main: 'm', lines: [KB(w, 0, M), KB(w, 1)] }, '会計の担当 佐伯 → 水野', '外した行 カット ¥5,500（担当 佐伯）', '足した行 カット ¥5,500（担当 水野）', '佐伯の売上 ¥11,000 → ¥5,500', '水野の売上 ¥0 → ¥5,500');
+  KT(w, { lines: [{ src: 'menu', menuId: 'cut', price: 5500, qty: 1, staffId: 's' }, KB(w, 1)] }, 'メニューの選び直し');
+  KT(z, { lines: [KB(z, 0, { qty: 1 }), KB(z, 0, { qty: 1, ...M })] }, 'オイル 2個 → 1個', '足した行 オイル（商品） ¥5,500（担当 水野）', '佐伯の売上 ¥11,000 → ¥5,500', '水野の売上 ¥0 → ¥5,500');
+  KT(f, { lines: [KB(f, 0, M), KB(f, 1)] }, '外した行 追加料金（施術） ¥3,000', '足した行 追加料金（施術） ¥3,000（担当 水野）', '佐伯の売上 ¥4,000 → ¥1,000', '水野の売上 ¥0 → ¥3,000');
+  KT(f, { lines: [KB(f, 0), KB(f, 1, M)] }, '外した行 追加料金（施術） ¥1,000', '足した行 追加料金（施術） ¥1,000（担当 水野）', '佐伯の売上 ¥4,000 → ¥3,000', '水野の売上 ¥0 → ¥1,000');
+});
+await t('3b1k 区分と割引の名前', () => {
+  const f1 = KAI([KL('fee', '指名料', 500)]), F = (name, price, kbn) => ({ src: 'fee', kbn, name, price, qty: 1, staffId: 's' }), f = KAI([KL('fee', '追加料金', 3000), KL('fee', '追加料金', 1000)]), h = [KL('menu', 'カット', 5500), KL('menu', 'オイル', 5500)], d = KAI([...h, KL('disc', '割引', -500)]), d2 = KAI([...h, KL('disc', '割引', -500), KL('disc', '紹介割引', -500)]);
+  KT(f1, { lines: [F('指名料', 500, 'shohin')] }, '指名料の種類 施術 → 商品'); KT(f, { lines: [F('追加料金', 3000, 'shohin'), KB(f, 1)] }, '外した行 追加料金（施術） ¥3,000', '足した行 追加料金（商品） ¥3,000');
+  KT(d, { lines: [KB(d, 0), KB(d, 1), WA('割引', -500, 'shohin')] }, '割引の種類 施術 → 商品'); KT(d, { lines: [KB(d, 0), KB(d, 1), WA('紹介割引', -500)] }, '外した行 割引（施術） −¥500', '足した行 紹介割引（施術） −¥500');
+  KT(d2, { lines: [KB(d2, 0), KB(d2, 1), KB(d2, 2), WA('紹介割引', -500, 'shohin')] }, '紹介割引の種類 施術 → 商品');
+});
+await t('3b1k 違う直しは、字も違う（乱数）', () => {
+  let seed = 7; const R = (n) => (seed = (seed * 48271) % 2147483647) % n, P = (a) => a[R(a.length)], who = ['s', 'm', 't'], K = ['sejutsu', 'shohin'];
+  const gyo = () => { const k = P(['menu', 'menu', 'bk', 'fee', 'disc']), w = P(who); return k === 'fee' ? KL(k, P(['追加料金', '指名料']), P([1000, 3000]), w, { kbn: P(K) }) : k === 'disc' ? KL(k, P(['割引', '紹介割引']), P([-500, -1100]), w, { kbn: P(K) }) : k === 'bk' ? KL(k, 'カット', 5500, w) : KL(k, P(['カット', 'カラー', 'オイル']), P([5500, 3000]), w, { qty: P([1, 1, 2]) }); };
+  const naka = (s) => { const u = tantouUri(s); return JSON.stringify([s.total, s.staffId, s.pays, Object.entries(u.staff).filter((e) => e[1]).sort(), u.mise, s.lines.map((l) => [l.name, l.kbn, l.price, l.qty, l.staffId].join()).sort()]); };
+  let kazu = 0;
+  for (let i = 0; i < 160; i++) {
+    const hito = R(2) ? P(who) : null, ls = [KL('menu', 'カット', 5500, hito ?? P(who)), ...Array.from({ length: R(4) }, gyo)].map((l) => hito && l.src !== 'disc' ? { ...l, staffId: hito, staffName: KS.find((v) => v.id === hito).name } : l), s = KAI(ls, hito ?? P(who), P(['wakeru', 'tantou', 'mise'])), mita = new Map();
+    if (!kichin(s) || !tantouUri(s).ok) continue;
+    for (let u = 0; u < 90; u++) {
+      let l = s.lines.map((_, j) => KB(s, j)), main = s.staffId;
+      for (let n = 1 + R(3); n > 0; n--) { const op = R(8), j = R(l.length || 1); if (op < 2 && l[j]) l[j] = { ...l[j], staffId: P(who) }; else if (op === 2) main = P(who); else if (op === 3) l.splice(j, 1); else if (op === 4) { const g = gyo(); l.push({ src: g.src === 'bk' ? 'menu' : g.src, menuId: g.menuId, kbn: g.kbn, name: g.name, price: g.price, qty: g.qty, staffId: P(who) }); } else if (op === 5 && l[j]?.ban !== undefined && s.lines[l[j].ban].src !== 'menu' && s.lines[l[j].ban].src !== 'bk') { const g = s.lines[l[j].ban]; l[j] = { src: g.src, kbn: P(K), name: g.name, price: g.price, qty: 1, staffId: g.staffId }; } else if (op === 6 && l[j]) l[j] = { ...l[j], price: l[j].price + P([100, -100]) }; else if (op === 7) { main = P(who); l = l.map((v) => ({ ...v, staffId: main })); } }
+      const total = l.reduce((n, v) => n + v.price * v.qty, 0), q = R(4) || total < 1000 ? null : { genkin: 0, card: total - 500, qr: 0, point: 500 }, b = knao(s, { main, lines: l, ...(q && { pays: q }) });
+      if (!b.naoshi) continue;
+      const k = kawari(s, b), j = kji(k).join(' / '), v = naka(b); kazu++; assert.ok(k.length && j);
+      const soto = k.filter((c) => c.na === '外した行').map((c) => c.mae); assert.ok(!k.some((c) => c.na === '足した行' && soto.includes(c.ato)), j); // 同じ字の行を外して足したと言わない
+      if (mita.has(j)) assert.equal(v, mita.get(j), j); else mita.set(j, v);
+    }
+  }
+  assert.ok(kazu > 5000, String(kazu));
+});
+await t('3b1t 直した跡の一覧', () => {
+  const g = KAI([KL('menu', 'カット', 5500)], 's', 'wakeru', { genkin: 5500, card: 0 }); Object.assign(g, { azukari: 5500, otsuri: 0 });
+  const b = knao(knao(g), { pays: g.pays, azukari: 5500 }), A = (...sales) => { const st = { sales }, mae = JSON.stringify(st), r = atoIchiran(st); assert.equal(JSON.stringify(st), mae); return [r.ken.map((v) => v.s.id + ' ' + kji(v.kawari)), r.koware]; };
+  assert.deepEqual(A(b), [['x 支払い カード → 現金', 'x 支払い 現金 → カード'], 0]); assert.equal(atoIchiran({ sales: [b] }).ken[0].n, b.naoshi[1]);
+  const y = { ...knao(g), id: 'y' }, z = { ...knao(g, { today: '2027-03-18', now: 5 }), id: 'z' }, w = { ...knao(g, { now: 1101 }), id: 'w' };
+  assert.deepEqual(A(z, b, w, y)[0].map((v) => v[0]).join(''), 'zwyxx'); // 日→時→保存の順の後が上
+  assert.deepEqual(A(null, g, { ...g, total: 1 }, 'a', 5), [[], 0]);
+  for (const v of [null, [], [null], 'a', [{ ...b.naoshi[0], wake: 'x' }], [{ ...b.naoshi[0], mae: null }]]) assert.deepEqual(A({ ...b, naoshi: v }, y), [['y 支払い 現金 → カード'], 1]);
+  assert.deepEqual(A({ ...b, total: 1 }), [[], 1]);
+});
+}
+if (n !== 81 || all !== 81) process.exitCode = 1;
+console.log(`会計の決まり ${n}/81`);

@@ -1,5 +1,5 @@
 // 本物のブラウザで全部の画面と釦を触る。使い方: node scripts/e2e.mjs [chromium|webkit] [絵の置き場]
-import http from 'node:http'; import { readFile, mkdir } from 'node:fs/promises'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import * as pw from 'playwright';
+import http from 'node:http'; import { readFile, mkdir } from 'node:fs/promises'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import * as pw from 'playwright'; import { naosu } from '../js/regi.js';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), kind = process.argv[2] || 'chromium', shots = process.argv[3];
 const T = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 const srv = http.createServer(async (q, r) => { try { const p = q.url.split('?')[0], f = path.join(root, p === '/' ? 'index.html' : p); r.setHeader('content-type', T[path.extname(f)] || 'text/plain'); r.end(await readFile(f)); } catch { r.statusCode = 404; r.end(); } }).listen(0);
@@ -578,6 +578,21 @@ try {
     // 読めない会計。合計が行の和と違う（額は整数なので、確かめずに出すと本物の顔で出る）
     await oku(true); await p.goto(url + '#reji/n/2027-03-10'); await p.reload(); await p.locator('#kn-hi').waitFor(); const m = p.locator('#kn-hi .row').nth(2), t = await ji('#kn-hi');
     is(N + '読めない会計は末に「—」', await ken() === 3 && (await m.innerText()).replace(/\s+/g, ' ').trim() === '西村 結衣 様 この会計は読めません。 —' && !t.includes('3,210') && t.includes('3件'), t); is(N + '日にちを読めない会計', t.includes('日にちを読めない会計が 1件 あります。')); await hami('読めない');
+    // 直した跡の札（定め＝docs/regi-3b1t.md）。跡は本物の naosu で作る
+    const A = p.locator('#kn-ato'), aken = () => A.locator('.row').count(), motto = A.getByRole('button', { name: 'もっと見る', exact: true }), agyo = async (i) => (await A.locator('.row').nth(i).innerText()).replace(/\s+/g, ' ').trim();
+    is(N + '跡0件', (await ji('#kn-ato')) === '直した跡 消せません まだありません。', await ji('#kn-ato'));
+    await oku(); const st = JSON.parse(await p.evaluate((K) => localStorage.getItem(K), K)), [a0, a1] = st.staff, ban = (s) => s.lines.map((l, i) => ({ ban: i, price: l.price, qty: l.qty, staffId: l.staffId })), T = { today: '2027-03-17', hitoId: a0.id };
+    const nao = (id, kazu, lines, o) => { const s = st.sales.find((v) => v.id === id), total = lines.reduce((n, l) => n + l.price, 0), card = kazu % 2 ? total : 0, r = naosu(st, { id, kazu, staffId: s.staffId, lines, pays: { genkin: total - card, card, qr: 0, point: 0 }, azukari: card ? null : total, shown: total, wake: 'oshi', ...T, ...o }); if (!r.ok) throw new Error(r.msg); };
+    for (let i = 0; i < 20; i++) nao('h1', i, ban(st.sales[0]), { now: 600 + i }); nao('h2', 0, [{ ...ban(st.sales[1])[0], staffId: a1.id }, { src: 'disc', kbn: 'sejutsu', name: 'あ'.repeat(30), price: -1100, qty: 1 }], { now: 1100, wake: 'wasure' });
+    const irerru = async () => { await p.evaluate(([K, s]) => localStorage.setItem(K, s), [K, JSON.stringify(st)]); await p.goto(url + '#reji/n/2027-03-12'); await p.reload(); await A.waitFor(); }; await irerru();
+    is(N + '跡の字', await agyo(1) === '支払い 現金 → カード 3月17日 10:19 ' + a0.name + ' 3月10日の会計・田辺 由佳 様 押し間違い', await agyo(1));
+    is(N + '跡の売上の行き先', (await A.locator('.row').first().locator('b').allInnerTexts()).join('／') === `金額 ¥7,700 → ¥6,600／カットの担当 青木 → ${a1.name}／足した行 ${'あ'.repeat(30)}（施術） −¥1,100／青木の売上 ¥7,700 → ¥0／${a1.name}の売上 ¥0 → ¥6,600／支払い カード → 現金` && (await agyo(0)).endsWith('入れ忘れ'), await agyo(0));
+    is(N + '額は途中で折れない', await A.locator('.gk1').evaluateAll((l) => l.length > 6 && l.every((e) => e.getClientRects().length === 1)) && (await A.locator('.gk1').allInnerTexts()).includes('−¥1,100'));
+    is(N + '跡は20件まで', await aken() === 20 && await motto.count() === 1 && await A.locator('button').count() === 1); await hami('跡'); if (shots) await p.screenshot({ path: `${shots}/${w}_ato.png` });
+    await motto.click(); is(N + 'もっと見る', await aken() === 21 && await motto.count() === 0); await hi.click(); await mado.waitFor(); await mado.locator('.x').click(); await mado.waitFor({ state: 'detached' }); is(N + '描き直しても開いたまま', await aken() === 21);
+    await ya.nth(2).click(); is(N + '日を替えると20件', await aken() === 20 && await hito('3月13日（土）'));
+    is(N + '跡を見ても保存は変わらない', await p.evaluate((K) => localStorage.getItem(K), K) === JSON.stringify(st));
+    st.sales[0].naoshi[3].mae = null; await irerru(); is(N + '読めない跡', (await ji('#kn-ato h3 + p')) === '直した跡を読めない会計が 1件 あります。' && await aken() === 1); st.sales.splice(1, 1); await irerru(); is(N + '読めない跡だけ', (await ji('#kn-ato')) === '直した跡 消せません 直した跡を読めない会計が 1件 あります。', await ji('#kn-ato'));
     await p.waitForTimeout(900); await p.getByRole('button', { name: '‹ レジへ戻る', exact: true }).dblclick(); await p.waitForTimeout(100); is(N + 'レジへ戻る（2度押しで会計を始めない）', p.url().endsWith('#reji') && await p.getByRole('button', { name: '会計する', exact: true }).count() === 1, p.url()); await c.close();
   };
   // 同時に開く画面は6つまで。11〜16 では WebKit が釦を待つ間に時間切れになる
@@ -622,4 +637,4 @@ try {
   { const [p, c] = await mk(390, 844); const f = p.locator('.now1 .rw').first(); is('まで は担当と同じ行', / まで$/.test((await f.locator('.g p').innerText()).trim())); const n = await f.locator('.g b').innerText(); await f.getByRole('button', { name: 'カルテ' }).click(); is('ホームからカルテへ', await p.getByRole('heading', { name: n }).isVisible()); await c.close(); }
   is('JSエラー0', !errs.length, errs.slice(0, 3).join(' | '));
 } catch (e) { bad++; console.log('✗ 途中で止まった ' + e.stack.split('\n').slice(0, 9).join('\n')); }
-await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 2201 ? 1 : 0);
+await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 2237 ? 1 : 0);
