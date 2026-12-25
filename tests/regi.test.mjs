@@ -1,7 +1,7 @@
 // 会計の決まりに、手で書いた期待値を当てる（定め＝docs/regi-1.md・regi-1b.md）
 import assert from 'node:assert/strict';
 import { apply, addDays } from '../js/ops.js';
-import { calc, goukei, daySales, mikomi, okSale, tantouUri, oshita, shiharai, yoyakuDou, ataru, kouho, nashi as nashiNo, reshito, inshi, misesha, dashinaoseru, modoseru, ryoshuDaseru, tadashiHajime, ryoshuKami } from '../js/regi.js';
+import { calc, goukei, daySales, mikomi, okSale, tantouUri, oshita, shiharai, yoyakuDou, ataru, kouho, nashi as nashiNo, reshito, inshi, misesha, dashinaoseru, modoseru, ryoshuDaseru, tadashiHajime, ryoshuKami, ryoshuNai } from '../js/regi.js';
 import { sample } from '../js/sample.js';
 let n = 0, all = 0; const t = async (name, f) => { all++; try { await f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const D = '2027-03-17', D2 = '2027-03-18'; // 水・木
@@ -300,5 +300,12 @@ await t('領収書：断りの文と順', () => {
   const a = dasu(s); d(a, { mae: null }, /^前の領収書を渡したか選んでください。$/); d(a, { kazu: 0 }, HOKA); assert.equal(ryoshuDaseru(a.sales[0]).ok, true);
   const h = a.sales[0].ryoshu[0]; for (const r of [{}, null, [null], [{ ...h, mae: true }], [h, h], [{ ...h, tadashi: '' }], [{ ...h, shop: null }], [{ ...h, date: 'x' }], [{ ...h, atena: 'あ'.repeat(41) }], [{ ...h, kei: '' }]]) { const k = RS(); k.sales[0].ryoshu = r; d(k, { kazu: Array.isArray(r) ? r.length : 0, mae: false }, KO); assert.equal(RK(k, 1).ok, false); }
 });
-if (n !== 50 || all !== 50) process.exitCode = 1;
-console.log(`会計の決まり ${n}/50`);
+await t('領収書：出す前の知らせの表', () => {
+  const BJ = MS(BAN1), BN = MS(BAN1, { addr: '', tel: '' }), NJ = MS(''), MJ = MS(null);
+  for (const [na, sha, ima, nai, noru] of [['未設定×番号と住所', MJ, BJ, 'toroku', true], ['未設定×番号だけ', MJ, BN, 'toroku', false], ['未設定×なし', MJ, NJ, 'toroku', false], ['未設定×未設定', MJ, MJ, 'toroku', false], ['番号だけ×番号と住所', BN, BJ, 'mise', true], ['番号だけ×番号だけ', BN, BN, 'mise', false], ['番号だけ×なし', BN, NJ, 'mise', false], ['番号だけ×未設定', BN, MJ, 'mise', false], ['番号と住所×なし', BJ, NJ, null, false], ['なし×番号と住所', NJ, BJ, null, false]]) {
+    const s = DS(sha, ima); assert.deepEqual(ryoshuNai(s.sales[0], misesha(s.shop)), { nai, noru }, na);
+    if (noru) assert.equal(reshito(run(s, DA(s), 'dashinaosu').sales[0]).tarinai, null, na + '（押せば載る）');
+  }
+});
+if (n !== 51 || all !== 51) process.exitCode = 1;
+console.log(`会計の決まり ${n}/51`);

@@ -240,6 +240,10 @@ export function ryoshuDaseru(s) { // 釦と保存で同じ1本
   if (s.pays.point) return ng('ポイントで払った会計の領収書は、まだ出せません。');
   return ryoshuOf(s) ? { ok: true } : ng('領収書の控えを読めません。');
 }
+export function ryoshuNai(s, ima) { // 出す前の知らせ（定め＝docs/regi-2c3b.md）。noru＝今すぐ出し直せば本当に載る。s は ryoshuDaseru を通った会計
+  const nai = tari(tsukau(s).shop);
+  return { nai, noru: !!nai && dashinaoseru(s, ima) && bango(ima) && tari(ima) === null };
+}
 export function tadashiHajime(s) {
   const a = (k) => s.lines.some((l) => l.src !== 'disc' && l.price * l.qty && l.kbn === k);
   return [a('sejutsu') && '美容代', a('shohin') && '商品代'].filter(Boolean).join('・');
