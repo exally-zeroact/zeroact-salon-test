@@ -34,7 +34,7 @@ const swRow = (f, t, p) => `<div class="row f"><div class="g"><b>${t}</b>${p ? `
 const times = (a, b) => { const l = []; for (let m = a; m <= b; m += STEP) l.push(m); return l; };
 const tag = (b) => `<span class="tag ${b.src}">${SRC[b.src] ?? ''}</span>`;
 const top_ = (t, r, c = '') => `<div class="top ${c}"><h2>${t}</h2>${r}</div>`;
-const addB = () => btn('予約を入れる', 'new', { d: R.v === 'cal' ? R.d : today }, 'k');
+const addB = (c = 'k') => btn('予約を入れる', 'new', { d: R.v === 'cal' ? R.d : today }, c);
 
 /* 画面 */
 const V = {};
@@ -42,7 +42,7 @@ V.home = () => {
   const l = guests(today), here = l.filter((b) => b.status === 'kita' && !paid(S, b.id)), late = l.filter((b) => b.status === 'yoyaku' && b.start <= now), next = l.filter((b) => b.status === 'yoyaku' && b.start > now);
   const r = (b, x, till) => `<div class="row rw"><b>${hm(b.start)}</b><button type="button" class="g" data-a="open" data-id="${b.id}"><b>${who(b)}</b><p>${esc(b.menuName)}・担当 ${esc(stName(b.staffId))}${till ? `・<span class="nb">${hm(b.start + b.len)} まで</span>` : ''}</p></button><span class="ac">${tag(b)}${b.custId ? btn('カルテ', 'cust', { id: b.custId }, 's') : ''}${x}</span></div>`;
   const max = Math.max(1, ...Array.from({ length: 7 }, (_, i) => guests(addDays(today, i)).length));
-  return top_(md(today), addB() + btn('QRを出す', 'qr', {}, 'ph0')) + `<div class="two"><div class="stack">
+  return top_(md(today), addB('') + btn('会計する', 'khajime', {}, 'k') + btn('QRを出す', 'qr', {}, 'ph0')) + `<div class="two"><div class="stack">
 ${late.length ? `<section class="card"><h3>時間になったお客さま<small>${late.length}人</small></h3>${late.map((b) => r(b, btn('来店', 'stat', { id: b.id, v: 'kita' }, 's k') + btn('来なかった', 'stat', { id: b.id, v: 'konai' }, 's'))).join('')}</section>` : ''}
 <section class="card now1"><h3>今いるお客さま<small>${here.length}人</small></h3>${here.map((b) => r(b, btn('会計へ', 'kaikei', { id: b.id }, 's k'), true)).join('') || '<p class="mut">今はいません。</p>'}</section>
 <section class="card"><h3>このあとのお客さま<small>${hm(now)} 現在</small></h3>${next.map((b) => r(b, btn('来店', 'stat', { id: b.id, v: 'kita' }, 's'))).join('') || '<p class="mut">今日はこのあとの予約がありません。</p>'}</section>
@@ -144,7 +144,7 @@ ${fl('かかる時間', `<div class="un">${btn('−30分', 'len', { v: -30 })}<b
 ${blk ? '' : cust + fl('指名', sg([['1', 'あり'], ['', 'なし']], d.shimei ? '1' : '', 'shimei'))}${area('memo', 'メモ')}${P.isNew || blk || !LIVE.includes(old.status) ? '' : paid(S, old.id) ? btn('会計を見る', 'kmita', { id: old.id }, 'big') : old.date <= today ? btn('会計へ', 'kaikei', { id: old.id }, 'big') : ''}`;
   return [P.isNew ? '予約を入れる' : blk ? '予定を直す' : '予約を直す', (old?.status === 'torikeshi' ? '<p class="note">取り消した予約です。戻す時は「まだ」を選んで保存します。</p>' : '') + body, (P.isNew || old.status === 'torikeshi' ? '' : btn(P.ask2 ? (blk ? 'この予定を消す' : '本当に取り消す') : blk ? '予定を消す' : '予約を取り消す', 'bcancel', {}, 'red')) + btn(P.isNew ? (blk ? '予定を入れる' : '予約を入れる') : 'この内容に変える', 'save', {}, 'k big')];
 };
-const resHtml = () => { if (!norm(P.d.q) && !telKey(P.d.q)) return ''; const l = find(P.d.q); return l.slice(0, 6).map((c, i) => `<button type="button" class="row ${i ? '' : 'f'}" data-a="cpick" data-v="${c.id}"><div class="g"><b>${esc(c.name)} 様</b><p>${esc(c.yomi)}　${esc(c.tel)}</p></div></button>`).join('') + (l.length > 6 ? `<p class="mut" style="padding:8px 0">ほか${l.length - 6}人。もう少し打つと絞れます。</p>` : '') || '<p class="mut" style="padding:10px 0">見つかりません。「新しいお客さま」から足せます。</p>'; };
+const resHtml = () => { const kai = P.k === 'kkyaku'; if (!norm(P.d.q) && !telKey(P.d.q)) return ''; const l = find(P.d.q); return l.slice(0, 6).map((c, i) => `<button type="button" class="row ${i ? '' : 'f'}" data-a="${kai ? 'kerabu' : 'cpick'}" data-v="${c.id}"><div class="g"><b>${esc(c.name)} 様</b><p>${esc(c.yomi)}　${esc(c.tel)}</p></div></button>`).join('') + (l.length > 6 ? `<p class="mut" style="padding:8px 0">ほか${l.length - 6}人。もう少し打つと絞れます。</p>` : '') || `<p class="mut" style="padding:10px 0">見つかりません。${kai ? '名前なしのまま会計できます。' : '「新しいお客さま」から足せます。'}</p>`; };
 PN.cust = () => [P.isNew ? 'お客さまを足す' : 'お客さまを直す', inp('name', 'お名前', 'maxlength="40"') + inp('yomi', 'よみ（ひらがな）', 'maxlength="40"') + inp('tel', '電話', 'type="tel" inputmode="tel" maxlength="20"') + area('note', '注意すること') + area('memo', '好み・メモ'), (P.isNew ? '' : btn(P.ask2 ? '本当に消す' : 'このお客さまを消す', 'cdel', {}, 'red')) + btn('保存する', 'save', {}, 'k big')];
 const kane = (f, l) => `<input class="ip kane" data-f="${f}" data-kane id="f-${f}" value="${esc(kaneji(P.d[f]))}" inputmode="numeric" maxlength="10" aria-label="${l}" autocomplete="off" placeholder="¥">`;
 const nm = (f, u, l) => `<div class="un"><input class="ip" data-f="${f}" id="f-${f}" value="${esc(P.d[f])}" inputmode="numeric" maxlength="7" aria-label="${l}" autocomplete="off"><span>${u}</span></div>`;
@@ -160,7 +160,7 @@ const qrSample = () => { let p = '', r = 7; const N = 21, eye = (x, y) => [[0, 0
 PN.qr = () => ['お客さまに友だち追加してもらう', `${qrSample()}<div class="qt"><p>スマホのカメラで読み取ってもらいます。</p><p class="mut">見本のQRです。読み取れません。</p></div>`, btn('閉じる', 'close', {}, 'k big')];
 PN.reset = () => ['最初の見本に戻す', '<p>この端末に入れた予約・お客さま・メニュー・会計は、全部消えて最初の見本に戻ります。</p>', btn('やめる', 'close', {}, 'big') + btn('全部消して見本に戻す', 'doreset', {}, 'big red')];
 
-const reji = makeReji({ S: () => S, P: () => P, today: () => today, esc, btn, seg, sg, fl, inp, kane, tag, top_, uid, yen, who, stName, menus, custs, toast: (t) => toast(t), dirty: () => dirty(), go: (h, rep) => go(h, rep), open: (p) => open(p), shut: () => shut(), draw: (k) => draw(k), run: (o, a) => run(o, a), yominaosu: () => { try { S = store.load(today, now); return true; } catch { broken(); return false; } } });
+const reji = makeReji({ S: () => S, P: () => P, today: () => today, esc, btn, seg, sg, fl, inp, kane, tag, top_, uid, yen, who, stName, menus, custs, resHtml, toast: (t) => toast(t), dirty: () => dirty(), go: (h, rep) => go(h, rep), open: (p) => open(p), shut: () => shut(), draw: (k) => draw(k), run: (o, a) => run(o, a), yominaosu: () => { try { S = store.load(today, now); return true; } catch { broken(); return false; } } });
 V.reji = () => reji.view(R); Object.assign(PN, reji.PN);
 
 /* 描く */
@@ -187,7 +187,7 @@ function parse() {
 }
 const go = (h, rep) => { const wasP = history.state?.p; P = null; history[wasP || rep ? 'replaceState' : 'pushState'](null, '', '#' + h); R = parse(); draw(); scrollTo(0, 0); };
 const open = (p) => { const re = history.state?.p; P = p; P.snap = JSON.stringify(p.d); history[re ? 'replaceState' : 'pushState']({ p: 1 }, ''); draw(); };
-const dirty = () => P && P.snap && JSON.stringify(P.d) !== P.snap;
+const dirty = () => P && P.snap && P.k !== 'kkyaku' && JSON.stringify(P.d) !== P.snap;
 const shut = () => { P = null; draw(); if (history.state?.p) history.back(); };
 addEventListener('popstate', () => { if (P && !history.state?.p) { if (dirty()) { history.pushState({ p: 1 }, ''); P.leave = true; return draw(true); } P = null; } else if (!P && history.state?.p) history.replaceState(null, ''); const v = R.v; R = parse(); draw(); if (v !== R.v) scrollTo(0, 0); });
 addEventListener('beforeunload', (e) => { if (dirty()) e.preventDefault(); });
