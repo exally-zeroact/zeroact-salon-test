@@ -1,4 +1,4 @@
-// レジの出し入れと動いたお金（定め＝docs/regi-4t.md）、日締め（定め＝docs/regi-4b.md）。現金は日付でなく「何回目の日締めの後か」の印 smn で数える
+// レジの出し入れと動いたお金（定め＝docs/regi-4t.md）、日締め（定め＝docs/regi-4b.md・regi-4b2.md）。現金は日付でなく「何回目の日締めの後か」の印 smn で数える
 import { isDate } from './ops.js';
 import { henkinWari, hiKata, okSale, tsukiKei } from './regi.js';
 const MAX = 9999999, PAYS = ['genkin', 'card', 'qr', 'point'];
@@ -97,6 +97,15 @@ export function shimeYomu(st) {
   if (!Array.isArray(l) || !l.every(okShime) || new Set(l.map((r) => r.id)).size !== l.length) return null;
   return l.filter(ikiru).every((r, i, v) => (i ? r.moto === null && r.date > v[i - 1].date : r.moto !== null)) ? l : null;
 }
+// この回の物で、前の締めの日までの事だったかもしれない物（saki＝移す先）と、前の締めの「入れる額・足す額」をまた打ったかもしれない行。止めない・気づかせるだけ
+function kizuki(st, l, p, ban) {
+  if (p < 0) return { mae: [], niju: [] };
+  const naka = (v) => (v.smn ?? 0) > p && (v.smn ?? 0) <= ban, saki = (d) => l.findIndex((r, i) => i <= p && ikiru(r) && r.date >= d);
+  const yoyaku = (s) => { const d = st.bookings.find((b) => b.id === s.bookingId)?.date; return isDate(d) && s.date > d ? d : null; };
+  const gyo = st.tsukai.filter((r) => ikiru(r) && naka(r)), gin = l[p].kazoe - l[p].asu;
+  const hi = [...st.sales.filter(naka).map((s) => ({ nani: 'uri', id: s.id, d: yoyaku(s) })), ...gyo.map((r) => ({ nani: 'tsu', id: r.id, d: r.date }))];
+  return { mae: hi.filter((x) => x.d && saki(x.d) >= 0).map(({ d, ...x }) => ({ ...x, saki: saki(d) })), niju: gyo.filter((r) => (r.kind === 'dasu' && r.yen === gin) || (r.kind === 'ireru' && r.yen === -gin)).map((r) => r.id) };
+}
 // ban 番目の締めの数。u＝打った物 {date,moto,kazoe,asu,tan}（打っている途中の空は null）。これから締める時の ban は st.shime の数
 export function shimeKazu(st, ban, u) {
   const l = shimeYomu(st);
@@ -111,9 +120,10 @@ export function shimeKazu(st, ban, u) {
   const aru = moto === null ? null : moto + genkin.iri - genkin.kaeshi - genkin.tsu + genkin.ire - genkin.dasu;
   const app = { card: g.iri.card - g.kaeshi.card, qr: g.iri.qr - g.kaeshi.qr }, tan = { card: u.tan?.card ?? null, qr: u.tan?.qr ?? null };
   return { ok: true, date: u.date, moto, genkin, aru, kazoe, asu, sa: hiku(kazoe, aru), gin: hiku(kazoe, asu), app, tan, tanSa: { card: hiku(tan.card, app.card), qr: hiku(tan.qr, app.qr) },
-    uri, tsuki, gyo: g.gyo, hoka: g.hi.filter((d) => d !== u.date) };
+    uri, tsuki, gyo: g.gyo, hoka: g.hi.filter((d) => d !== u.date), ...kizuki(st, l, p, ban) };
 }
-const onaji = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const kazuDake = (k) => { if (!k || typeof k !== 'object') return null; const { mae, niju, ...v } = k; return v; }; // 気づかせる一覧は、数が変わったかの比べに入れない
+const onaji = (a, b) => JSON.stringify(kazuDake(a)) === JSON.stringify(kazuDake(b));
 // 締めてある物の今の数と、締めた時から変わったか
 export function shimeMiru(st, ban) {
   const l = shimeYomu(st);
@@ -143,7 +153,7 @@ export function shimeru(st, a) { // a.mita＝画面に出ていた shimeKazu の
   if (!ji(hitoko, 0, 200)) return ng('ひとことは、200字までで入れてください。', 'hitoko');
   if (!hito) return ng(HITO, 'hito');
   // 写しは切り離す（出し入れの行と同じ物を指すと、後の直しが写しにも入り「変わりました」が出ない）
-  l.push({ id: a.id, date: a.date, moto: mae ? null : a.moto, kazoe: a.kazoe, asu: a.asu, tan: k.tan, hitoId: hito.id, hitoName: hito.name, hitoko, iretaDate: a.today, iretaTime: a.now, utsushi: structuredClone(k) });
+  l.push({ id: a.id, date: a.date, moto: mae ? null : a.moto, kazoe: a.kazoe, asu: a.asu, tan: k.tan, hitoId: hito.id, hitoName: hito.name, hitoko, iretaDate: a.today, iretaTime: a.now, utsushi: structuredClone(kazuDake(k)) });
   return { ok: true };
 }
 // 取り消せるのは、生きた最後の締めだけ。会計が読めなくても取り消せる
@@ -159,4 +169,16 @@ export function shimeYame(st, a) {
   if (!hito) return ng(HITO, 'hito');
   r.torikeshi = { date: a.today, time: a.now, hitoId: hito.id, hitoName: hito.name };
   return { ok: true };
+}
+// 締める前に動いていたお金を、その締めの回へ移す（kai＝st.shime の数 なら今の回へ戻す）。書き換えるのは印 smn だけ
+export function kaiUtsusu(st, a) { // a＝{nani:'uri'|'hen'|'tsu', id, ban（返金が何番目か）, kai}
+  const yomu = ugoki(st, 0, 0), l = shimeYomu(st), { nani, id, ban, kai } = a, suru = (v) => { if ((v.smn ?? 0) !== kai) v.smn = kai; return { ok: true }; };
+  if (!yomu.ok) return yomu;
+  if (!l) return ng(YOMENAI_S);
+  const s = nani === 'uri' || nani === 'hen' ? st.sales.find((v) => v.id === id) : null;
+  const m = nani === 'tsu' ? ikiteru(st.tsukai, id) : nani === 'hen' ? ikiteru((s?.henkin ?? []).map((h, i) => ({ id: i, torikeshi: h.torikeshi, h })), ban) : s ? { ok: true, r: s } : ng('その行がありません。');
+  if (!m.ok) return m;
+  if (!int(kai, 0, l.length)) return ng('その日締めがありません。');
+  if (kai < l.length && !ikiru(l[kai])) return ng('その締めは、取り消されています。');
+  return suru(nani === 'hen' ? m.r.h : m.r);
 }

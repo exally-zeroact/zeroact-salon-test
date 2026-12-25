@@ -1,7 +1,7 @@
 // 予約の決まり（画面から切り離した計算だけ・同じ入力なら同じ答え）。
 // 倉庫につなぐ時（作る順番の3）は、この ops を倉庫の関数に置き換える＝画面は変えない。
 import { DARE, dashinaosu, finishSale, hazusu, henkinSuru, henkinYame, HI, kbnOf, modosu, naosu, paid, RYOGAKU, ryoshuDasu, WARI } from './regi.js';
-import { shimeru, shimeYame, tsukaiIre, tsukaiNaosu, tsukaiYame } from './shime.js';
+import { kaiUtsusu, shimeru, shimeYame, tsukaiIre, tsukaiNaosu, tsukaiYame } from './shime.js';
 export const STEP = 30;
 export const LIVE = ['yoyaku', 'kita']; // 時間を使う予約（取り消し・来なかった は使わない）
 const DAY = 86400000;
@@ -122,6 +122,7 @@ export const OPS = {
   tsukaiYame: (st, a) => tsukaiYame(st, a),
   shimeru: (st, a) => shimeru(st, a),
   shimeYame: (st, a) => shimeYame(st, a),
+  kaiUtsusu: (st, a) => kaiUtsusu(st, a),
   saveBooking(st, a) {
     const old = st.bookings.find((x) => x.id === a.id);
     if (old && a.isNew) return { ok: true, dup: true }; // 2度押し＝1件のまま
