@@ -96,3 +96,7 @@ main{padding:0 14px 90px}.top{padding:14px 0 12px}.top h2{font-size:20px;width:1
 .rya{display:flex;gap:8px;align-items:baseline;border-bottom:1px solid var(--ink);padding:6px 0 4px;margin-bottom:14px}.rya span{flex:1;min-width:0;font-size:16px;overflow-wrap:anywhere}.rya b{font-weight:400;white-space:nowrap}.ryg{text-align:center;font-size:14px;white-space:nowrap}.ryg b{font-size:22px}.kmi .ryt{text-align:left;color:inherit;margin-top:8px}.ryu{margin-top:12px;border-top:1px solid var(--line);padding-top:6px}
 #kami{display:none}
 @media print{body.insatsu{background:#fff;overflow:visible!important}body.insatsu>:not(#kami){display:none!important}body.insatsu #kami{display:block;max-width:80mm;margin:0 auto;padding:5mm;color:#000;font-size:9.5pt}#kami *{color:#000;border-color:#000!important}#kami .kmi :is(h4,p,b){font-size:9.5pt}#kami .kmi h3{font-size:12pt}#kami .kmi :is(.go,.ryg) b{font-size:13pt}#kami .rya span{font-size:11pt}#kami .ryg{font-size:9.5pt}#kami .kg2{break-inside:avoid}}
+.c3{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:10px;padding:14px 16px}.c3>div{min-width:0}
+.gkm{position:relative;display:block;max-width:100%;font-size:16px;line-height:24px;font-weight:500;text-align:left;white-space:nowrap;text-decoration:underline;text-underline-offset:4px}.gkm::after{content:"";position:absolute;inset:-10px 0}
+@media(max-width:899px){.c3{grid-template-columns:repeat(2,minmax(0,1fr))}.c3>:first-child{grid-column:1/-1}}
+@media(max-width:319px){.c3{grid-template-columns:minmax(0,1fr)}}

@@ -106,6 +106,11 @@ await t('会計済みの予約＝メモと、空→誰か だけ通る', () => {
   const w = run(e, { ...h, newCust: { id: 'n1', name: '森下 舞' } }, sv); assert.equal(w.bookings[0].custId, 'n1'); assert.equal(w.customers.length, 4); assert.equal(w.sales[0].custId, null);
   for (const x of ['yoyaku', 'konai', 'torikeshi']) no(s, { id: 'k1', status: x }, /会計済み/, null, 'setStatus'); run(s, { id: 'k1', status: 'kita' }, 'setStatus');
 });
+await t('ホーム（2d）：ポイント払い・予約なし・昨日の予約の今日会計も入れて 売上17,600・見込み29,700', () => {
+  let s = run(base(bk(), bk({ id: 'k3', date: '2027-03-16', price: 8800 }), bk({ id: 'k4', price: 7700, start: 600 }), bk({ id: 'k5', price: 4400, status: 'kita', staffId: 'b' }), bk({ id: 'k6', price: 6600, status: 'torikeshi' }), bk({ id: 'k7', price: 6600, status: 'konai' }), bk({ id: 'k8', kind: 'block', price: undefined }), bk({ id: 'k9', price: 9900, date: D2 })), uri({ pays: { point: 500, genkin: 5000 }, azukari: 5000 }));
+  s = run(s, nashi({ id: 'u2', lines: [F({ price: 3300 })], pays: { card: 3300 }, shown: 3300 })); s = run(s, uri({ id: 'u3', bookingId: 'k3', pays: { card: 8800 }, shown: 8800 })); s = run(s, nashi({ id: 'u4', lines: [F({ price: 2200 })], pays: { card: 2200 }, shown: 2200, today: '2027-03-16' }));
+  assert.deepEqual(daySales(s, D), { ok: true, count: 3, total: 17600 }); assert.deepEqual(mikomi(s, D), { ok: true, total: 29700 });
+});
 await t('見込み＝会計済み5,500＋未会計7,700（休憩と取り消しは入れない）＝13,200', () => {
   let s = run(base(bk(), bk({ id: 'k2', price: 7700 }), bk({ id: 'k3', kind: 'block', price: undefined }), bk({ id: 'k4', price: 4400, status: 'torikeshi' }), bk({ id: 'k5', price: 9000, date: D2 })), uri());
   assert.deepEqual(mikomi(s, D), { ok: true, total: 13200 }); s.bookings[1].price = null; assert.equal(mikomi(s, D).ok, false);
@@ -307,5 +312,5 @@ await t('領収書：出す前の知らせの表', () => {
     if (noru) assert.equal(reshito(run(s, DA(s), 'dashinaosu').sales[0]).tarinai, null, na + '（押せば載る）');
   }
 });
-if (n !== 51 || all !== 51) process.exitCode = 1;
-console.log(`会計の決まり ${n}/51`);
+if (n !== 52 || all !== 52) process.exitCode = 1;
+console.log(`会計の決まり ${n}/52`);

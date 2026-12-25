@@ -1,7 +1,7 @@
 import { addDays, dow, hm, md, isDate, norm, telKey, rowOf, workOf, nameOf, LIVE, STEP, raku, kaneji, resiOf } from './ops.js';
 import { store, clock } from './store.js';
 import { LINE as SEN } from './supa-config.js';
-import { paid } from './regi.js';
+import { paid, daySales, mikomi } from './regi.js';
 import { makeReji } from './reji.js';
 import { raiten, kiroku } from './raiten.js';
 
@@ -37,6 +37,16 @@ const tag = (b) => `<span class="tag ${b.src}">${SRC[b.src] ?? ''}</span>`;
 const top_ = (t, r, c = '') => `<div class="top ${c}"><h2>${t}</h2>${r}</div>`;
 const addB = (c = 'k') => btn('予約を入れる', 'new', { d: R.v === 'cal' ? R.d : today }, c);
 
+/* ホームの売上と見込み（定め＝docs/regi-2d.md）。押した方だけ出し、どこを触っても隠す */
+const GAKU = { uri: ['ここまでの売上', daySales], miko: ['今日の見込み', mikomi] };
+let deteru = '', osareta = '', osaT; // osareta＝今 効いたばかりの釦。800msの間、同じ釦の2打目は何もしない
+const shirushi = (v) => { clearTimeout(osaT); osareta = v; if (v) osaT = setTimeout(() => { osareta = ''; }, 800); };
+const gakuji = (v, r) => (deteru === v && r.ok ? yen(r.total) : 'タップで表示');
+const gakuran = (v) => { const [l, f] = GAKU[v], r = f(S, today); return `<div><p class="mut">${l}</p>${r.ok ? `<button type="button" class="gkm" data-a="miru" data-v="${v}" aria-label="${l} ${gakuji(v, r)}">${gakuji(v, r)}</button>` : `<p><b>出せません</b></p><p class="mut">${esc(r.msg)}</p>`}</div>`; };
+// 釦は作り直さず字だけ替える（触り始めに画面を作り直すと、触った釦の押しが消える）
+const kaeru = () => app.querySelectorAll('.gkm').forEach((e) => { const [l, f] = GAKU[e.dataset.v], t = gakuji(e.dataset.v, f(S, today)); if (e.textContent !== t) { e.textContent = t; e.setAttribute('aria-label', l + ' ' + t); } });
+const kakusu = () => { shirushi(''); if (deteru) { deteru = ''; kaeru(); } };
+
 /* 画面 */
 const V = {};
 V.home = () => {
@@ -47,7 +57,7 @@ V.home = () => {
 ${late.length ? `<section class="card"><h3>時間になったお客さま<small>${late.length}人</small></h3>${late.map((b) => r(b, btn('来店', 'stat', { id: b.id, v: 'kita' }, 's k') + btn('来なかった', 'stat', { id: b.id, v: 'konai' }, 's'))).join('')}</section>` : ''}
 <section class="card now1"><h3>今いるお客さま<small>${here.length}人</small></h3>${here.map((b) => r(b, btn('会計へ', 'kaikei', { id: b.id }, 's k'), true)).join('') || '<p class="mut">今はいません。</p>'}</section>
 <section class="card"><h3>このあとのお客さま<small>${hm(now)} 現在</small></h3>${next.map((b) => r(b, btn('来店', 'stat', { id: b.id, v: 'kita' }, 's'))).join('') || '<p class="mut">今日はこのあとの予約がありません。</p>'}</section>
-<section class="card"><p class="mut">今日の予約</p><p><b>${l.length}件</b>（来店 ${l.filter((b) => b.status === 'kita').length}件）</p></section></div>
+<section class="card c3"><div><p class="mut">今日の予約</p><p><b>${l.length}件</b><span class="nb">（会計済み ${l.filter((b) => paid(S, b.id)).length}件）</span></p></div>${gakuran('uri')}${gakuran('miko')}</section></div>
 <div class="stack"><section class="card qc pc"><h3>お客さまに友だち追加してもらう</h3><p class="mut">押した時だけ、QRが出ます。</p>${btn('QRを出す', 'qr', {}, 'big')}</section><section class="card"><h3>1週間の予約数</h3><div class="bars">${Array.from({ length: 7 }, (_, i) => { const d = addDays(today, i), n = guests(d).length, c = closed(d); return `<button type="button" class="${i ? '' : 't'}" data-a="goday" data-d="${d}" aria-label="${md(d)} ${c ? '休み' : n + '件'}">${c ? '休' : n}<i style="height:${c ? 0 : Math.round(n / max * 70) + 2}px"></i>${+d.slice(8)}<br>${W[dow(d)]}</button>`; }).join('')}</div></section></div></div>`;
 };
 const range = () => { let a = S.shop.open, z = S.shop.close; for (const s of S.staff) { a = Math.min(a, s.start); z = Math.max(z, s.end); } return [a, z]; };
@@ -171,7 +181,7 @@ V.reji = () => reji.view(R); Object.assign(PN, reji.PN);
 const kami = (h) => { $('#kami').innerHTML = h && '<style>@page{margin:0}</style>' + h; document.body.classList.toggle('insatsu', !!h); };
 function draw(keep) {
   kami('');
-  ({ today, now } = clock());
+  ({ today, now } = clock()); if (R.v !== 'home') kakusu();
   const sc = keep && $('.pb')?.scrollTop, f = keep && document.activeElement?.id;
   const nav = [['home', 'ホーム'], ['cal', '予約'], ['kar', 'お客さま'], ['reji', 'レジ'], ['set', '設定']].map(([k, n]) => `<a href="#${k}" class="${R.v === k ? 'on' : ''}" ${R.v === k ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>${n}</a>`).join('');
   let pn = '';
@@ -204,6 +214,17 @@ addEventListener('click', (e) => {
   ato = null; // 別の所を押したら、もう2打目ではない
   oshi = e.detail ? { x: e.clientX, y: e.clientY } : null; // 0＝キーボードや読み上げの押し（場所が無い）
 }, true);
+// 額の釦の上は click だけで決める（A.miru）。それ以外の所は触り始めで隠す
+const gakuNo = (e) => !!e.target.closest?.('.gkm');
+addEventListener('pointerdown', (e) => { if (e.isPrimary && !gakuNo(e)) kakusu(); }, true);
+addEventListener('pointercancel', (e) => { if (gakuNo(e)) kakusu(); }, true); // 釦の上から始めたスクロール
+addEventListener('click', (e) => { if (!gakuNo(e)) kakusu(); }, true); // 読み上げの押しは触り始めが無い
+addEventListener('keydown', (e) => {
+  if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+  if (!gakuNo(e) || !['Enter', ' '].includes(e.key)) return kakusu();
+  if (e.key === 'Enter' && e.repeat) e.preventDefault(); // 押しっぱなしで点滅させない
+}, true);
+document.addEventListener('visibilitychange', () => { if (document.hidden) kakusu(); });
 addEventListener('popstate', () => { if (P && !history.state?.p) { if (dirty()) { history.pushState({ p: 1 }, ''); P.leave = true; return draw(true); } P = null; } else if (!P && history.state?.p) history.replaceState(null, ''); const v = R.v; R = parse(); draw(); if (v !== R.v) scrollTo(0, 0); });
 addEventListener('beforeunload', (e) => { if (dirty()) e.preventDefault(); });
 
@@ -238,7 +259,8 @@ function after(r, msg, to, undo) {
 const stat = async (id, v, msg) => { const o = S.bookings.find((b) => b.id === id)?.status; after(await run('setStatus', { id, status: v }), msg, null, async () => after(await run('setStatus', { id, status: o }), '元に戻しました')); };
 
 const A = {
-  nav: (x) => go(x.v), goday: (x) => go('cal/day/' + x.d), cal: (x) => go(`cal/${R.m}/${x.d}`, true), mode: (x) => go(`cal/${x.v}/${R.d}`, true), who: (x) => { ui.st = x.v; draw(); }, sm: (x) => go('set/staff/' + x.d, true), stab: (x) => go('set/' + x.v, true),
+  nav: (x) => go(x.v), miru: (x) => { if (osareta === x.v) return; shirushi(x.v); deteru = deteru === x.v ? '' : x.v; kaeru(); },
+  goday: (x) => go('cal/day/' + x.d), cal: (x) => go(`cal/${R.m}/${x.d}`, true), mode: (x) => go(`cal/${x.v}/${R.d}`, true), who: (x) => { ui.st = x.v; draw(); }, sm: (x) => go('set/staff/' + x.d, true), stab: (x) => go('set/' + x.v, true),
   sort: (x) => { ui.sort = x.v; draw(); }, krow: (x) => { ui.row = ui.row === x.v ? '' : x.v; draw(); }, qclr: () => { ui.q = ''; draw(); $('#q').focus(); }, cust: (x) => { if (dirty()) { P.leave = true; draw(true); } else go('kar/' + x.id); },
   new: (x) => { const d = isDate(x.d) ? x.d : today; let s = x.t ? +x.t : null; if (s === null) { const [a, z] = range(), n = Math.ceil(now / STEP) * STEP; s = d === today && n >= a && n < z ? n : a; } open(newBk({ date: d, start: s, staffId: x.s ?? null, custId: x.c ?? null })); },
   open: (x) => { const b = S.bookings.find((y) => y.id === x.id); if (!b) return toast('この予約は見つかりません。'); if (dirty()) { P.leave = true; return draw(true); } open({ k: 'bk', d: { ...b, kind: b.kind, title: b.title ?? '', q: '', mode: 'find' } }); },
