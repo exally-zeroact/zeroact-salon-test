@@ -1,6 +1,6 @@
 // 予約の決まり（画面から切り離した計算だけ・同じ入力なら同じ答え）。
 // 倉庫につなぐ時（作る順番の3）は、この ops を倉庫の関数に置き換える＝画面は変えない。
-import { DARE, dashinaosu, finishSale, henkinSuru, HI, kbnOf, modosu, naosu, paid, RYOGAKU, ryoshuDasu, WARI } from './regi.js';
+import { DARE, dashinaosu, finishSale, henkinSuru, henkinYame, HI, kbnOf, modosu, naosu, paid, RYOGAKU, ryoshuDasu, WARI } from './regi.js';
 export const STEP = 30;
 export const LIVE = ['yoyaku', 'kita']; // 時間を使う予約（取り消し・来なかった は使わない）
 const DAY = 86400000;
@@ -112,6 +112,7 @@ export const OPS = {
   dashinaosu: (st, a) => dashinaosu(st, a),
   naosu: (st, a) => naosu(st, a),
   henkinSuru: (st, a) => henkinSuru(st, a),
+  henkinYame: (st, a) => henkinYame(st, a),
   modosu: (st, a) => modosu(st, a),
   ryoshuDasu: (st, a) => ryoshuDasu(st, a),
   saveBooking(st, a) {
