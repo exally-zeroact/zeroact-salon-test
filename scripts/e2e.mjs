@@ -392,6 +392,29 @@ try {
     await oku([], { inv: true, toroku: 'T1234567890123', addr: '町', tel: '' }); await aku('r2'); is(N + '直した後は文だけ・番号は足さない', await ji(note) === '会計した時は、インボイスの登録が未設定でした。このレシートに登録番号は出ません。' && !(await ji(kami)).includes('T123')); await aku('r3'); is(N + '直した後の住所も文だけ', await note.locator('button').count() === 0 && !(await ji(kami)).includes('町'));
     await aku('r1'); is(N + '番号は会計した時のまま', (await ji(kami)).includes('T0000000000000')); await p.locator('.rz .top .k').click(); await p.locator('.rz').waitFor({ state: 'detached' }); is(N + '次の会計へ', await p.evaluate(() => location.hash) === '#reji'); await c.close();
   };
+  const dashi = async (w, h) => { // レシートの出し直し（定め＝docs/regi-2c2b.md）。押すのは全部、本物の押し
+    const [p, c] = await mk(w, h), N = '出し直し ' + w + ' ', T1 = 'T1234567890123', T2 = 'T9999999999999', mise = { name: 'サンプルサロン', addr: '見本市中央町1-2-3', tel: '000-000-0000', toroku: T1 }, nagai = 'とても長い名前のサロン'.repeat(4);
+    await p.addInitScript(() => { window.PR = 0; window.print = () => { window.PR++; }; });
+    await p.evaluate(([mise, T1]) => { const s = JSON.parse(localStorage.getItem('salon-touch-1')), sid = s.staff[0].id;
+      const u = (id, shop) => s.sales.push({ id, type: 'uri', date: '2027-03-17', time: 600, bookingId: null, custId: null, custName: '石川 美咲', staffId: sid, staffName: '青木', lines: [{ src: 'fee', menuId: null, kbn: 'sejutsu', name: '追加', price: 5500, qty: 1, staffId: sid, staffName: '青木', rate: 10 }], total: 5500, tax: 500, pays: { genkin: 0, card: 5500, qr: 0, point: 0 }, azukari: null, otsuri: null, waribiki: 'tantou', shop });
+      u('d1', { ...mise, addr: '', toroku: null }); u('d2', mise); u('d3', undefined); u('d4', { ...mise, name: '古い名前' }); Object.assign(s.shop, mise, { inv: true, toroku: T1 }); localStorage.setItem('salon-touch-1', JSON.stringify(s)); }, [mise, T1]);
+    await p.reload(); const aku = async (id, e = p) => { await e.goto(url + '#reji/z/' + id); await e.locator('.rz').waitFor(); await e.waitForTimeout(80); }, k = p.locator('[data-a=kdashi]'), ok = p.locator('[data-a=kdashiru]'), ji = async (q) => (await p.locator(q).innerText()).replace(/\s+/g, ' ').trim(), ko = async (id, e = p) => (await st(e)).sales.find((v) => v.id === id);
+    const mise2 = (o, e = p) => e.evaluate((o) => { const s = JSON.parse(localStorage.getItem('salon-touch-1')); Object.assign(s.shop, o); localStorage.setItem('salon-touch-1', JSON.stringify(s)); }, o), hami = async (n) => { const o = await p.evaluate(look); is(N + n + '・はみ出し', !o.length, o.join(' ／ ')); if (shots) await p.screenshot({ path: `${shots}/${w}_dashi-${n}.png`, fullPage: !(await p.locator('[data-a=kdashiru]').count()) }); };
+    await aku('d2'); is(N + '同じなら釦が無い', await k.count() === 0);
+    await aku('d1'); const mae = await ko('d1'); await hami('画面'); await k.click(); await ok.waitFor(); const m = (await p.locator('.kd').allInnerTexts()).map((v) => v.replace(/\s+/g, ' ').trim());
+    is(N + '窓の字', JSON.stringify(m) === JSON.stringify(['今のレシート 出し直し', 'お店の名前 サンプルサロン → サンプルサロン', '住所 なし → 見本市中央町1-2-3', '電話 000-000-0000 → 000-000-0000', '登録番号 未設定 → ' + T1]), m.join('／'));
+    is(N + '登録番号は1行', await p.evaluate(() => { const g = document.createRange(); g.selectNodeContents([...document.querySelectorAll('.kd b')].at(-1)); return g.getClientRects().length === 1; })); const chu = async () => (await p.locator('.kd~.note').allInnerTexts()).join('／'); is(N + '登録の日と、返してもらう文', await chu() === '登録の日より前の会計には、登録番号を載せられません。この会計は 2027年3月17日です。／前に渡したレシートがある時は、返してもらってください。', await chu()); await hami('窓');
+    await ok.dblclick(); await ok.waitFor({ state: 'detached' }); const d1 = await ko('d1'); is(N + '2度押しでも1個・ほかは変わらない', d1.saihakko?.length === 1 && d1.saihakko[0].date === '2027-03-17' && d1.saihakko[0].shop.toroku === T1 && JSON.stringify({ ...d1, saihakko: 0 }) === JSON.stringify({ ...mae, saihakko: 0 }), JSON.stringify(d1.saihakko));
+    is(N + 'お知らせ・自動では刷らない', /レシートを出し直しました/.test(await ji('.toast')) && await p.evaluate(() => window.PR) === 0); await p.waitForTimeout(900); await p.reload(); await p.locator('.rz').waitFor(); const g = await ji('.kami');
+    is(N + '読み直しても番号と出し直しの日', g.includes('登録番号 ' + T1) && /出し直し 2027年3月17日 /.test(g) && await k.count() === 0, g); is(N + '紙も同じ', await p.evaluate(() => document.querySelector('#kami .kmi').innerHTML === document.querySelector('.kami').innerHTML)); await hami('後');
+    await aku('d3'); is(N + '店の写しの無い会計は、この釦だけ', await k.count() === 1 && await p.locator('[data-a=kinsatsu]').count() === 0); await hami('写し無し'); await k.click(); await ok.waitFor(); is(N + '左は全部 —・登録の日の文', (await p.locator('.kd:not(.kdh) span').allInnerTexts()).join('') === '————' && /登録の日より前/.test(await chu()), await chu());
+    await ok.click(); await ok.waitFor({ state: 'detached' }); await p.waitForTimeout(900); is(N + '出し直すと印刷できる', await p.locator('.kami').count() === 1 && await p.locator('[data-a=kinsatsu]').count() === 1); await p.locator('[data-a=kinsatsu]').click(); is(N + '印刷の釦が押せる', await p.evaluate(() => window.PR) === 1); await p.waitForTimeout(900);
+    await aku('d4'); await k.click(); await ok.waitFor(); is(N + '名前だけなら登録の日の文は無い', await chu() === '前に渡したレシートがある時は、返してもらってください。', await chu()); await mise2({ tel: '1' }); await ok.click(); await p.locator('.pf .err').waitFor();
+    is(N + '窓を開いた後に店が変わると断る', /^お店の情報が変わりました。/.test(await ji('.pf .err')) && !(await ko('d4')).saihakko, await ji('.pf .err')); await hami('断り'); await mise2({ tel: mise.tel }); await p.reload(); await aku('d4'); await k.click(); await ok.waitFor();
+    { const q = await c.newPage(); await q.clock.setFixedTime(new Date('2027-03-17T13:20:00+09:00')); await q.goto(url); await aku('d4', q); await q.locator('[data-a=kdashi]').click(); await q.locator('[data-a=kdashiru]').click(); await q.locator('[data-a=kdashiru]').waitFor({ state: 'detached' }); await q.close(); }
+    await p.bringToFront(); await ok.click(); await p.locator('.pf .err').waitFor(); is(N + '2つの窓で出し直しても1個', /^ほかの画面で出し直されています。/.test(await ji('.pf .err')) && (await ko('d4')).saihakko.length === 1, await ji('.pf .err'));
+    await mise2({ inv: false, toroku: '', name: nagai }); await p.reload(); await aku('d2'); is(N + '今が「なし」なら、番号のある会計に釦が無い', await k.count() === 0); await mise2({ inv: true, toroku: T2, addr: nagai }); await p.reload(); await aku('d2'); await k.click(); await ok.waitFor(); is(N + '番号が変わる時も登録の日の文', /登録の日より前/.test(await chu())); await hami('長い名前'); await c.close();
+  };
   const insatsu = async (w, h) => { // レシートの印刷（定め＝docs/regi-2c2p.md）
     const [p, c] = await mk(w, h), N = '印刷 ' + w + ' ', nagai = 'とても長い名前のトリートメント'.repeat(4), mise = { name: 'サンプルサロン', addr: '見本市中央町1-2-3', tel: '000-000-0000', toroku: 'T0000000000000' };
     await p.addInitScript(() => { window.PR = 0; window.print = () => { window.PR++; }; });
@@ -413,7 +436,7 @@ try {
   };
   // 同時に開く画面は6つまで。11〜16 では WebKit が釦を待つ間に時間切れになる
   const narabi = async (l) => { const it = l[Symbol.iterator](); await Promise.all(Array.from({ length: process.env.KUMI ? 3 : 6 }, async () => { for (const f of it) await f(); })); };
-  // KUMI=mae,haba,wake,nashi,kai1,kai2,atara1,atara2,sore,kaisu,resi,reshi,insatsu,ban で一部だけ走らせる（手元で分けて同時に回す時だけ）。一部だけの時は、数が足りないので必ず赤で終わる＝全部の緑の代わりにならない
+  // KUMI=mae,haba,wake,nashi,kai1,kai2,atara1,atara2,sore,kaisu,resi,reshi,insatsu,dashi,ban で一部だけ走らせる（手元で分けて同時に回す時だけ）。一部だけの時は、数が足りないので必ず赤で終わる＝全部の緑の代わりにならない
   const KUMI = process.env.KUMI?.split(','), kumi = (n, ...f) => (!KUMI || KUMI.includes(n) ? f : []);
   await narabi([...kumi('mae', sawaru, nidouchi, reji), ...kumi('haba', ...[[280, 653], [320, 568], [375, 667], [390, 844], [440, 956], [667, 375], [820, 1180], [1180, 820], [1366, 1000]].map(([w, h]) => async () => {
     const [p, ctx] = await mk(w, h); const id = (await st(p)).bookings.find((x) => x.date === '2027-03-20').id;
@@ -431,6 +454,7 @@ try {
     ...kumi('kai2', ...[[820, 1180], [1366, 1000]].map((v) => () => kai(...v))),
     ...kumi('reshi', ...[[280, 653], [390, 844], [820, 1180], [1366, 1000]].map((v) => () => reshi(...v))),
     ...kumi('insatsu', ...[[390, 844], [1366, 1000]].map((v) => () => insatsu(...v))),
+    ...kumi('dashi', ...[[280, 653], [390, 844], [1366, 1000]].map((v) => () => dashi(...v))),
     ...kumi('atara1', ...[[280, 653], [667, 375], [390, 844]].map((v) => () => atara(...v))),
     ...kumi('atara2', ...[[820, 1180], [1366, 1000]].map((v) => () => atara(...v))),
     ...kumi('sore', ...[[280, 653], [390, 844], [1366, 1000]].map((v) => () => sore(...v))),
@@ -447,4 +471,4 @@ try {
   { const [p, c] = await mk(390, 844); const f = p.locator('.now1 .rw').first(); is('まで は担当と同じ行', / まで$/.test((await f.locator('.g p').innerText()).trim())); const n = await f.locator('.g b').innerText(); await f.getByRole('button', { name: 'カルテ' }).click(); is('ホームからカルテへ', await p.getByRole('heading', { name: n }).isVisible()); await c.close(); }
   is('JSエラー0', !errs.length, errs.slice(0, 3).join(' | '));
 } catch (e) { bad++; console.log('✗ 途中で止まった ' + e.stack.split('\n').slice(0, 9).join('\n')); }
-await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 1515 ? 1 : 0);
+await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 1584 ? 1 : 0);

@@ -1,7 +1,7 @@
 // 会計の決まりに、手で書いた期待値を当てる（定め＝docs/regi-1.md・regi-1b.md）
 import assert from 'node:assert/strict';
 import { apply, addDays } from '../js/ops.js';
-import { calc, goukei, daySales, mikomi, okSale, tantouUri, oshita, shiharai, yoyakuDou, ataru, kouho, nashi as nashiNo, reshito, inshi } from '../js/regi.js';
+import { calc, goukei, daySales, mikomi, okSale, tantouUri, oshita, shiharai, yoyakuDou, ataru, kouho, nashi as nashiNo, reshito, inshi, misesha, dashinaoseru } from '../js/regi.js';
 import { sample } from '../js/sample.js';
 let n = 0, all = 0; const t = async (name, f) => { all++; try { await f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const D = '2027-03-17', D2 = '2027-03-18'; // 水・木
@@ -192,7 +192,7 @@ const CUT = LN('bk', 'カット', 5500, { menuId: 'cut', kbn: 'sejutsu' }), COL 
 const E24 = (shop = MISE) => UR([CUT, COL, ABURA], 16500, 1500, { point: 500, genkin: 16000 }, 20000, 4000, shop);
 await t('レシート：絵24 の数', () => {
   const s = E24(), mae = JSON.stringify(s); assert.equal(okSale(s), true);
-  assert.deepEqual(reshito(s), { ok: true, ...MISE, gyo: [{ name: 'カット', qty: 1, gaku: 5500 }, { name: 'カラー', qty: 1, gaku: 7700 }, { name: 'ヘアオイル', qty: 1, gaku: 3300 }], total: 16500, tax: 1500, pays: [['ポイント', 500], ['現金', 16000]], azukari: 20000, otsuri: 4000, tarinai: null });
+  assert.deepEqual(reshito(s), { ok: true, ...MISE, gyo: [{ name: 'カット', qty: 1, gaku: 5500 }, { name: 'カラー', qty: 1, gaku: 7700 }, { name: 'ヘアオイル', qty: 1, gaku: 3300 }], total: 16500, tax: 1500, pays: [['ポイント', 500], ['現金', 16000]], azukari: 20000, otsuri: 4000, dashi: null, tarinai: null });
   assert.equal(JSON.stringify(s), mae); // 会計を書き換えない
 });
 await t('レシート：同じ物はまとめ、料金と割引はまとめない', () => {
@@ -216,5 +216,35 @@ await t('レシート：出せない時', () => {
   assert.equal(reshito({ ...E24(), total: 16501 }).msg, 'レシートを読めません。');
 });
 await t('収入印紙の知らせの境目', () => { for (const [p, z] of [[{ genkin: 49999 }, false], [{ genkin: 50000 }, true], [{ genkin: 30000, qr: 20000 }, true], [{ genkin: 30000, card: 30000 }, true], [{ card: 60000 }, true], [{ point: 60000 }, false], [{ genkin: 49999, point: 10000 }, false]]) assert.equal(inshi(UR([], 0, 0, p)), z, JSON.stringify(p)); });
-if (n !== 40 || all !== 40) process.exitCode = 1;
-console.log(`会計の決まり ${n}/40`);
+// 出し直し（定め＝docs/regi-2c2b.md）。期待値は紙の手書き
+const BAN1 = 'T1234567890123', BAN2 = 'T9999999999999', MS = (toroku, o) => ({ name: 'x', addr: '見本市1', tel: '000', toroku, ...o }), SD = (shop, d) => ({ date: '2027-03-01', time: 600, shop, ...d });
+const DS = (moto, ima, d) => { const s = base(); Object.assign(s.shop, { name: ima.name, addr: ima.addr, tel: ima.tel, inv: ima.toroku === null ? null : ima.toroku !== '', toroku: ima.toroku || '' }); s.sales.push({ ...E24(), shop: moto, ...(d !== undefined && { saihakko: d }) }); return s; };
+const DA = (s, o) => ({ id: s.sales[0].id, shop: misesha(s.shop), kazu: s.sales[0].saihakko?.length ?? 0, today: '2027-03-18', now: 700, ...o });
+await t('出し直し：未設定だった会計に番号が載り、元の写しと額は変わらない', () => {
+  const s = DS(MS(null), MS(BAN1)), mae = JSON.parse(JSON.stringify(s.sales[0])), r = run(s, DA(s), 'dashinaosu');
+  assert.deepEqual(r.sales, [{ ...mae, saihakko: [{ date: '2027-03-18', time: 700, shop: MS(BAN1) }] }]);
+  const e = reshito(r.sales[0]); assert.deepEqual([e.toroku, e.tarinai, e.dashi, e.total, e.tax], [BAN1, null, '2027-03-18', 16500, 1500]);
+  assert.deepEqual(daySales(r, mae.date), daySales(s, mae.date)); assert.deepEqual({ ...r, sales: 0 }, { ...s, sales: 0 });
+  r.shop.name = 'y'; const r2 = run(r, DA(r, { today: '2027-03-19' }), 'dashinaosu'); assert.deepEqual(r2.sales[0].saihakko.map((v) => [v.date, v.shop.name]), [['2027-03-18', 'x'], ['2027-03-19', 'y']]); // 末へ足すだけ
+  no(r2, DA(r2), /今のお店の情報では出し直せません/, null, 'dashinaosu'); // 同じなら足さない
+});
+await t('出し直し：出し直せる時の表（釦と保存で同じ）', () => {
+  const kowa = { ...MS(BAN1), name: '' };
+  for (const [na, moto, ima, d, z] of [['T1→なし', MS(BAN1), MS(''), undefined, false], ['T1→T2', MS(BAN1), MS(BAN2), undefined, true], ['なし→名前だけ違う', MS(''), MS('', { name: 'y' }), undefined, true], ['なし→住所だけ違う', MS(''), MS('', { addr: '' }), undefined, true], ['なし→電話だけ違う', MS(''), MS('', { tel: '1' }), undefined, true],
+    ['今が未設定', MS(''), MS(null, { name: 'y' }), undefined, false], ['同じ', MS(BAN1), MS(BAN1), undefined, false], ['空の配列で同じ', MS(BAN1), MS(BAN1), [], false], ['未設定→なし', MS(null), MS(''), undefined, true], ['店の名前が空', MS(''), MS('', { name: ' ' }), undefined, false],
+    ['名前の空いた元に番号・今なし', kowa, MS(''), undefined, false], ['名前の空いた元に番号・今T1', kowa, MS(BAN1), undefined, true], ['店の写しが無い・今なし', undefined, MS(''), undefined, true], ['店の写しが無い・今T1', undefined, MS(BAN1), undefined, true],
+    ['元T1・最後が壊れ・今なし', MS(BAN1), MS(''), [null], false], ['元T1・最後が壊れ・今T1', MS(BAN1), MS(BAN1), [null], true], ['途中に番号・最後が壊れ・今なし', MS(null), MS(''), [SD(MS(BAN1)), null, SD('x')], false], ['壊れた最後に番号・今なし', MS(null), MS(''), [SD(kowa)], false], ['番号はどこにも無い・最後が壊れ・今なし', MS(null), MS(''), [SD(MS(5))], true],
+    ['出し直しで番号・今なし', MS(null), MS(''), [SD(MS(BAN1))], false], ['配列でない', MS(null), MS(BAN1), {}, false], ['null', MS(null), MS(BAN1), null, false]]) {
+    const s = DS(moto, ima, d); assert.equal(dashinaoseru(s.sales[0], misesha(s.shop)), z, na); const r = apply(s, 'dashinaosu', DA(s)); assert.equal(r.ok, z, na + '（保存）' + r.msg); if (z) assert.equal(reshito(r.state.sales[0]).toroku, ima.toroku, na);
+  }
+});
+await t('出し直し：断りの文と順・読めない時に元へ戻さない', () => {
+  const s = DS(MS(null), MS(BAN1)), d = (st, o, re) => no(st, DA(st, o), re, null, 'dashinaosu'), YO = /^この会計は読めません。出し直していません。$/;
+  d(s, { id: 'nai' }, YO); d(DS(MS(null), MS(BAN1), {}), {}, YO); { const k = DS(MS(null), MS(BAN1)); k.sales[0].total = 1; d(k, {}, YO); }
+  d(s, { kazu: 1, shop: null }, /^ほかの画面で出し直されています。/); for (const shop of [null, undefined, MS(BAN2), MS(BAN1, { name: 'y' }), MS(BAN1, { addr: '' }), MS(BAN1, { tel: '' })]) d(s, { shop }, /^お店の情報が変わりました。/);
+  d(DS(MS(BAN1), MS('')), {}, /^今のお店の情報では出し直せません。設定を確かめてください。$/); { const k = DS(MS(null), MS(BAN1)); k.shop.inv = 'x'; assert.equal(misesha(k.shop), null); assert.equal(dashinaoseru(k.sales[0], null), false); d(k, { shop: null }, /^お店の情報が変わりました。/); }
+  for (const v of [null, {}, 'x', [null], [SD(null)], [SD(MS('T1'))], [SD(MS(BAN1), { date: 'x' })], [SD(MS(BAN1), { time: 1440 })], [SD(MS(BAN1)), 5]]) assert.equal(reshito({ ...E24(MS(BAN1)), saihakko: v }).msg, 'レシートを読めません。', JSON.stringify(v));
+  assert.equal(reshito({ ...E24(MS(BAN1)), saihakko: [] }).dashi, null);
+});
+if (n !== 43 || all !== 43) process.exitCode = 1;
+console.log(`会計の決まり ${n}/43`);

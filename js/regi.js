@@ -116,8 +116,7 @@ export function finishSale(st, a) { // a.today・a.now は store.run が保存�
   if (!isDate(a.today) || !int(a.now, 0, 1439)) return ng('この端末の時計を確かめてください。');
   const waribiki = st.shop.waribiki ?? 'wakeru';
   if (!WARI.includes(waribiki)) return ng('割引の設定を読めません。設定を確かめてください。');
-  const resi = resiOf(st.shop);
-  if (!resi) return ng('レシートの設定を読めません。設定を確かめてください。');
+  if (!resiOf(st.shop)) return ng('レシートの設定を読めません。設定を確かめてください。');
 
   let b = null;
   if (v.bookingId) {
@@ -157,7 +156,7 @@ export function finishSale(st, a) { // a.today・a.now は store.run が保存�
 
   if (b) { b.status = 'kita'; if (!b.custId) b.custId = v.custId; }
   st.sales.push({ id: v.id, type: 'uri', date: a.today, time: a.now, bookingId: v.bookingId, custId: v.custId, custName: cust?.name ?? '', staffId: tantou.id, staffName: tantou.name, lines, total: c.total, tax: c.tax, pays: v.pays, azukari: v.azukari, otsuri: c.otsuri, waribiki,
-    shop: { name: st.shop.name, addr: resi.addr, tel: resi.tel, toroku: resi.inv === null ? null : resi.inv ? resi.toroku : '' } }); // 会計した時の店の写し。null＝登録の有無が未設定
+    shop: misesha(st.shop) }); // 会計した時の店の写し
   return { ok: true };
 }
 
@@ -169,13 +168,42 @@ export function okSale(s) {
   const c = calc(s.lines, s.pays, s.azukari);
   return c.ok && c.total === s.total && c.tax === s.tax && c.otsuri === s.otsuri;
 }
+// 今の設定から作る店の写し。会計と出し直しで同じ1本。toroku は null＝登録の有無が未設定・''＝なし。設定が読めなければ null
+export function misesha(shop) {
+  const r = resiOf(shop);
+  return r && { name: shop.name, addr: r.addr, tel: r.tel, toroku: r.inv === null ? null : r.inv ? r.toroku : '' };
+}
+const RAN = ['name', 'addr', 'tel', 'toroku'], bango = (h) => typeof h?.toroku === 'string' && TOROKU.test(h.toroku);
+const okSha = (h) => !!h && [h.name, h.addr, h.tel].every((v) => typeof v === 'string') && !!h.name.trim() && (h.toroku === null || h.toroku === '' || bango(h));
+const onaji = (a, b) => !!a && !!b && RAN.every((k) => a[k] === b[k]);
+// レシートに使う店の写し（定め＝docs/regi-2c2b.md）。出し直しが在れば最後の物。読めない時は元へ黙って戻さない
+export function tsukau(s) {
+  const d = s.saihakko, a = Array.isArray(d) ? d.at(-1) : null;
+  if (d === undefined || (Array.isArray(d) && !d.length)) return s.shop === undefined || s.shop === null ? ng('この会計には、お店の情報が残っていません。') : okSha(s.shop) ? { ok: true, shop: s.shop, dashi: null } : ng('レシートを読めません。');
+  return a && isDate(a.date) && int(a.time, 0, 1439) && okSha(a.shop) ? { ok: true, shop: a.shop, dashi: a.date } : ng('レシートを読めません。');
+}
+// 今の店の写し ima で出し直せるか。釦と保存で同じ1本。s は okSale を通った会計
+export function dashinaoseru(s, ima) {
+  if (!okSha(ima) || ima.toroku === null || (s.saihakko !== undefined && !Array.isArray(s.saihakko))) return false;
+  const u = tsukau(s);
+  if (!ima.toroku && (u.ok ? [u.shop] : [s.shop, ...(s.saihakko ?? []).map((v) => v?.shop)]).some(bango)) return false; // 載っていた番号を消させない
+  return !u.ok || !onaji(u.shop, ima);
+}
+export function dashinaosu(st, a) { // a.today・a.now は保存の時の時計。会計の行・額・元の写し sale.shop は変えない
+  const s = st.sales.find((v) => v?.id === a.id);
+  if (!okSale(s) || (s.saihakko !== undefined && !Array.isArray(s.saihakko))) return ng('この会計は読めません。出し直していません。');
+  if ((s.saihakko ?? []).length !== a.kazu) return ng('ほかの画面で出し直されています。開き直して確かめてください。');
+  const ima = misesha(st.shop);
+  if (!onaji(ima, a.shop)) return ng('お店の情報が変わりました。開き直して確かめてください。');
+  if (!dashinaoseru(s, ima)) return ng('今のお店の情報では出し直せません。設定を確かめてください。');
+  s.saihakko = [...(s.saihakko ?? []), { date: a.today, time: a.now, shop: ima }];
+  return { ok: true };
+}
 // レシートに出す物（定め＝docs/regi-2c2.md）。会計に残った物だけから作る＝今の設定やメニューは見ない。s は okSale を通った会計
 export function reshito(s) {
-  const h = s.shop;
-  if (h === undefined || h === null) return ng('この会計には、お店の情報が残っていません。');
+  const u = tsukau(s), h = u.shop;
+  if (!u.ok) return u;
   const yome = ng('レシートを読めません。');
-  if ([h.name, h.addr, h.tel].some((v) => typeof v !== 'string') || !h.name.trim()) return yome;
-  if (h.toroku !== null && h.toroku !== '' && !(typeof h.toroku === 'string' && TOROKU.test(h.toroku))) return yome;
   const gyo = [];
   for (const l of s.lines) {
     const kg = ['bk', 'menu'].includes(l.src) ? JSON.stringify([l.menuId, l.name, l.price, l.kbn]) : null, a = kg && gyo.find((g) => g.kg === kg); // 料金と割引はまとめない
@@ -184,7 +212,7 @@ export function reshito(s) {
   if (gyo.reduce((n, g) => n + g.gaku, 0) !== s.total) return yome;
   return { ok: true, name: h.name, addr: h.addr, tel: h.tel, toroku: h.toroku || '', gyo: gyo.map(({ name, qty, gaku }) => ({ name, qty, gaku })), total: s.total, tax: s.tax,
     pays: ['point', 'qr', 'card', 'genkin'].filter((k) => s.pays[k]).map((k) => [PNAME[k], s.pays[k]]), // 現金を最後に＝お預かり・おつりが続く
-    azukari: s.azukari, otsuri: s.otsuri, tarinai: h.toroku === null ? 'toroku' : h.toroku && !h.addr.trim() && !h.tel.trim() ? 'mise' : null };
+    azukari: s.azukari, otsuri: s.otsuri, dashi: u.dashi, tarinai: h.toroku === null ? 'toroku' : h.toroku && !h.addr.trim() && !h.tel.trim() ? 'mise' : null };
 }
 // 収入印紙の知らせを出すか：現金・QR・カードで5万円以上（ポイントは受け取ったお金でないので足さない。国税庁 No.7105）
 export const inshi = (s) => s.pays.genkin + s.pays.qr + s.pays.card >= 50000;
