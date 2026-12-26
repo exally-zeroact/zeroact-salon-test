@@ -1,11 +1,13 @@
 // 本物のブラウザで全部の画面と釦を触る。使い方: node scripts/e2e.mjs [chromium|webkit] [絵の置き場]
-import http from 'node:http'; import { readFile, mkdir } from 'node:fs/promises'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import * as pw from 'playwright'; import { naosu } from '../js/regi.js'; import { modosu as pdfModosu, bangou } from '../tests/yomimodosu.mjs';
+// WAKE=1/2＝並びの2つに1つだけ走らせ、数を 絵の置き場/kazu.txt に書く。床とは scripts/e2e-kazu.mjs が足してから比べる
+import http from 'node:http'; import { readFile, writeFile, mkdir } from 'node:fs/promises'; import { YUKA } from './e2e-kazu.mjs'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import * as pw from 'playwright'; import { naosu } from '../js/regi.js'; import { modosu as pdfModosu, bangou } from '../tests/yomimodosu.mjs';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), kind = process.argv[2] || 'chromium', shots = process.argv[3];
 const T = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.ttf': 'font/ttf' };
 const TOME = new Map(); // 遅い電波：札（cookie）を持つ頁の renshu.html だけ、返事を遅らせる。移りの返事を待つ間、chromium は頁への問い（evaluate）に返事をしない。頁は動いている（何も無い頁でも同じ・2026-12-26 に16通りで確かめた）。だから止めている間の様子は、頁に書き留めさせて放した後に読む
 const srv = http.createServer(async (q, r) => { try { const p = q.url.split('?')[0]; if (p === '/renshu.html') await TOME.get(/tome=(\w+)/.exec(q.headers.cookie)?.[1]); const f = path.join(root, p === '/' ? 'index.html' : p); r.setHeader('content-type', T[path.extname(f)] || 'text/plain'); r.end(await readFile(f)); } catch { r.statusCode = 404; r.end(); } }).listen(0);
 await new Promise((r) => srv.on('listening', r)); const url = `http://localhost:${srv.address().port}/`;
-let ok = 0, bad = 0; const is = (n, c, x = '') => { if (c) ok++; else { bad++; console.log('✗ ' + n + ' ' + x); } };
+const [WI, WN] = (process.env.WAKE ?? '1/1').split('/').map(Number); if (!(Number.isInteger(WI) && Number.isInteger(WN) && WI >= 1 && WI <= WN) || (WN > 1 && !shots)) throw new Error('WAKE は 1/2 の形で、絵の置き場と一緒に');
+let ok = 0, bad = 0, uchi = 0; const is = (n, c, x = '') => { if (c) ok++; else { bad++; console.log('✗ ' + n + ' ' + x); } };
 const b = await pw[kind].launch(process.env.KOTOBA ? { args: ['--lang=' + process.env.KOTOBA] } : {}), errs = []; if (shots) await mkdir(shots, { recursive: true });
 const mk = async (w, h, { br = b, ...o } = {}) => { const c = await br.newContext({ viewport: { width: w, height: h }, timezoneId: 'Asia/Tokyo', locale: 'ja-JP', ...o }); c.setDefaultTimeout(6000); const p = await c.newPage(); await p.clock.setFixedTime(new Date('2027-03-17T13:20:00+09:00')); p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => m.type() === 'error' && errs.push(m.text())); await p.goto(url); return [p, c]; };
 const st = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('salon-touch-1')));
@@ -771,7 +773,7 @@ try {
     // 50行
     await aku('g7'); await o('メニューを足す'); await p.locator('[data-a=kntasu][data-v=cut]').click(); await T(); is(N + '50行で断る・開いたまま', (await er()) === '行は50までです' && await p.locator('.gyt').count() === 1 && await p.locator('.gyh').count() === 50, await er()); await toji(false); await c.close();
   };
-  const narabi = async (l) => { const it = l[Symbol.iterator](); await Promise.all(Array.from({ length: process.env.KUMI ? 3 : 6 }, async () => { for (const f of it) await f(); })); };
+  const narabi = async (l) => { const mae = ok, it = l.filter((_, i) => i % WN === WI - 1)[Symbol.iterator](); await Promise.all(Array.from({ length: process.env.KUMI ? 3 : 6 }, async () => { for (const f of it) await f(); })); uchi += ok - mae; };
   // レジ3d1s 返金の設定（定め＝docs/regi-3d1s.md）
   // 会計1つ（3月16日・カット5,500 青木・カラー7,700 佐伯・オイル3,300 青木・カード）に、返金 [[行, 額], …] を順に足す。取り消しは 'x'。{ gyo, hi }＝返した日も決める。pays＝払い方を分ける・tori＝取り消した日と時刻・ato＝返金の後で変えた店の設定。nedan＝返金を知らない古い画面が1行目の値段を直した形
   const henOku = (g, hen, { shop = {}, na = '高田 奈々', kata = 'card', nedan = 0, hito = '青木', hinmoku = '', pays = null, tori = {}, ato = {}, mise = {} } = {}) => g.evaluate(async ([K, hen, shop, na, kata, nedan, hito, hinmoku, pays, tori, ato, mise]) => {
@@ -1835,4 +1837,7 @@ try {
   { const [p, c] = await mk(390, 844); const f = p.locator('.now1 .rw').first(); is('まで は担当と同じ行', / まで$/.test((await f.locator('.g p').innerText()).trim())); const n = await f.locator('.g b').innerText(); await f.getByRole('button', { name: 'カルテ' }).click(); is('ホームからカルテへ', await p.getByRole('heading', { name: n }).isVisible()); await c.close(); }
   is('JSエラー0', !errs.length, errs.slice(0, 3).join(' | '));
 } catch (e) { bad++; console.log('✗ 途中で止まった ' + e.stack.split('\n').slice(0, 9).join('\n')); }
-await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 7957 ? 1 : 0);
+await b.close(); srv.close();
+// 並びの外の確かめはどの脚でも走る＝数えるのは1つ目の脚だけ（足した数が、分けない時と同じになる）
+if (WN > 1) { const kazu = WI === 1 ? ok : uchi; await writeFile(path.join(shots, 'kazu.txt'), `${kind} ${WI}/${WN} ${kazu} ${bad}\n`); console.log(`${kind} の ${WI}/${WN}：緑 ${kazu}・赤 ${bad}`); process.exit(bad || !kazu ? 1 : 0); }
+console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < YUKA ? 1 : 0);

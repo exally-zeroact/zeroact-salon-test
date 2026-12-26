@@ -105,6 +105,7 @@ jobs:
       fail-fast: false
       matrix:
         kind: [chromium, webkit]
+        wake: [1, 2] # 1本だと15分を超える（12-26）。数は下の e2e-kazu が足して床と比べる
     steps:
       - uses: actions/checkout@v4
       - run: npm ci --no-audit --no-fund
@@ -114,9 +115,22 @@ jobs:
         run: node scripts/e2e.mjs ${{ matrix.kind }} shots
         env:
           HOME: /root
+          WAKE: ${{ matrix.wake }}/2
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: shots-${{ matrix.kind }}
+          name: shots-${{ matrix.kind }}-${{ matrix.wake }}
           path: shots
           retention-days: 7
+
+  # ★分けた脚の数を足して床と比べる★
+  e2e-kazu:
+    needs: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: atsume
+      - run: node scripts/e2e-kazu.mjs atsume
