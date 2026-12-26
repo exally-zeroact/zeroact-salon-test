@@ -3,7 +3,8 @@
 import { atoIchiran, goukei, shiharai, oshita, calc, yoyakuDou, ataru, nashi, okSale, paid, kbnOf, PNAME, kouho, reshito, inshi, misesha, tsukau, dashinaoseru, modoseru, hazuseru, ryoshuOf, ryoshuDaseru, ryoshuNai, ryoshuKami, ryoshuGaku, ryogakuOf, ryoshuMae, naoshiOf, toki, hiNoKaikei, madoHajime, madoTan, madoPay, madoMiru, madoOsu, shimeZumi, madoTasu, madoAkeru, madoYame, madoIre, madoWakeru, madoKosu, madoHiku, madoModosu, madoBetsu, henkinMise, henkinKami, betsuNoHenkin, henkinYomenai, gname, henHajime, ireNaoseru, henErabu, henKata, henYen, henMiru, henOsu, henkinKazu, henRireki, yameHajime, yameMiru, yameOsu, itsuKiku, erabiHajime, erabiOsu } from './regi.js';
 import { num, raku, kaneji, md, hm, nameOf, isDate, telKey, resiOf, addDays, dow } from './ops.js';
 import { namae } from './raiten.js';
-const KEY = 'salon-kaikei', KS = Object.entries(PNAME), MACHI = 800;
+import { hanare, kagi } from './store.js';
+const KEY = kagi('salon-kaikei'), KS = Object.entries(PNAME), MACHI = 800;
 const okYen = (n) => Number.isInteger(n) && n >= 0 && n <= 9999999;
 
 export function makeReji(x) {
@@ -12,7 +13,7 @@ export function makeReji(x) {
   let K = null, kbn = 'all', mise = false, mae = false, ask = '', err = '', errAt = null, lock = false; // errAt＝断られた時の知らせの字。変わったら err は古い
 
   /* 会計中 K：この窓の中だけ（sessionStorage）。書けなければ画面の中だけで続ける */
-  const nokosu = () => { try { if (K) sessionStorage.setItem(KEY, JSON.stringify(K)); else sessionStorage.removeItem(KEY); } catch { /* 画面の中だけで続ける */ } };
+  const nokosu = () => { if (hanare()) return; try { if (K) sessionStorage.setItem(KEY, JSON.stringify(K)); else sessionStorage.removeItem(KEY); } catch { /* 画面の中だけで続ける */ } };
   const okK = (k) => k && typeof k.id === 'string' && k.id && (typeof k.bookingId === 'string' || (k.bookingId === null && Array.isArray(k.lines) && !k.lines.some((l) => l?.src === 'bk'))) && k.moto && typeof k.moto === 'object' && Array.isArray(k.lines) && k.lines.every((l) => l && ['bk', 'menu', 'fee', 'disc'].includes(l.src) && Number.isInteger(l.qty) && typeof l.name === 'string') && Array.isArray(k.on) && k.on.every((v) => v in PNAME) && k.gaku && typeof k.gaku === 'object' && typeof k.azu === 'string';
   const suteru = () => { K = null; ask = err = ''; mise = false; nokosu(); };
   const kochi = () => ['#reji/k', '#reji/a'].includes(location.hash); // 会計の画面か、お預かりを打つ画面

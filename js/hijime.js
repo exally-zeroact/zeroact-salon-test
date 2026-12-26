@@ -2,9 +2,10 @@
 // ★数も行き先もここで決めない★ 行き先＝michi・欄の字＝ran・数＝utsuKazu・渡す物＝wataseru（js/shimeshita.js）
 import { addDays, hm, isDate, kaneji, md, raku } from './ops.js';
 import { hikami, hikamiHtml } from './hikami.js';
+import { hanare, kagi } from './store.js';
 import { KIND, hokaHi, shimeMiru, tsukihi, ugokiGyo } from './shime.js';
 import { fudaKazu, fureru, genkinGyo, ginNa, hodoku, kataOsu, michi, nenHi, tanJi, tonari, utsuKazu, wataseru } from './shimeshita.js';
-const KEY = 'salon-shime', OKANE = ['moto', 'sumi', 'kazoe', 'asu', 'card', 'qr'], RAN = ['kara', ...OKANE, 'hitoko'];
+const KEY = kagi('salon-shime'), OKANE = ['moto', 'sumi', 'kazoe', 'asu', 'card', 'qr'], RAN = ['kara', ...OKANE, 'hitoko'];
 const KATA = [['dashita', 'レジから出した'], ['tashita', 'レジに足した'], ['mada', 'まだ']];
 
 export function makeShime(x) {
@@ -14,7 +15,7 @@ export function makeShime(x) {
   // 気づかせる札（定め＝docs/regi-4c4b.md）。fuda＝今 画面に出ている札・oboe＝［いいえ］［このまま］の鍵・ichi＝1打目の札（次の描き直しで忘れる）・dasu＝1打目を出している札
   const oboe = new Set(); let fuda = [], ichi = '', dasu = '';
   const yen = (v) => (Number.isInteger(v) ? x.yen(v) : '—'), zou = (v) => (v > 0 ? '＋' : '') + yen(v);
-  const nokosu = () => { try { if (H) sessionStorage.setItem(KEY, JSON.stringify(H)); else sessionStorage.removeItem(KEY); nokoseru = true; } catch { nokoseru = false; } };
+  const nokosu = () => { if (hanare()) return; try { if (H) sessionStorage.setItem(KEY, JSON.stringify(H)); else sessionStorage.removeItem(KEY); nokoseru = true; } catch { nokoseru = false; } };
   const kesu = () => { oboe.clear(); ichi = ''; H = null; bun = msg = ''; nokosu(); };
   const go = (d) => x.go('reji/shime' + (d ? '/' + d : ''), true);
 
