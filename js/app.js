@@ -6,6 +6,7 @@ import { makeReji } from './reji.js';
 import { makeShime } from './hijime.js';
 import { makeDashiire } from './dashiire.js';
 import { makeUgoki } from './ugoki.js';
+import { makeShukei, tsukiYomu } from './shukei.js';
 import { raiten, kiroku } from './raiten.js';
 
 const $ = (q) => document.querySelector(q), app = $('#app');
@@ -24,7 +25,7 @@ const day = (d) => S.bookings.filter((b) => b.date === d && LIVE.includes(b.stat
 const who = (b) => esc(nameOf(S, b)) + (b.kind === 'block' || !b.custId ? '' : ' 様');
 const isDone = (b) => b.date < today || (b.date === today && b.start + b.len <= now);
 const closed = (d) => staff().every((s) => !workOf(S, d, s.id));
-const I = { home: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>', cal: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>', kar: '<circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/>', reji: '<rect x="5" y="4" width="14" height="16" rx="2"/><path d="M8 8h8M8 12h2M12 12h4M8 16h2M12 16h4"/>', set: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>' };
+const I = { shukei: '<path d="M6 11v8M12 5v14M18 14v5"/>', home: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>', cal: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>', kar: '<circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/>', reji: '<rect x="5" y="4" width="14" height="16" rx="2"/><path d="M8 8h8M8 12h2M12 12h4M8 16h2M12 16h4"/>', set: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>' };
 
 /* 部品 */
 const at = (o) => Object.entries(o).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('');
@@ -203,6 +204,7 @@ PN.jowari = () => ['開店の準備を終わる', '<p>この札はもう出ま�
 
 const kasu = { S: () => S, P: () => P, today: () => today, now: () => now, yoko: () => yoko(), esc, btn, seg, sg, fl, inp, kane, tag, top_, uid, yen, who, stName, menus, custs, resHtml, toast: (t, ms) => toast(t, undefined, ms), dirty: () => dirty(), go: (h, rep) => go(h, rep), open: (p) => open(p), shut: () => shut(), draw: (k) => draw(k), run: (o, a) => run(o, a), tomeru: (ms) => tomeru(ms), kamiA4: (h) => kami(h, true), yominaosu: () => { try { S = store.load(today, now); return true; } catch { broken(); return false; } }, tokei: () => { ({ today, now } = clock()); return today; }, kaeji: (t, v) => kaeji(t, v) };
 const reji = makeReji(kasu), hj = makeShime(kasu), ds = makeDashiire({ ...kasu, hiraku: () => hj.hiraku() }), ug = makeUgoki({ ...kasu, hiraku: () => hj.hiraku() });
+const sk = makeShukei({ S: () => S, today: () => today, esc, yen, btn, top: top_ }); V.shukei = () => sk.view(R);
 V.reji = () => (R.s ? hj.view(R.s) : reji.view(R)); Object.assign(PN, reji.PN, ds.PN, hj.PN, ug.PN);
 
 /* 描く */
@@ -228,7 +230,7 @@ function draw(keep) {
   kami('');
   ({ today, now } = clock()); if (R.v !== 'home') kakusu();
   const sc = keep && $('.pb')?.scrollTop, f = keep && document.activeElement?.id;
-  const nav = [['home', 'ホーム'], ['cal', '予約'], ['kar', 'お客さま'], ['reji', 'レジ'], ['set', '設定']].map(([k, n]) => `<a href="#${k}" class="${R.v === k ? 'on' : ''}" ${R.v === k ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>${n}</a>`).join('');
+  const nav = [['home', 'ホーム'], ['cal', '予約'], ['kar', 'お客さま'], ['reji', 'レジ'], ['shukei', '集計'], ['set', '設定']].map(([k, n]) => `<a href="#${k}" class="${R.v === k ? 'on' : ''}" ${R.v === k ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>${n}</a>`).join('');
   let pn = '';
   const yo = yoko(); if (yo && P.k === 'khen') P.hiroi = true;
   if (P) { const [t, b, x] = PN[P.k](); pn = `${yo ? '' : '<div class="veil" data-a="close"></div>'}<section class="pn ${P.k === 'qr' ? 'mid' : ''}" role="${yo ? 'region' : 'dialog'}" ${yo ? '' : 'aria-modal="true"'} aria-label="${esc(t)}"><div class="ph">${yo ? reji.naoAtama() : `<h2>${RENSHU ? '<span class="renm">練習中</span>' : ''}${esc(t)}</h2>`}<button type="button" class="x" data-a="close" aria-label="閉じる">×</button></div><div class="pb">${b}</div><div class="pf">${ashi(x)}</div></section>`; }
@@ -245,6 +247,7 @@ function parse() {
   if (v === 'kar') return { v, id: a ? decodeURIComponent(a) : '' };
   if (v === 'reji') return { v, k: a === 'k', a: a === 'a', z: a === 'z' ? b || '' : '', h: a === 'h' ? { id: b || '', ban: /^\d{1,6}$/.test(c) ? +c : -1 } : null, // 返金の控え
     n: a === 'n' ? (isDate(b) ? b : today) : '', s: a === 'shime' ? { ban: b || '' } : null }; // 日締め
+  if (v === 'shukei') return { v, m: tsukiYomu(a, today) };
   if (v === 'set') return { v, t: ['menu', 'staff', 'shop'].includes(a) ? a : 'menu', d: isDate(b) ? b : today };
   return { v: 'home' };
 }
@@ -312,7 +315,7 @@ const stat = async (id, v, msg) => { const o = S.bookings.find((b) => b.id === i
 const A = {
   nav: (x) => go(x.v), miru: (x) => { if (osareta === x.v) return; shirushi(x.v); deteru = deteru === x.v ? '' : x.v; kaeru(); },
   goday: (x) => go('cal/day/' + x.d), cal: (x) => go(`cal/${R.m}/${x.d}`, true), mode: (x) => go(`cal/${x.v}/${R.d}`, true), who: (x) => { ui.st = x.v; draw(); }, sm: (x) => go('set/staff/' + x.d, true), stab: (x) => go('set/' + x.v, true),
-  sort: (x) => { ui.sort = x.v; draw(); }, krow: (x) => { ui.row = ui.row === x.v ? '' : x.v; draw(); }, qclr: () => { ui.q = ''; draw(); $('#q').focus(); }, cust: (x) => { if (dirty()) { P.leave = true; draw(true); } else go('kar/' + x.id); },
+  sktsuki: (x) => go('shukei/' + x.m), sort: (x) => { ui.sort = x.v; draw(); }, krow: (x) => { ui.row = ui.row === x.v ? '' : x.v; draw(); }, qclr: () => { ui.q = ''; draw(); $('#q').focus(); }, cust: (x) => { if (dirty()) { P.leave = true; draw(true); } else go('kar/' + x.id); },
   new: (x) => { const d = isDate(x.d) ? x.d : today; let s = x.t ? +x.t : null; if (s === null) { const [a, z] = range(), n = Math.ceil(now / STEP) * STEP; s = d === today && n >= a && n < z ? n : a; } open(newBk({ date: d, start: s, staffId: x.s ?? null, custId: x.c ?? null })); },
   open: (x) => { const b = S.bookings.find((y) => y.id === x.id); if (!b) return toast('この予約は見つかりません。'); if (dirty()) { P.leave = true; return draw(true); } open({ k: 'bk', d: { ...b, kind: b.kind, title: b.title ?? '', q: '', mode: 'find' } }); },
   stat: (x) => stat(x.id, x.v, x.v === 'kita' ? '来店にしました' : '来なかったにしました'),
