@@ -177,7 +177,7 @@ html.ren{scroll-padding-top:60px}@media(min-width:900px){html.ren nav{top:52px;h
 @media(max-width:1279px){.sktop h2{width:100%}.sktop h2 .yj{margin-left:auto}.sktop .skse{order:1;margin-right:auto}.sktop>.mut{order:2}.sktop>.skpdf{order:3}}
 @media(max-width:599px){.sktop h2 .yj,.sktop .skse{flex:0 0 100%;margin-right:0}.sktop h2 .yj{justify-content:flex-end}}
 @media(min-width:1280px){.sktop h2{display:grid;grid-template-columns:minmax(6.2em,max-content) auto}.sktop.skh1 h2{grid-template-columns:minmax(12em,max-content) auto}.sktop .skpdf.skpdf{width:176px;min-width:0;padding:0 4px}.sktop:not(.skpa) .skse{margin-right:188px}}
-html:has(.sktop){scrollbar-gutter:stable}@media(min-width:600px){.sktop .seg button{padding:0 14px}}
+@media(min-width:360px){html:has(.sktop){scrollbar-gutter:stable}}/* 359以下は、下の釦の「お客さま」が入らなくなるので空けない */@media(min-width:600px){.sktop .seg button{padding:0 14px}}
 /* 月次集計の紙（定め＝docs/gekkei-b3c.md） */
 .skpdf[disabled]{min-width:10.5em;font-variant-numeric:tabular-nums}@media(max-width:599px){.skpdf{margin-left:auto}}
 .skk{margin-bottom:16px}.skk p{overflow-wrap:anywhere;margin-bottom:10px}.skkb{display:flex;flex-wrap:wrap;gap:12px}
