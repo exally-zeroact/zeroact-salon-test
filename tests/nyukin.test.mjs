@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { addDays, apply } from '../js/ops.js';
 import { henkinKazu } from '../js/regi.js';
-import { KIME, nyukinIre, nyukinKikan, nyukinNokori, nyukinSettei, nyukinUri, nyukinYomu } from '../js/nyukin.js';
+import { KIME, nyukinHyou, nyukinIre, nyukinKikan, nyukinNokori, nyukinSettei, nyukinUri, nyukinYomu } from '../js/nyukin.js';
 let n = 0, all = 0; const t = (name, f) => { all++; try { f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const KYOU = '2027-04-10', Z = { genkin: 0, card: 0, qr: 0, point: 0 };
 const base = (hi) => ({ v: 1, shop: { name: 'x', open: 600, close: 1200, closedDow: [2], waitDouble: true, waribiki: 'wakeru', ...(hi && { henkinHi: hi }) }, staff: [{ id: 'a', name: '青木', start: 600, end: 1200, offDow: [] }],
@@ -156,4 +156,82 @@ t('設1 専用の口だけが変える。店の設定の保存は、古い値が
   for (const v of KOWA) { const b = base(); b.shop.nyukin = v; assert.equal(nyukinSettei(b.shop), null); assert.deepEqual(run(b, 'saveShop', MISE).shop.nyukin, v); assert.deepEqual(run(b, 'saveNyukin', A).shop.nyukin, A); }
   for (const o of [{ matome: undefined }, { matome: 'true' }, { card: '4' }, { card: 2 }, { card: ['2'] }, { qr: undefined }, { qr: 'w7' }, { qr: 'constructor' }]) dame(st, { ...A, ...o }, '入金の期間を選んでください。', 'saveNyukin');
 });
-console.log(`入金 ${n}/${all}`); if (n !== 19 || all !== 19) process.exitCode = 1;
+// ── 入金の表（定め＝docs/gekkei-d1b2a.md）。数は紙に手で計算した物
+const HY = (st, tsuki = '2027-03', today = KYOU) => { const mae = JSON.stringify(st), r = nyukinHyou(st, tsuki, today); assert.equal(JSON.stringify(st), mae); assert.ok(r.ok, r.msg); assert.equal(r.uri, r.tesu + r.haitta + r.mada); return r; };
+// 行＝「払い方 期間 売上 済み(手数料/入金) か まだ(残り・打てる)」
+const GY = (r) => r.gyo.map((g) => `${g.kata} ${g.kara.slice(5)}〜${g.made.slice(5)} ${g.uri} ` + (g.id ? `済${g.id} ${g.tesu}/${g.yen}` : 'まだ' + (g.ichibu ? '残' : '') + (g.uteru ? '打' : '')));
+const UE = (r) => [r.uri, r.tesu, r.haitta, r.mada, r.chigau], SE = (st, matome, card, qr = card) => run(st, 'saveNyukin', { matome, card, qr });
+const M1 = '2027-03-01';
+t('表1 絵27の数・今日が終わりの日なら打てない', () => {
+  let s = [['a', '2027-03-10', { card: 566500 }], ['b', '2027-03-11', { qr: 333300 }], ['c', '2027-03-20', { card: 730800 }], ['d', '2027-03-21', { qr: 365000 }]].reduce((q, a) => uru(q, ...a), base());
+  s = ireru(s, H('qr', M1, '2027-03-15', 333300, 326634, { id: 'n2', date: '2027-03-31' })); s = ireru(s, H('card', M1, '2027-03-15', 566500, 549505, { date: '2027-03-31' }));
+  const r = HY(s), SUMI = ['card 03-01〜03-15 566500 済n1 16995/549505', 'qr 03-01〜03-15 333300 済n2 6666/326634'];
+  assert.deepEqual(UE(r), [1995600, 23661, 876139, 1095800, false]); assert.deepEqual(GY(r), [...SUMI, 'card 03-16〜03-31 730800 まだ打', 'qr 03-16〜03-31 365000 まだ打']);
+  assert.deepEqual(GY(HY(s, '2027-03', '2027-03-31')), [...SUMI, 'card 03-16〜03-31 730800 まだ', 'qr 03-16〜03-31 365000 まだ']);
+  assert.deepEqual([r.gyo[0], r.gyo[2]], [{ id: 'n1', kata: 'card', kara: M1, made: '2027-03-15', uri: 566500, tesu: 16995, yen: 549505, date: '2027-03-31', ichibu: false, uteru: false }, { id: null, kata: 'card', kara: '2027-03-16', made: '2027-03-31', uri: 730800, tesu: null, yen: null, date: null, ichibu: false, uteru: true }]);
+});
+t('表2 まとめて・6回と3回。終わりの日の月に、期間をまるごと出す', () => {
+  const s = SE(mise(), true, 'a6', '1'), r = HY(s); assert.deepEqual(GY(r), ['cardqr 02-28〜03-04 38000 まだ打', 'cardqr 03-05〜03-09 40000 まだ打']); assert.deepEqual(UE(r), [78000, 0, 0, 78000, true]);
+  assert.deepEqual([GY(HY(s, '2027-02')), UE(HY(s, '2027-02'))], [[], [0, 0, 0, 0, true]]); assert.deepEqual(GY(HY(SE(mise(), true, 'a3'))), ['cardqr 02-28〜03-09 78000 まだ打']);
+});
+t('表3 設定を変えても済みは変わらず、まだだけ組み直す', () => {
+  const s = ireru(mise(), H('card', M1, T4, 20000, 19000)), S = 'card 03-01〜03-04 20000 済n1 1000/19000';
+  assert.deepEqual(GY(HY(s)), [S, 'card 03-01〜03-15 40000 まだ残打', 'qr 03-01〜03-15 8000 まだ打']);
+  assert.deepEqual(GY(HY(SE(s, false, '1'))), [S, 'card 03-01〜03-31 40000 まだ残打', 'qr 03-01〜03-31 8000 まだ打']); assert.deepEqual(GY(HY(SE(s, true, '1'))), [S, 'cardqr 03-01〜03-31 48000 まだ残打']);
+  for (const v of [s, SE(s, false, '1'), SE(s, true, '1')]) assert.deepEqual(UE(HY(v)), [68000, 1000, 19000, 48000, false]);
+});
+t('表4・6 打った後に会計が変わると負の行。和が0でも升が残れば出す', () => {
+  const s = genkinNi(hajime(), 'u2', { genkin: 20000, qr: 5000 }), a = SE(s, true, 'a6'), S = 'cardqr 02-28〜03-04 38000 済n1 1235/36765';
+  assert.deepEqual(GY(HY(a)), [S, 'cardqr 02-28〜03-04 -20000 まだ残', 'cardqr 03-05〜03-09 40000 まだ打']); assert.deepEqual(UE(HY(a)), [58000, 1235, 36765, 20000, true]);
+  const b = HY(ireru(a, H('cardqr', F, '2027-03-09', 20000, 19000, { id: 'n2' }))); assert.deepEqual(GY(b), [S, 'cardqr 02-28〜03-09 20000 済n2 1000/19000']); assert.equal(b.mada, 0);
+  assert.deepEqual(GY(HY(SE(genkinNi(s, 'u4', { genkin: 20000, card: 20000 }), true, 'a3'))), [S, 'cardqr 02-28〜03-09 0 まだ残']);
+});
+t('表5 打った後の返金は、返した日の升から引く', () => {
+  const s = kaesu(ireru(uru(base(), 'u4', T5, { card: 40000 }), H('card', M1, '2027-03-07', 40000, 39000)), 'u4', '2027-03-10', 10000), r = HY(s);
+  assert.deepEqual(GY(r), ['card 03-01〜03-07 40000 済n1 1000/39000', 'card 03-01〜03-15 -10000 まだ残']); assert.deepEqual(UE(r), [30000, 1000, 39000, -10000, false]);
+});
+t('表6 取り消した記録は出さず、まだに戻す', () => {
+  const r = HY(run(hajime(), 'nyukinYame', { id: 'n1' })); assert.deepEqual(GY(r), GY(HY(mise()))); assert.deepEqual(GY(r), ['card 03-01〜03-15 60000 まだ打', 'qr 03-01〜03-15 8000 まだ打']);
+});
+t('表7 読めない時は、表を丸ごと出さない（月と今日→記録→設定→会計）', () => {
+  const no = (st, msg, tsuki = '2027-03', today = KYOU) => assert.deepEqual(nyukinHyou(st, tsuki, today), { ok: false, msg });
+  const s = mise(), TO = 'この端末の時計を確かめてください。'; s.nyukin = null; s.shop.nyukin = null; s.sales[0].pays = null;
+  for (const v of ['2027-13', '2027-3', '', null, 202703]) no(s, TO, v); for (const v of ['', null, '2027-02-30']) no(s, TO, '2027-03', v);
+  no(s, '入金の記録を読めません。'); s.nyukin = []; no(s, '入金の期間の設定を読めません。選び直してください。'); delete s.shop.nyukin; no(s, '読めない会計があります。');
+});
+t('表8 乱数300組：全部の月の売上の和＝生の会計の和・打てる行は必ず打てる', () => {
+  let seed = 7, uteta = 0, fu = 0; const rnd = (k) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor((seed / 2147483648) * k); };
+  const TS = Array.from({ length: 25 }, (_, i) => 2027 + Math.floor(i / 12) + '-' + String((i % 12) + 1).padStart(2, '0')), TODAY = '2028-12-31', en = (v) => (v < 0 ? '−' : '') + '¥' + Math.abs(v).toLocaleString('ja-JP');
+  for (let i = 0; i < 300; i++) {
+    let q = base([undefined, 'kaeshita', 'moto'][rnd(3)]), nama = 0; const settei = () => { q = SE(q, !!rnd(2), KIME[rnd(KIME.length)], KIME[rnd(KIME.length)]); };
+    Array.from({ length: 6 }, () => addDays('2027-11-01', rnd(200))).sort().forEach((d, j) => { const p = [{ card: 1000 * (1 + rnd(40)) }, { qr: 1000 * (1 + rnd(40)) }, { card: 3000, qr: 2000 }][rnd(3)]; q = uru(q, 's' + j, d, p); nama += (p.card ?? 0) + (p.qr ?? 0); }); settei();
+    for (let j = 0; j < 4; j++) {
+      const kata = ['card', 'qr', 'cardqr'][rnd(3)], kara = addDays('2027-11-01', rnd(200)), made = addDays(kara, rnd(60)), nk = N(q, kata, kara, made), uri = Math.max(1, nk + [0, 0, -1000, 5000][rnd(4)]);
+      const r = apply(q, 'nyukinIre', { now: 900, ...H(kata, kara, made, uri, uri), id: 'r' + j, date: TODAY, mita: nk, today: TODAY, mitometa: [YORI(en(uri), en(nk))] }); assert.ok(r.ok, r.msg); q = r.state;
+    }
+    for (let j = 0; j < 6; j++) { // カードだけの会計を、現金に直す・500円返す・返金を取り消す（ima＝今日戻す・mae＝無かった事にする。どちらも500円が戻る）
+      const x = uriNo(q, 's' + j); if (rnd(3) || !x.pays.card || x.pays.qr) continue;
+      if (rnd(2)) { q = genkinNi(q, x.id, { genkin: x.total }); nama -= x.total; continue; }
+      q = kaesu(q, x.id, addDays(x.date, 1 + rnd(40)), 500); nama -= 500; if (rnd(2)) { q = yameru(q, x.id, '2028-08-01', ['ima', 'mae'][rnd(2)]); nama += 500; }
+    }
+    if (rnd(2)) settei();
+    let wa = 0; for (const m of TS) {
+      const r = HY(q, m, TODAY); wa += r.uri;
+      for (const g of r.gyo) if (g.uteru) { uteta++; const v = apply(q, 'nyukinIre', { now: 900, ...H(g.kata, g.kara, g.made, g.uri, g.uri), id: 'z', date: TODAY, today: TODAY }); assert.ok(v.ok, v.msg); } else if (!g.id) { fu++; assert.ok(g.uri <= 0); }
+    }
+    assert.equal(wa, nama, '組' + i);
+  }
+  assert.ok(uteta > 1000 && fu > 50, uteta + ' ' + fu); // 空回りの見張り
+});
+t('表9 速さ：会計3,300件・記録150本で200ms以内（3回の一番速い時）', () => {
+  const s0 = uru(base(), 'u0', M1, { card: 3000, qr: 2000 }).sales[0], st = base(), A = '2026-04-01';
+  st.sales = Array.from({ length: 3300 }, (_, i) => ({ ...structuredClone(s0), id: 'v' + i, date: addDays(A, i % 365) }));
+  const u = U(st); st.nyukin = Array.from({ length: 150 }, (_, i) => { const d = addDays(A, i), k = d + '|card'; return { id: 'n' + i, kata: 'card', kara: d, made: d, uri: u[k], yen: u[k], wake: [[d, 'card', u[k]]], date: '2027-04-09', iretaDate: KYOU, iretaTime: 900 }; });
+  let hayai = Infinity; for (let i = 0; i < 3; i++) { const a = performance.now(), r = HY(st, '2026-08'); hayai = Math.min(hayai, performance.now() - a); assert.equal(r.gyo.filter((g) => g.id).length, 28); }
+  assert.ok(hayai <= 200, hayai + 'ms'); console.log('  表の速さ ' + hayai.toFixed(1) + 'ms');
+});
+t('表10 カードとQRで期間が違う店・月の終わりの日の会計も集計と合う', () => {
+  const r = HY(SE(uru(mise(), 'u5', '2027-03-31', { card: 1000 }), false, '2', '1'));
+  assert.deepEqual(GY(r), ['card 03-01〜03-15 60000 まだ打', 'qr 03-01〜03-31 8000 まだ打', 'card 03-16〜03-31 1000 まだ打']); assert.deepEqual(UE(r), [69000, 0, 0, 69000, false]);
+});
+console.log(`入金 ${n}/${all}`); if (n !== 29 || all !== 29) process.exitCode = 1;

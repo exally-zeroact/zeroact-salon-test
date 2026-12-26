@@ -1,7 +1,7 @@
 // カード・QRの入金の記録と口（定め＝docs/gekkei-d1a.md・絵27）。通帳の1行＝記録1本。売上・日締め・紙・集計・会計の中身は変えない
 // 升＝（日・払い方）。まだ＝升の売上 − 生きた記録がその升から取った額。手数料＝uri − yen だけ
 import { addDays, dow, isDate, toDate } from './ops.js';
-import { henkinModori, henkinOf, kaku, okSale } from './regi.js';
+import { henkinModori, henkinOf, kaku, okSale, tsukiMatome } from './regi.js';
 
 const HARAI = { card: ['card'], qr: ['qr'], cardqr: ['card', 'qr'] }, NMAX = 99999999, HABA = 92; // 両端を入れて93日
 const ng = (msg, f) => ({ ok: false, msg, ...(f && { f }) });
@@ -66,8 +66,8 @@ function toru(mada, hoka, a) {
   return [...w].filter(([, yen]) => yen !== 0).map(([g, yen]) => [...hodoku(g), yen]);
 }
 
-const HIRAKI = '開き直して確かめてください。', YOMENAI = '入金の記録を読めません。';
-const tokei = (a) => (isDate(a.today) && int(a.now, 0, 1439) ? null : ng('この端末の時計を確かめてください。'));
+const HIRAKI = '開き直して確かめてください。', YOMENAI = '入金の記録を読めません。', TOKEI = 'この端末の時計を確かめてください。';
+const tokei = (a) => (isDate(a.today) && int(a.now, 0, 1439) ? null : ng(TOKEI));
 const aite = (l, id) => { const r = l.find((v) => v.id === id); return !r ? ng('その入金がありません。') : ikiru(r) ? { ok: true, r } : ng('この入金は、もう取り消されています。'); };
 function kikanDame(a) { // 期間だけの断り。画面がまだを出す前にも使う
   if (!kataOk(a.kata)) return ng('カードかQRかを選んでください。', 'kata');
@@ -129,11 +129,30 @@ export function nyukinSettei(shop) {
   return n && typeof n.matome === 'boolean' && KIME.includes(n.card) && KIME.includes(n.qr) ? { matome: n.matome, card: n.card, qr: n.qr } : null;
 }
 // その月に終わりの日が在る期間を全部 [[初め, 終わり]…]。初めは前の月に入ってよい。どの日も、ちょうど1つの期間に入る
+const tsukiZ = (m) => addDays(addDays(m + '-28', 4).slice(0, 7) + '-01', -1); // その月の終わりの日
 export function nyukinKikan(s, tsuki) {
   const hi = (m) => { // その月の終わりの日の一覧
-    const z = +addDays(addDays(m + '-28', 4).slice(0, 7) + '-01', -1).slice(8), d = (i) => m + '-' + String(i).padStart(2, '0');
+    const z = +tsukiZ(m).slice(8), d = (i) => m + '-' + String(i).padStart(2, '0');
     return s[0] === 'w' ? Array.from({ length: z }, (_, i) => d(i + 1)).filter((v) => dow(v) === +s[1]) : OWARI[s](z).map(d);
   };
   let mae = hi(addDays(tsuki + '-01', -1).slice(0, 7)).at(-1);
   return hi(tsuki).map((made) => { const kara = addDays(mae, 1); mae = made; return [kara, made]; });
+}
+// 入金の表（定め＝docs/gekkei-d1b2a.md）。読むだけ。済み＝終わりの日がその月の生きた記録、まだ＝今の設定の期間ごとの升のまだの和
+export function nyukinHyou(st, tsuki, today) {
+  if (typeof tsuki !== 'string' || !/^\d{4}-\d\d$/.test(tsuki) || !isDate(tsuki + '-01') || !isDate(today)) return ng(TOKEI);
+  const l = nyukinYomu(st); if (l === null) return ng(YOMENAI);
+  const s = nyukinSettei(st.shop); if (s === null) return ng('入金の期間の設定を読めません。選び直してください。');
+  const u = nyukinUri(st); if (!u.ok) return u;
+  const iki = l.filter(ikiru), masu = madaMap(u.uri, iki);
+  const sumi = iki.filter((r) => r.made.slice(0, 7) === tsuki).map(({ id, kata, kara, made, uri, yen, date }) => ({ id, kata, kara, made, uri, tesu: uri - yen, yen, date, ichibu: false, uteru: false }));
+  const mada = (s.matome ? [['cardqr', s.card]] : [['card', s.card], ['qr', s.qr]]).flatMap(([kata, kime]) => nyukinKikan(kime, tsuki).flatMap(([kara, made]) => {
+    const han = { kata, kara, made }, nokori = hanni(masu, han); if (!nokori.length) return []; // ＋と−で和が0の行は出す
+    const uri = wa(nokori.map((v) => v[2])), ichibu = iki.some((r) => r.wake.some(([d, k]) => HARAI[kata].includes(k) && naka(han, d)));
+    return [{ id: null, ...han, uri, tesu: null, yen: null, date: null, ichibu, uteru: made < today && uri >= 1 }];
+  }));
+  const jun = Object.keys(HARAI), gyo = [...sumi, ...mada].sort((a, b) => (a.kara < b.kara ? -1 : a.kara > b.kara ? 1 : jun.indexOf(a.kata) - jun.indexOf(b.kata)));
+  const haitta = wa(sumi.map((r) => r.yen)), tesu = wa(sumi.map((r) => r.tesu)), nokori = wa(mada.map((r) => r.uri)), uri = haitta + tesu + nokori;
+  const t = tsukiMatome(st, tsuki + '-01', tsukiZ(tsuki));
+  return { ok: true, uri, tesu, haitta, mada: nokori, chigau: !t.ok || !t.kata || t.kata.card.yen + t.kata.qr.yen !== uri, gyo };
 }
