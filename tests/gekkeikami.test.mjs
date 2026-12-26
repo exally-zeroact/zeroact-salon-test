@@ -1,20 +1,24 @@
-// 月次の紙の並べ方（定め＝docs/gekkei-b3a1.md）。正解＝絵10を描いて測った位置（e10-ichi.json：字＝[字,x,真ん中のy,幅,大きさ,太字,色]・棒＝[x,y,w,h,色,角]）と手の数
+// 月次の紙の並べ方（定め＝docs/gekkei-b3a1.md・gekkei-b3a2.md）。正解＝絵10を描いて測った位置（e10-ichi.json：字＝[字,x,真ん中のy,幅,大きさ,太字,色]・棒＝[x,y,w,h,色,角]）と手の数
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { apply } from '../js/ops.js';
 import { hibou } from '../js/hibou.js';
-import { gekkeiKami, narabe } from '../js/gekkeikami.js';
+import { createHash } from 'node:crypto';
+import { gekkeiKami as kamiMoto, narabe as narabeMoto } from '../js/gekkeikami.js';
 let n = 0, all = 0; const t = (name, f) => { all++; try { f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const E10 = JSON.parse(readFileSync(new URL('./e10-ichi.json', import.meta.url), 'utf8'));
-const haba = (s, size) => [...s].reduce((w, c) => w + (c.charCodeAt(0) < 256 || c === '−' ? 0.56 : 1), 0) * size; // 字体の代わり（半角0.56・全角1）
-const naka = (o) => o.y + (o.size * (o.size === 42 ? 1.15 : 1.5)) / 2;
+const haba = (s, size) => [...s].reduce((w, c) => w + (c.charCodeAt(0) < 256 || c === '−' ? 0.56 : c.isWellFormed() ? 1 : 0.2), 0) * size; // 字体の代わり（半角0.56・全角1・割れた字0.2）
+const naka = (o) => o.y + o.taka / 2;
+// 1枚の紙：mono で受ける。2枚になったら落とす
+const ichi = (r) => { if (!r.ok) return r; assert.equal(r.mai.length, 1); return { ok: true, mono: r.mai[0] }; }, narabe = (d, h) => ichi(narabeMoto(d, h, false)), gekkeiKami = (...a) => ichi(kamiMoto(...a, false));
 const waku = (o, h = haba) => { const w = h(o.ji, o.size, o.futo), x = o.yose === 'r' ? o.x - w : o.yose === 'c' ? o.x - w / 2 : o.x; return [x, o.y, x + w, 2 * naka(o) - o.y]; };
-const kasanari = (mono) => { const w = mono.filter((o) => o.ji).map((o) => [o.ji, waku(o)]), out = []; w.forEach(([p, a], i) => w.slice(i + 1).forEach(([q, b]) => { if (Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 0.01 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 0.01) out.push(p + '×' + q); })); return out; };
+const kasanari = (mono) => { const w = mono.filter((o) => o.ji && !o.suke).map((o) => [o.ji, waku(o)]), out = []; w.forEach(([p, a], i) => w.slice(i + 1).forEach(([q, b]) => { if (Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 0.01 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 0.01) out.push(p + '×' + q); })); return out; };
 const tadashii = (r) => { // どの紙でも守る事
   assert.ok(r.ok, r.msg); assert.deepEqual(kasanari(r.mono), []);
   for (const o of r.mono) {
+    if (o.suke) continue;
     for (const v of Object.values(o)) assert.ok(v !== undefined && !(typeof v === 'number' && !Number.isFinite(v)) && !/NaN|undefined|null/.test(String(v)), JSON.stringify(o));
-    const [a, b, c, d] = o.ji ? waku(o) : [o.x, o.y, o.x + o.w, o.y + o.h]; assert.ok(a >= 63.99 && c <= 730.01 && b >= 50 && d <= 1072, JSON.stringify(o));
+    const [a, b, c, d] = o.ji ? waku(o) : [o.x, o.y, o.x + o.w, o.y + o.h]; assert.ok(a >= 63.99 && c <= 730.01 && b >= 50 && d <= (o.ji?.endsWith(' ページ') ? 1100 : 1072), JSON.stringify(o));
   }
   return r.mono;
 };
@@ -53,11 +57,55 @@ t('5 内訳が出せない札だけ断り・メニューなら合計も出さな
   const o = d10(); o.fuda[2].gyo = null; const m = tadashii(narabe(o, haba)); assert.equal(jiL(m).filter((s) => s === '内訳を出せませんでした').length, 1); assert.ok(!aru(m, '合計') && aru(m, '青木'));
   const p = d10(); p.fuda[0].gyo = null; const k = tadashii(narabe(p, haba)); assert.ok(aru(k, '合計') && !aru(k, '青木') && aru(k, 'LINE'));
 });
-t('5 入らない時は断る（11行・長い名前・長い店名・大きい額）', () => {
-  const hai = { ok: false, msg: '1枚に入りません' }, gyo = (k) => { const o = d10(); o.fuda[2].gyo.unshift(...G(Array.from({ length: k }, (_, i) => ['足' + i, 1, 1]))); return narabe(o, haba); };
-  tadashii(gyo(1)); assert.deepEqual(gyo(2), hai);
-  const o = d10(); o.fuda[0].gyo[0].na = 'あ'.repeat(13); assert.deepEqual(narabe(o, haba), hai); assert.deepEqual(narabe({ ...d10(), mise: 'あ'.repeat(30) }, haba), hai); assert.deepEqual(narabe({ ...d10(), total: 1234567890123 }, haba), hai);
-  assert.deepEqual(narabe({ ...d10(), total: -123456789 }, haba), hai); // 幅305.8＝右との間は空いていても300まで
+// 書き換える前（eb60c26）の出力の指紋。1枚に入る月は1つも動かさない
+const JUN = ['x', 'y', 'w', 'h', 'size', 'futo', 'iro', 'yose', 'maru', 'ue', 'ji'], yubi = (mono) => mono.length + ':' + createHash('sha256').update(JSON.stringify(mono.map((o) => JUN.map((k) => (typeof o[k] === 'number' ? +o[k].toFixed(3) : o[k] ?? null))))).digest('hex').slice(0, 16);
+t('B1 1枚に入る月は、書き換える前と全部同じ', () => {
+  const dan = d10(); dan.fuda[2].gyo = null;
+  assert.deepEqual([d10(), mai(d10(), [['02', -3000], ['31', 99999900]]), dan, { ...d10(), hibou: { kara: true } }].map((d) => yubi(narabe(d, haba).mono)), ['182:506a1fc8f526b0b5', '183:76dcd0ac6b0ae5bd', '137:487ba96d3acd132d', '14:08874f0487ff3688']);
+});
+// 何枚でも：1枚ずつ守る事を見て、表の行（名前の所の字）を紙ごとに返す
+const maiL = (d, renshu = false) => { const r = narabeMoto(d, haba, renshu); r.mai.forEach((mono) => tadashii({ ok: true, mono })); return r.mai; };
+const menu = (k) => { const o = d10(); o.fuda[2].gyo = G(Array.from({ length: k }, (_, i) => ['足' + (i + 1), 1, 1000 - i])); o.fuda[2].gokei = o.fuda[2].gyo.reduce((n, g) => n + g.yen, 0); return o; };
+const gyoL = (mono, re) => mono.filter((o) => o.ji && re.test(o.ji) && o.yose === 'l').map((o) => o.ji), mida = (mono) => mono.filter((o) => o.size === 14).map((o) => o.ji);
+t('B2 40行は 11・29＋合計／42行は 11・30・1＋合計。どの行も1回ずつ', () => {
+  for (const [k, kazuL] of [[10, [10]], [11, [10, 1]], [40, [11, 29]], [42, [11, 30, 1]]]) {
+    const m = maiL(menu(k)); assert.deepEqual(m.map((p) => gyoL(p, /^足/).length), kazuL, k + '行'); assert.deepEqual(m.flatMap((p) => gyoL(p, /^足/)), Array.from({ length: k }, (_, i) => '足' + (i + 1)));
+    assert.deepEqual(m.map((p) => gyoL(p, /^合計$/).length), kazuL.map((_, i) => +(i === kazuL.length - 1)));
+    assert.deepEqual(m.slice(1).map(mida), kazuL.slice(1).map(() => ['メニューと商品（続き）'])); assert.deepEqual(m.map((p) => p.filter((o) => /ページ$/.test(o.ji ?? '')).map((o) => o.ji)), kazuL.map((_, i) => (kazuL.length > 1 ? [`${i + 1} / ${kazuL.length} ページ`] : [])));
+  }
+  const m = maiL(menu(40)), p = m[1], g = p.find((o) => o.ji === '合計'); assert.equal(p.find((o) => o.ji === '足12').y, 134.5); assert.equal(g.y - 7 + 34, 1034); assert.equal(p.find((o) => o.size === 14).y, 105);
+  assert.deepEqual(m.map((q) => q.filter((o) => o.ji === '月次集計' || o.ji === 'サンプルサロン　2027年3月').length), [2, 2]);
+  assert.equal(+p.find((o) => o.h === 7).w.toFixed(2), +((989 / 1000) * 306).toFixed(2)); // 棒の物差しは表全体の一番
+});
+t('B3 長い名前は縮めて、まだなら字の境で折る（消えた字0）', () => {
+  const na = (s) => { const o = d10(); o.fuda[0].gyo[0].na = s; const m = maiL(o)[0], y = m.find((q) => q.ji === '106件').y - 4.5, l = m.filter((q) => q.ji && q.x === 64 && q.yose === 'l' && naka(q) > y && naka(q) < m.find((r) => r.ji === '佐伯').y); return { l, m, y }; };
+  const a = na('あ'.repeat(13)); assert.deepEqual([a.l.length, a.l[0].size], [1, 11.25]); assert.ok(Math.abs(naka(a.l[0]) - (a.y + 13.875)) < 0.01);
+  assert.deepEqual(na('あ'.repeat(14)).l.map((o) => o.size), [10.625]); assert.deepEqual(na('あ'.repeat(15)).l.map((o) => [o.ji.length, o.size]), [[14, 10.625], [1, 10.625]]);
+  const n40 = Array.from({ length: 40 }, (_, i) => String.fromCharCode(0x3042 + i)).join(''), b = na(n40); assert.deepEqual(b.l.map((o) => o.ji.length), [14, 14, 12]); assert.equal(b.l.map((o) => o.ji).join(''), n40); assert.equal(+(b.m.find((r) => r.ji === '佐伯').y - 4.5 - b.y).toFixed(2), 64);
+  assert.ok(b.m.some((o) => o.h === 1 && Math.abs(o.y - (b.y + 63)) < 0.01) && !b.m.some((o) => o.h === 1 && Math.abs(o.y - (b.y + 29)) < 0.01));
+  const e = na('あ' + '𠮷'.repeat(30)); assert.equal(e.l.map((o) => o.ji).join(''), 'あ' + '𠮷'.repeat(30)); for (const o of e.l) assert.ok(o.ji.isWellFormed());
+});
+t('B4 長い店名：年月は割らずに1つの字・折れた分だけ下が全部下がる', () => {
+  const s = (mise, tsuki, d = d10()) => maiL({ ...d, mise, tsuki }), T = '2027年12月（16日まで）', y = (m, j) => +m.find((o) => o.ji === j).y.toFixed(2);
+  const a = s('店'.repeat(30), T)[0]; assert.deepEqual(a.filter((o) => /^店+$/.test(o.ji ?? '')).map((o) => o.ji.length), [29, 1]); assert.ok(a.some((o) => o.ji === T)); assert.equal(y(a, '売上（税込）'), 131); assert.equal(y(a, '担当ごと'), 453.3);
+  const b = s('店'.repeat(20), T)[0]; assert.deepEqual(b.filter((o) => /^店+$/.test(o.ji ?? '')).map((o) => o.ji.length), [20]); assert.ok(b.some((o) => o.ji === T)); assert.equal(y(b, '売上（税込）'), 114);
+  const c = s('店'.repeat(20), '2027年12月')[0].find((o) => o.ji === '店'.repeat(20) + '　2027年12月'); assert.equal(c.size, 12.35);
+  const e = s('店'.repeat(30), T, menu(40)); assert.equal(y(e[1], 'メニューと商品（続き）'), 139); assert.deepEqual(e.flatMap((p) => gyoL(p, /^足/)).length, 40);
+});
+t('B5 大きい額は入るまで縮める（真ん中は動かない）・右の4つは縮めない', () => {
+  const m = maiL({ ...d10(), total: -123456789 })[0], g = m.find((o) => o.ji === '−¥123,456,789' && o.size > 20); assert.equal(+g.size.toFixed(2), 39.9); assert.ok(Math.abs(naka(g) - 139.15) < 0.01); assert.equal(+g.taka.toFixed(3), 45.885);
+  const o = d10(); o.migi[0][1] = '+1,000,000,000.0%'; const k = maiL(o)[0], h = k.find((q) => q.ji === '¥2,688,400' && q.size > 20); assert.ok(waku(h)[2] + 16 <= waku(k.find((q) => q.ji === o.migi[0][1]))[0]); assert.ok(h.size < 42); assert.equal(k.filter((q) => q.size === 17).length, 4);
+  assert.throws(() => maiL({ ...d10(), total: 1e40 }), /大きい額/);
+});
+t('B6 担当25人は「担当ごと（続き）」・入口は普通の見出し・見出しだけが紙の終わりに残らない', () => {
+  const o = d10(); o.fuda[0].gyo = G(Array.from({ length: 25 }, (_, i) => ['人' + i, 1, 100])); o.fuda[0].chu = ['1つの会計を分けた時は、それぞれに1件と数えます']; const m = maiL(o);
+  assert.deepEqual(m.map((p) => gyoL(p, /^人/).length), [20, 5]); assert.deepEqual(m.map(mida), [['日ごとの売上', '担当ごと'], ['担当ごと（続き）', '予約の入口ごと', 'メニューと商品']]);
+  o.fuda[0].gyo.length = 20; o.fuda[0].chu = []; assert.deepEqual(maiL(o).map(mida), [['日ごとの売上', '担当ごと'], ['予約の入口ごと', 'メニューと商品']]);
+  for (let k = 1; k < 60; k++) for (const chu of [[], ['断り1'], ['断り1', '断り2']]) { // 終わりの所を1行ずつずらして全部見る
+    const q = d10(); q.fuda[0].gyo = G(Array.from({ length: k }, (_, i) => ['人' + i, 1, 100])); q.fuda[0].chu = chu; const ps = maiL(q);
+    assert.deepEqual(ps.flatMap((p) => gyoL(p, /^人/)).length, k); assert.equal(ps.flatMap((p) => gyoL(p, /^断り/)).length, chu.length);
+    for (const p of ps) { const saki = p.filter((r) => r.ji && !/ページ$/.test(r.ji)).at(-1); assert.notEqual(saki.size, 14, k + '人'); const kami = ps.find((r) => r.some((v) => v.ji === '断り1')); if (chu.length) assert.ok(kami.some((v) => v.ji === '人' + (k - 1))); }
+  }
 });
 t('6 字の幅が数でなければ止まる', () => { for (const v of [NaN, undefined, Infinity]) assert.throws(() => narabe(d10(), () => v), /字の幅/); });
 t('6 小さい棒は最低2pxで、丸みは棒からはみ出さない', () => { const o = mai(d10(), [['02', 1]]); o.fuda[0].gyo[0].yen = 1; const m = tadashii(narabe(o, haba)), a = hiBou(m).find((x) => x.h === 2), b = hyou(m)[0]; assert.equal(a.maru, 2); assert.deepEqual([b.w, b.maru], [2, 1]); });
@@ -68,7 +116,7 @@ const uru = (st, id, today) => { const lines = [{ src: 'menu', menuId: 'cut', qt
 const kaesu = (st, id, date, yen) => { const k = structuredClone(st); k.sales.find((s) => s.id === id).henkin = [{ nao: 0, date, time: 1000, hitoId: 'a', hitoName: '青木', wake: 'henpin', gyo: [{ ban: 0, yen }], kata: 'card', dare: 'tantou', hi: 'kaeshita' }]; return k; };
 t('2 月の途中は「16日まで」と16日ぶん・2月は28日ぶん・月末まで在れば何も付けない', () => {
   const st = uru(st0(), 'u1', '2027-03-03'), m = tadashii(gekkeiKami(st, '2027-03', '2027-03-16', haba)), hi = (k) => k.filter((o) => o.ji && o.y === 361.3);
-  assert.ok(aru(m, 'x　2027年3月（16日まで）')); assert.equal(hi(m).length, 16); assert.ok(aru(m, '—') && aru(m, '¥5,500') && aru(m, '1日'));
+  assert.ok(aru(m, 'x　2027年3月（16日まで）')); assert.equal(hi(m).length, 16); assert.equal(m.filter((o) => o.size === 17).length, 4); assert.ok(aru(m, '—') && aru(m, '¥5,500') && aru(m, '1日'));
   const f = tadashii(gekkeiKami(uru(st0(), 'u1', '2027-02-03'), '2027-02', '2027-03-16', haba)); assert.ok(aru(f, 'x　2027年2月')); assert.equal(hi(f).length, 28); assert.equal(+hiBou(f)[0].w.toFixed(1), 17.6);
   const y = m.filter((o) => o.y === 376.3); assert.deepEqual(y.slice(0, 7).map((o) => o.ji).join(''), '月火水木金土日'); assert.deepEqual(y.filter((o) => o.iro === '9A3B2C').map((o) => o.ji), ['日', '日']);
 });
@@ -79,5 +127,9 @@ t('4 会計の無い月は1文だけ・読めない会計はその断り・店�
   const st = uru(st0(), 'u1', '2027-03-03'); st.sales[0].total = 1; assert.deepEqual([gekkeiKami(st, '2027-03', '2027-03-16', haba)].map((r) => [r.ok, r.msg])[0], [false, '読めない会計があります。']);
   assert.ok(aru(tadashii(gekkeiKami(st0(''), '2027-02', '2027-03-16', haba)), '—　2027年2月'));
 });
-const HON = 13; if (n !== HON || all !== HON) process.exitCode = 1;
+t('B7 練習はどの紙にも1つ・先頭／本物は0／渡し忘れは止まる', () => {
+  const m = maiL(menu(42), true); assert.equal(m.length, 3); for (const p of m) { assert.equal(p.filter((o) => o.ji === '練習').length, 1); assert.deepEqual(p[0], { x: 397, y: 561, size: 200, futo: true, iro: 'F0EDE7', yose: 'c', ji: '練習', suke: true }); }
+  assert.ok(!maiL(menu(42)).flat().some((o) => o.ji === '練習' || o.suke)); for (const v of [undefined, null, 1]) assert.throws(() => narabeMoto(d10(), haba, v), /練習/); assert.throws(() => kamiMoto(st0(), '2027-03', '2027-03-16', haba), /練習/); assert.equal(kamiMoto(st0(), '2027-03', '2027-03-16', haba, true).mai[0][0].ji, '練習');
+});
+const HON = 19; if (n !== HON || all !== HON) process.exitCode = 1;
 console.log(`月次の紙 ${n}/${HON}`);
