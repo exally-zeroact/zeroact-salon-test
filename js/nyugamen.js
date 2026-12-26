@@ -1,0 +1,29 @@
+// カード・QRの入金の画面（定め＝docs/gekkei-d2a.md・絵27）。見るだけ＝何も保存しない。数は js/nyukin.js の nyukinHyou が出した物だけで、ここでは足し引きしない
+import { nyukinHyou } from './nyukin.js';
+import { tsukiYomu, tsukiZure } from './shukei.js';
+
+// 見る月。1日・1年の字、無い・読めない・今より先は、今月
+export const nyukinTsuki = (s, today) => { const m = tsukiYomu(s, today); return m.length === 7 ? m : today.slice(0, 7); };
+const md = (d) => +d.slice(5, 7) + '月' + +d.slice(8) + '日';
+const NA = { card: 'カード', qr: 'QR決済', cardqr: 'カード・QR決済' };
+const kikan = ({ kara, made }) => md(kara) + (kara === made ? '' : '〜' + (kara.slice(0, 7) === made.slice(0, 7) ? +made.slice(8) + '日' : md(made)));
+// 題。集計の売上と同じ額で、どの行も月の中から始まる時だけ「売上の分」と言い切る
+export const nyukinDai = (r, m) => +m.slice(5) + '月' + (!r.chigau && r.gyo.length && r.gyo.every((g) => g.kara >= m + '-01') ? 'の売上の分' : 'に終わる期間の分');
+
+export function makeNyugamen(x) {
+  const { esc, yen, btn, top } = x;
+  const hiku = (n) => (n < 0 ? '+' : '') + yen(n === 0 ? 0 : -n); // 手数料は引く額。入った額の方が多い時は＋
+  const gyo = (g, m, today) => {
+    const mada = g.id === null, nani = (v) => (mada ? '<span class="mut">まだ</span>' : v);
+    const shirushi = !mada ? '<b class="nksu">✓ 済み</b>' : g.made >= today ? `<span class="mut">${md(g.made)}まで</span>` : '';
+    return `<tr role="row"><th role="rowheader" scope="row">${NA[g.kata]}${g.ichibu ? '<small>残り</small>' : ''}</th><td role="cell" class="nkk">${kikan(g)}</td><td role="cell" data-n="売上">${yen(g.uri)}</td><td role="cell" data-n="手数料">${nani(hiku(g.tesu))}</td><td role="cell" data-n="入金された額">${nani(`<b>${yen(g.yen)}</b>`)}</td><td role="cell" data-n="入金日">${nani((g.date?.slice(0, 4) === m.slice(0, 4) ? '' : g.date?.slice(0, 4) + '年') + (g.date ? md(g.date) : ''))}</td><td role="cell" class="nks">${shirushi}</td></tr>`;
+  };
+  return { view: (R) => {
+    const today = x.today(), m = nyukinTsuki(R.m, today), kon = today.slice(0, 7), mae = tsukiZure(m, -1), r = nyukinHyou(x.S(), m, today);
+    const osenai = (j) => `<button type="button" class="b" disabled>${j}</button>`, na = `${m.slice(0, 4)}年${+m.slice(5)}月`;
+    const h = top('カード・QRの入金', `<span class="yj">${mae < '2000' ? osenai('‹') : btn('‹', 'nktsuki', { m: mae })}${m === kon ? osenai(na) : btn(na, 'nktsuki', { m: kon })}${m === kon ? osenai('›') : btn('›', 'nktsuki', { m: tsukiZure(m, 1) })}</span>`, 'sktop nkt');
+    if (!r.ok) return h + `<p class="err">${esc(r.msg)}</p>`;
+    return h + `<div class="stack"><section class="card sku nku">${[['売上', yen(r.uri)], ['手数料', hiku(r.tesu)], ['入金された額', yen(r.haitta)], ['まだの額', yen(r.mada)]].map(([k, v]) => `<div><p class="mut">${k}</p><b>${v}</b></div>`).join('')}${r.chigau ? '<p class="mut skno">集計の売上とは、期間と返金の日の数え方が違います。</p>' : ''}</section>
+<section class="card nkh"><h3>${nyukinDai(r, m)}</h3>${r.gyo.length ? `<table role="table"><thead role="rowgroup"><tr role="row">${['支払い', '期間', '売上', '手数料', '入金された額', '入金日'].map((n) => `<th role="columnheader" scope="col">${n}</th>`).join('')}<td role="cell"></td></tr></thead><tbody role="rowgroup">${r.gyo.map((g) => gyo(g, m, today)).join('')}</tbody></table>` : '<p class="mut">この月に終わる期間に、カードとQRの売上はありません。</p>'}</section></div>`;
+  } };
+}
