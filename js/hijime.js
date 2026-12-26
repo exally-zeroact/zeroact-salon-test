@@ -179,6 +179,7 @@ ${gyo('sa', '差額')}<div class="kg2 kr"><label for="hj-asu">明日のお釣り
   const A = {
     hjyame: () => { const t = ikita(); if (!t) return x.draw(); x.open({ k: 'hjyame', id: t.id, hi: t.date, d: { hito: '' } }); x.tomeru(800); },
     hjyameosu: () => { const p = x.P(); if (p.ask2) return yameru(p); p.err = ''; p.ask2 = true; x.draw(true); x.tomeru(800); },
+    hjhairu: () => { x.go('reji/shime'); x.tomeru(800); }, // レジの頭の入口。同じ所に出る「会計を直す」を2打目で押さない
     hjhi: ({ d }) => go(d), hjmodoru: () => go(H.hi), hjkesu: ({ d }) => { kesu(); go(d); },
     hjfu: ({ v }) => utta({ [v + 'Fu']: !ima.r.ran[v + 'Fu'] }),
     hjkata: ({ v }) => { const j = kataOsu(v); if (j.sumi === '') el('sumi').value = ''; utta(j); },

@@ -399,7 +399,7 @@ ${suru}<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao &&
     if (R.a && K && miru().s.pays.genkin > 0) return ban();
     if (R.a) { history.replaceState(null, '', '#reji/k'); R.a = false; R.k = true; } // 現金の無い会計では打てない
     if (R.k && K) return kaikei();
-    return top_('レジ', btn('会計を直す', 'knhairu') + btn('会計する', 'khajime', {}, 'k')) + `<div class="stack">${K ? `<section class="card now1"><h3>途中の会計</h3><div class="row f"><div class="g"><b>${meimei() || '—'}</b></div>${btn('続ける', 'ktsuzuku', {}, 'k')}</div></section>` : ''}${machiCard()}</div>`;
+    return top_('レジ', btn('日締め', 'hjhairu') + btn('会計を直す', 'knhairu') + btn('会計する', 'khajime', {}, 'k')) + `<div class="stack">${K ? `<section class="card now1"><h3>途中の会計</h3><div class="row f"><div class="g"><b>${meimei() || '—'}</b></div>${btn('続ける', 'ktsuzuku', {}, 'k')}</div></section>` : ''}${machiCard()}</div>`;
   };
 
   const KAESU = (s, mise) => { // mise＝店の情報が替わる窓（出し直す・戻す）。返金の控えの番号も替わる。直す窓では控えの中身は替わらない

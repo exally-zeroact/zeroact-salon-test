@@ -585,7 +585,10 @@ try {
     const oku = (kowai) => p.evaluate(([K, kowai]) => { const s = JSON.parse(localStorage.getItem(K)), sid = s.staff[0].id, u = (id, date, time, n, custName, o) => ({ id, type: 'uri', date, time, bookingId: null, custId: null, custName, staffId: sid, staffName: '青木', lines: [{ src: 'fee', menuId: null, kbn: 'sejutsu', name: 'カット', price: n, qty: 1, staffId: sid, staffName: '青木', rate: 10 }], total: n, tax: Math.floor(n * 10 / 110), pays: { genkin: 0, card: n, qr: 0, point: 0 }, azukari: null, otsuri: null, waribiki: 'wakeru', shop: null, ...o });
       s.sales = [u('h1', '2027-03-10', 660, 5500, '田辺 由佳'), u('h2', '2027-03-10', 600, 7700, 'あ'.repeat(30)), u('h3', '2027-03-11', 600, 4400, '')]; if (kowai) s.sales.push(u('h4', '2027-03-10', 600, 7700, '西村 結衣', { total: 3210 }), u('h5', null, 600, 1100, '')); localStorage.setItem(K, JSON.stringify(s)); }, [K, kowai]);
     const hi = p.locator('.top .yj .b').nth(1), ya = p.locator('.top .yj .b'), ken = () => p.locator('#kn-hi .row').count(), hito = async (t) => await hi.innerText() === t;
-    await p.goto(url + '#reji'); is(N + '入口', (await p.locator('.top .b').allInnerTexts()).join() === '会計を直す,会計する');
+    await p.goto(url + '#reji'); is(N + '入口', (await p.locator('.top .b').allInnerTexts()).join() === '日締め,会計を直す,会計する'); await hami('入口');
+    is(N + '入口の釦の字は1行', await p.locator('.top .b').evaluateAll((l) => l.every((b) => { const r = document.createRange(); r.selectNodeContents(b); return r.getClientRects().length === 1 && b.scrollWidth <= b.clientWidth; }))); if (shots) await p.screenshot({ path: shots + '/iriguchi-' + w + '.png' });
+    await p.getByRole('button', { name: '日締め', exact: true }).dblclick(); await p.locator('#hj').waitFor(); await p.waitForTimeout(850); is(N + '日締めへ入る・2度押しでも戻らない', (await p.evaluate(() => location.hash)).startsWith('#reji/shime') && (await ji('.top h2')).startsWith('日締め'), await p.evaluate(() => location.hash));
+    await p.goBack(); await p.getByRole('button', { name: '会計する', exact: true }).waitFor(); is(N + '日締めから戻る', await p.evaluate(() => location.hash) === '#reji');
     await oku(); const mae = await p.evaluate((K) => localStorage.getItem(K), K);
     await p.goto(url + '#reji/n/2027-03-10'); await p.reload(); await p.locator('#kn-hi').waitFor();
     is(N + '頭', (await ji('.top h2')).startsWith('会計を直す') && await hito('3月10日（水）') && await p.getByRole('button', { name: '‹ レジへ戻る', exact: true }).count() === 1, await ji('.top'));
@@ -1510,4 +1513,4 @@ try {
   { const [p, c] = await mk(390, 844); const f = p.locator('.now1 .rw').first(); is('まで は担当と同じ行', / まで$/.test((await f.locator('.g p').innerText()).trim())); const n = await f.locator('.g b').innerText(); await f.getByRole('button', { name: 'カルテ' }).click(); is('ホームからカルテへ', await p.getByRole('heading', { name: n }).isVisible()); await c.close(); }
   is('JSエラー0', !errs.length, errs.slice(0, 3).join(' | '));
 } catch (e) { bad++; console.log('✗ 途中で止まった ' + e.stack.split('\n').slice(0, 9).join('\n')); }
-await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 5650 ? 1 : 0);
+await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 5662 ? 1 : 0);
