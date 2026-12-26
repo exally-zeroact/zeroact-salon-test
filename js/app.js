@@ -206,7 +206,7 @@ PN.jowari = () => ['開店の準備を終わる', '<p>この札はもう出ま�
 const kasu = { S: () => S, P: () => P, today: () => today, now: () => now, yoko: () => yoko(), esc, btn, seg, sg, fl, inp, kane, tag, top_, uid, yen, who, stName, menus, custs, resHtml, toast: (t, ms) => toast(t, undefined, ms), dirty: () => dirty(), go: (h, rep) => go(h, rep), open: (p) => open(p), shut: () => shut(), draw: (k) => draw(k), run: (o, a) => run(o, a), tomeru: (ms) => tomeru(ms), kamiA4: (h) => kami(h, true), yominaosu: () => { try { S = store.load(today, now); return true; } catch { broken(); return false; } }, tokei: () => { ({ today, now } = clock()); return today; }, kaeji: (t, v) => kaeji(t, v) };
 const reji = makeReji(kasu), hj = makeShime(kasu), ds = makeDashiire({ ...kasu, hiraku: () => hj.hiraku() }), ug = makeUgoki({ ...kasu, hiraku: () => hj.hiraku() });
 const kamiDasu = makeOkuru({ S: () => S, today: () => clock().today, renshu: RENSHU, ikiru: () => !kowareta && !hanare(), draw: () => { const y = scrollY; draw(true); scrollTo(0, y); }, esc, btn }); // 月次集計の紙を作って渡す（定め＝docs/gekkei-b3c.md）
-const sk = makeShukei({ kami: kamiDasu, S: () => S, today: () => today, esc, yen, btn, top: top_, yasumi: closed, tsugi: (id) => !!nextOf({ id }) }); V.shukei = () => sk.view(R);
+const sk = makeShukei({ kami: kamiDasu, S: () => S, today: () => today, esc, yen, btn, seg, top: top_, yasumi: closed, tsugi: (id) => !!nextOf({ id }) }); V.shukei = () => sk.view(R);
 V.reji = () => (R.s ? hj.view(R.s) : reji.view(R)); Object.assign(PN, reji.PN, ds.PN, hj.PN, ug.PN);
 
 /* 描く */
@@ -261,8 +261,12 @@ const shut = () => { if (['kkyaku', 'kshin', 'ktan'].includes(P?.k)) tomeru(800)
 let sute = false, suteT; const tomeru = (ms) => { clearTimeout(suteT); sute = ms > 0; if (sute) suteT = setTimeout(() => { sute = false; }, ms); };
 // 窓を閉じた押しと同じ所（24px 以内）の2打目は、窓の下にあった物（カレンダーの空きなど）を押させない。別の所はすぐ押せる
 let oshi = null, ato = null, atoT; const soko = () => { ato = oshi; clearTimeout(atoT); atoT = setTimeout(() => { ato = null; }, 800); };
+// 集計の見出しの釦を押した後、同じ所の2打目が別の物に当たったら捨てる。字が同じ釦（‹ を続けて押す）は通す（定め＝docs/gekkei-c1m.md）
+let mida = null; const midaJi = (e) => e.target.closest?.('.sktop button')?.textContent ?? '';
+const midaChigau = (e) => !!mida && e.detail > 0 && e.timeStamp - mida.t < 800 && Math.hypot(e.clientX - mida.x, e.clientY - mida.y) <= 24 && midaJi(e) !== mida.ji;
 addEventListener('click', (e) => {
-  if (sute || (ato && e.detail && Math.hypot(e.clientX - ato.x, e.clientY - ato.y) <= 24)) { e.preventDefault(); e.stopPropagation(); return; }
+  if (midaChigau(e) || sute || (ato && e.detail && Math.hypot(e.clientX - ato.x, e.clientY - ato.y) <= 24)) { e.preventDefault(); e.stopPropagation(); return; }
+  const ji = midaJi(e); mida = ji && e.detail ? { x: e.clientX, y: e.clientY, t: e.timeStamp, ji } : null;
   ato = null; // 別の所を押したら、もう2打目ではない
   oshi = e.detail ? { x: e.clientX, y: e.clientY } : null; // 0＝キーボードや読み上げの押し（場所が無い）
 }, true);
@@ -317,7 +321,7 @@ const stat = async (id, v, msg) => { const o = S.bookings.find((b) => b.id === i
 const A = {
   nav: (x) => go(x.v), miru: (x) => { if (osareta === x.v) return; shirushi(x.v); deteru = deteru === x.v ? '' : x.v; kaeru(); },
   goday: (x) => go('cal/day/' + x.d), cal: (x) => go(`cal/${R.m}/${x.d}`, true), mode: (x) => go(`cal/${x.v}/${R.d}`, true), who: (x) => { ui.st = x.v; draw(); }, sm: (x) => go('set/staff/' + x.d, true), stab: (x) => go('set/' + x.v, true),
-  sktsuki: (x) => go('shukei/' + x.m), skpdf: () => kamiDasu.tsukuru(R.m), skokuru: () => kamiDasu.okuru(), skhozon: () => kamiDasu.hozon(), skkesu: () => kamiDasu.tojiru(), sort: (x) => { ui.sort = x.v; draw(); }, krow: (x) => { ui.row = ui.row === x.v ? '' : x.v; draw(); }, qclr: () => { ui.q = ''; draw(); $('#q').focus(); }, cust: (x) => { if (dirty()) { P.leave = true; draw(true); } else go('kar/' + x.id); },
+  sktsuki: (x) => go('shukei/' + x.m), skmode: (x) => go('shukei/' + x.v), skpdf: () => kamiDasu.tsukuru(R.m), skokuru: () => kamiDasu.okuru(), skhozon: () => kamiDasu.hozon(), skkesu: () => kamiDasu.tojiru(), sort: (x) => { ui.sort = x.v; draw(); }, krow: (x) => { ui.row = ui.row === x.v ? '' : x.v; draw(); }, qclr: () => { ui.q = ''; draw(); $('#q').focus(); }, cust: (x) => { if (dirty()) { P.leave = true; draw(true); } else go('kar/' + x.id); },
   new: (x) => { const d = isDate(x.d) ? x.d : today; let s = x.t ? +x.t : null; if (s === null) { const [a, z] = range(), n = Math.ceil(now / STEP) * STEP; s = d === today && n >= a && n < z ? n : a; } open(newBk({ date: d, start: s, staffId: x.s ?? null, custId: x.c ?? null })); },
   open: (x) => { const b = S.bookings.find((y) => y.id === x.id); if (!b) return toast('この予約は見つかりません。'); if (dirty()) { P.leave = true; return draw(true); } open({ k: 'bk', d: { ...b, kind: b.kind, title: b.title ?? '', q: '', mode: 'find' } }); },
   stat: (x) => stat(x.id, x.v, x.v === 'kita' ? '来店にしました' : '来なかったにしました'),

@@ -15,3 +15,9 @@ export function hitoKazu(st, a, z, today, tsugi) {
   const l = [...m].filter(([, o]) => o.naka), hajime = l.filter(([id, o]) => { const h = rt(id).hajime; return o.ichi >= a && !(h && h < o.hi); }).length;
   return { nin: l.length + nanashi, nanashi, hajime, nikai: l.length - hajime, tsugi: l.filter(([id]) => tsugi(id)).length };
 }
+
+// その日に、会計の後で予約に名前を付けた会計が在るか。日締めの紙（hikami.js の ninzu）は会計の custId だけを見るので、人数が違い得る
+export function nochiNa(st, d) {
+  const yo = new Map(st.bookings.map((b) => [b.id, b]));
+  return st.sales.some((s) => s.date === d && !s.custId && !!yo.get(s.bookingId)?.custId);
+}

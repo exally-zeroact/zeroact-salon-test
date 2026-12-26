@@ -172,6 +172,12 @@ html.ren{scroll-padding-top:60px}@media(min-width:900px){html.ren nav{top:52px;h
 @media(max-width:599px){.sku{gap:12px 16px}.sku>div{flex:0 0 calc(50% - 8px);min-width:max-content}.sku>div:first-child{flex-basis:100%}}
 @media(max-width:1099px){.skf{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:319px){nav{padding-left:0;padding-right:0}nav a{font-size:11px}.sku b{font-size:26px}}
+/* 集計の切り替え（定め＝docs/gekkei-c1m.md）。段は幅だけで決める＝日を送っても、PDF を作る間も動かない */
+.sktop h2{white-space:nowrap}.sktop button{touch-action:manipulation}.skno{flex:0 0 100%;text-wrap:balance}
+@media(max-width:1279px){.sktop h2{width:100%}.sktop h2 .yj{margin-left:auto}.sktop .skse{order:1;margin-right:auto}.sktop>.mut{order:2}.sktop>.skpdf{order:3}}
+@media(max-width:599px){.sktop h2 .yj,.sktop .skse{flex:0 0 100%;margin-right:0}.sktop h2 .yj{justify-content:flex-end}}
+@media(min-width:1280px){.sktop h2{display:grid;grid-template-columns:minmax(6.2em,max-content) auto}.sktop.skh1 h2{grid-template-columns:minmax(12em,max-content) auto}.sktop .skpdf.skpdf{width:176px;min-width:0;padding:0 4px}.sktop:not(.skpa) .skse{margin-right:188px}}
+html:has(.sktop){scrollbar-gutter:stable}@media(min-width:600px){.sktop .seg button{padding:0 14px}}
 /* 月次集計の紙（定め＝docs/gekkei-b3c.md） */
-.skpdf[disabled]{min-width:10.5em;font-variant-numeric:tabular-nums}@media(max-width:899px){.skpdf{margin-left:auto}}
+.skpdf[disabled]{min-width:10.5em;font-variant-numeric:tabular-nums}@media(max-width:599px){.skpdf{margin-left:auto}}
 .skk{margin-bottom:16px}.skk p{overflow-wrap:anywhere;margin-bottom:10px}.skkb{display:flex;flex-wrap:wrap;gap:12px}
