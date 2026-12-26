@@ -1171,7 +1171,14 @@ try {
     await o.utsu('kazoe', '777'); await o.p.goto(url + '#reji/shime'); await o.p.reload(); await ko('番地なしで開き直す', [await o.ban(), await o.v('kazoe'), await ya()], ['#reji/shime/' + D14, '¥777', [false, true]]);
     const n0 = await o.p.evaluate(() => history.length); await o.E('ato').click(); await ko('別の日は1行', [await o.zen(), await o.ban(), await o.p.locator('[data-hj],[data-a=hjshime]').count(), await ya(), await o.p.evaluate(() => history.length) === n0], ['3月14日の日締めを打ちかけています。 3月14日に戻る 消して3月15日を打つ', '#reji/shime/' + D15, 0, [true, false], true]);
     if (shots) await o.p.screenshot({ path: shots + '/utsu-' + w + '-別の日.png' }); is(N + '別の日・はみ出し', !(await o.p.evaluate(look)).length);
-    await o.osu('3月14日に戻る'); await ko('戻る', [await o.ban(), await o.v('kazoe')], ['#reji/shime/' + D14, '¥777']); await o.E('ato').click(); await o.osu('消して3月15日を打つ'); await ko('消して打つ', [await o.ban(), await o.v('kazoe'), await o.H(), await ya(), await o.j('ue'), await o.mi('tanbun')], ['#reji/shime/' + D15, '', null, [true, false], '3月14日までの分は数えていません。入れる時は、数え始めた日を変えてください。', false]); await o.utsu('kara', D14); await ko('2日分', [await o.j('tanbun'), await o.mi('ue'), await o.j('aru')], ['3月14日の分も入っています。端末も合わせた合計を打ってください。', false, '—']); await o.c.close();
+    await o.osu('3月14日に戻る'); await ko('戻る', [await o.ban(), await o.v('kazoe')], ['#reji/shime/' + D14, '¥777']); await o.E('ato').click(); await o.osu('消して3月15日を打つ'); await ko('消して打つ', [await o.ban(), await o.v('kazoe'), await o.H(), await ya(), await o.j('ue'), await o.mi('tanbun')], ['#reji/shime/' + D15, '', null, [true, false], '3月14日までの分は数えていません。入れる時は、数え始めた日を変えてください。', false]); await o.utsu('kara', D14); await ko('2日分', [await o.mi('tanbun'), await o.j('genbun'), await o.mi('ue'), await o.j('aru')], [false, '3月14日の分も入っています。', false, '—']);
+    // ほかの日の分は、お金の種類に合わせる（定め＝docs/regi-4d3.md）
+    await o.hoka([GEN('u8', 1000, D14, 'card')]); await ko('カードの日も', [await o.j('tanbun'), await o.j('genbun')], ['3月14日の分も入っています。端末も合わせた合計を打ってください。', '3月14日の分も入っています。']); await o.c.close();
+    for (const [kata, tb, gb] of [['point', null, null], ['card', '3月14日の分も入っています。', null], ['genkin', null, '3月14日の分も入っています。']]) {
+      const mi = async () => [await o.p.locator('#hj-tanbun:visible').count() ? await o.j('tanbun') : null, await o.p.locator('#hj-genbun:visible').count() ? await o.j('genbun') : null];
+      o = await utsuMae(w, h, [SHIME('s1', { date: D13, kara: D13, moto: 50000 }), GEN('u1', 1000, D14, kata), GEN('u2', 500, D15)], D15, D15); await ko('4d3 打つ ' + kata, await mi(), [tb && tb + '端末も合わせた合計を打ってください。', gb]);
+      await o.hoka([SHIME('s2', { date: D15 })], D15); await ko('4d3 締めた ' + kata, [await o.sumi(), ...await mi()], ['3月15日を締めてあります。', tb, gb]); is(N + '4d3 はみ出し ' + kata, !(await o.p.evaluate(look)).length); if (shots && gb) await o.p.screenshot({ path: shots + '/utsu-' + w + '-4d3.png', fullPage: true }); await o.c.close();
+    }
     // 日を越えて開く
     o = await utsuMae(w, h, K1, D14); await o.utsu('kazoe', '777'); await o.fun(D15, '00:10'); await ko('開いたままの日越え', [await o.ban(), await o.v('kazoe'), await o.mi('ue'), await o.p.getByRole('button', { name: SHIMERU3 }).count()], ['#reji/shime/' + D14, '¥777', false, 1]);
     await o.p.reload(); await ko('日を越えて開く', [await o.j('ue'), await o.v('kazoe')], ['3月14日に打ちかけた物です。 初めから打つ', '¥777']); await o.osu('初めから打つ'); await ko('初めから打つ', [await o.ban(), await o.v('kazoe'), await o.H(), await o.mi('ue')], ['#reji/shime/' + D14, '', null, false]);
@@ -1552,4 +1559,4 @@ try {
   { const [p, c] = await mk(390, 844); const f = p.locator('.now1 .rw').first(); is('まで は担当と同じ行', / まで$/.test((await f.locator('.g p').innerText()).trim())); const n = await f.locator('.g b').innerText(); await f.getByRole('button', { name: 'カルテ' }).click(); is('ホームからカルテへ', await p.getByRole('heading', { name: n }).isVisible()); await c.close(); }
   is('JSエラー0', !errs.length, errs.slice(0, 3).join(' | '));
 } catch (e) { bad++; console.log('✗ 途中で止まった ' + e.stack.split('\n').slice(0, 9).join('\n')); }
-await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 5702 ? 1 : 0);
+await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 5722 ? 1 : 0);

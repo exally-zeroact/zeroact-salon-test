@@ -166,6 +166,13 @@ export function ugokiGyo(st, ban, kara) {
     ...e.gyo.map((r) => ({ nani: 'tsu', id: r.id, smn: r.smn, date: r.date, time: null, na: r.na, mise: r.mise, kind: r.kind, ireta: r.iretaDate, pays: { genkin: r.kind === 'ireru' ? r.yen : -r.yen } }))].filter((g) => Object.keys(g.pays).length);
   return { ok: true, gyo: gyo.map((g, i) => [g, i]).sort(([a, i], [b, j]) => (a.date === b.date ? (b.time ?? -1) - (a.time ?? -1) || j - i : a.date < b.date ? 1 : -1)).map(([g]) => g) };
 }
+// 締める日でない日の内、カードか QR が動いた日（tan）と現金が動いた日（gen）。出し入れは入れない。k＝shimeKazu の答え。k.hoka はポイントだけの日も入るので、画面の字には使わない（定め＝docs/regi-4d3.md）
+export function hokaHi(st, ban, k) {
+  const g = ugokiGyo(st, ban, k.kara);
+  if (!g.ok) return { tan: k.hoka, gen: k.hoka };
+  const hi = (f) => [...new Set(g.gyo.filter((r) => r.nani !== 'tsu' && r.date !== k.date && f(r.pays)).map((r) => r.date))].sort();
+  return { tan: hi((p) => p.card || p.qr), gen: hi((p) => p.genkin) };
+}
 const kazuDake = (k) => { if (!k || typeof k !== 'object') return null; const { mae, niju, ...v } = k; return v; }; // 気づかせる一覧は、数が変わったかの比べに入れない
 // 出し入れの行の smn は比べない（締め直した日の行は、外して移すと smn だけ変わる）。写しに残す形（kazuDake）と記録の行は変えない
 const smnNuki = (k) => { const v = kazuDake(k); return Array.isArray(v?.gyo) ? { ...v, gyo: v.gyo.map((r) => (r ? { ...r, smn: undefined } : r)) } : v; };
