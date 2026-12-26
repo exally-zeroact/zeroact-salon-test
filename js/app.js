@@ -204,7 +204,7 @@ PN.jowari = () => ['開店の準備を終わる', '<p>この札はもう出ま�
 
 const kasu = { S: () => S, P: () => P, today: () => today, now: () => now, yoko: () => yoko(), esc, btn, seg, sg, fl, inp, kane, tag, top_, uid, yen, who, stName, menus, custs, resHtml, toast: (t, ms) => toast(t, undefined, ms), dirty: () => dirty(), go: (h, rep) => go(h, rep), open: (p) => open(p), shut: () => shut(), draw: (k) => draw(k), run: (o, a) => run(o, a), tomeru: (ms) => tomeru(ms), kamiA4: (h) => kami(h, true), yominaosu: () => { try { S = store.load(today, now); return true; } catch { broken(); return false; } }, tokei: () => { ({ today, now } = clock()); return today; }, kaeji: (t, v) => kaeji(t, v) };
 const reji = makeReji(kasu), hj = makeShime(kasu), ds = makeDashiire({ ...kasu, hiraku: () => hj.hiraku() }), ug = makeUgoki({ ...kasu, hiraku: () => hj.hiraku() });
-const sk = makeShukei({ S: () => S, today: () => today, esc, yen, btn, top: top_ }); V.shukei = () => sk.view(R);
+const sk = makeShukei({ S: () => S, today: () => today, esc, yen, btn, top: top_, yasumi: closed }); V.shukei = () => sk.view(R);
 V.reji = () => (R.s ? hj.view(R.s) : reji.view(R)); Object.assign(PN, reji.PN, ds.PN, hj.PN, ug.PN);
 
 /* 描く */

@@ -1,6 +1,7 @@
 // 月次集計のお金の画面（定め＝docs/gekkei-a.md・絵7）。読むだけ＝ここからは何も保存しない。数は js/regi.js の tsukiMatome が出した物だけを使う
 import { tsukiMatome } from './regi.js';
 import { addDays } from './ops.js';
+import { hibou, hibouFuda } from './hibou.js';
 
 const KATA = [['genkin', '現金'], ['card', 'カード'], ['qr', 'QR決済'], ['point', 'ポイント']];
 // 月の字を読む。無い・読めない・今月より先は、今月に置き換える
@@ -21,7 +22,7 @@ export function gekkei(st, m, today) {
   const i = t.iri, iri = i && [{ na: 'LINE', itsumo: true, ...i.LINE }, { na: 'ホットペッパー', itsumo: true, ...i.HPB }, { na: '電話・店頭', itsumo: true, yen: i.TEL.yen + i.TEN.yen, count: i.TEL.count + i.TEN.count }, { na: '予約なし', ...i.nashi }];
   const kata = t.kata && KATA.map(([k, na]) => ({ na, itsumo: k !== 'point', ...t.kata[k] })), kn = kata ? wa(t.kata) : t.count;
   const chu = kn === t.count ? [] : [...(kn > t.count - t.zero ? [WAKE] : []), ...(t.zero ? [`0円の会計 ${t.zero}件は入っていません`] : [])];
-  return { ok: true, a, z, total: t.total, hiSu: Object.values(t.hi).filter((g) => g.count > 0).length,
+  return { ok: true, a, z, hi: t.hi, total: t.total, hiSu: Object.values(t.hi).filter((g) => g.count > 0).length,
     fuda: [['担当ごと', tan, tan && wa(t.tantou) > t.count ? [WAKE] : []], ['予約の入口ごと', iri, []], ['支払いごと', kata, chu]].map(([na, l, c]) => ({ na, gyo: l && fuda(l), chu: c })) };
 }
 
@@ -33,6 +34,7 @@ export function makeShukei(x) {
     const h = top(`${m.slice(0, 4)}年${+m.slice(5)}月<span class="yj">${btn('‹', 'sktsuki', { m: tsukiZure(m, -1) })}${btn('今月', 'sktsuki', { m: kon })}${saki ? '<button type="button" class="b" disabled>›</button>' : btn('›', 'sktsuki', { m: tsukiZure(m, 1) })}</span>`, saki ? `<span class="mut">${+today.slice(8)}日まで</span>` : '');
     if (!r.ok) return h + `<p class="err">${esc(r.msg)}</p>`;
     return h + `<div class="stack"><section class="card sku"><div><p class="mut">売上（税込）</p><b>${yen(r.total)}</b></div><div><p class="mut">営業した日</p><b>${r.hiSu}<small>日</small></b></div></section>
+${hibouFuda(hibou(r.hi, r.a, r.z, x.yasumi), yen)}
 <div class="skf">${r.fuda.map((f) => `<section class="card"><h3>${f.na}</h3>${f.gyo ? f.gyo.map(gyo).join('') + f.chu.map((c) => `<p class="mut">${c}</p>`).join('') : '<p class="err">内訳を出せませんでした</p>'}</section>`).join('')}</div></div>`;
   } };
 }

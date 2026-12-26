@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { tsukiMatome, tsukiKei, hiKata, hiTantou, goukei } from '../js/regi.js';
 import { apply, addDays } from '../js/ops.js';
 import { gekkei, tsukiYomu, tsukiZure, hani } from '../js/shukei.js';
+import { hibou, hibouFuda } from '../js/hibou.js';
 let n = 0, all = 0; const t = (name, f) => { all++; try { f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const base = (wari = 'wakeru') => ({ v: 1, shop: { name: 'x', open: 600, close: 1200, closedDow: [2], waitDouble: true, waribiki: wari }, staff: ['a', 'b'].map((id) => ({ id, name: id === 'a' ? '青木' : '佐伯', start: 600, end: 1200, offDow: [] })),
   menus: [{ id: 'cut', name: 'カット', price: 5500, min: 60, kbn: 'sejutsu' }, { id: 'ho', name: 'ヘアオイル', price: 3300, min: 0, kbn: 'shohin' }], customers: [], bookings: [], shifts: {}, sales: [], shime: [] });
@@ -80,5 +81,17 @@ t('画面7 月の字と範囲', () => {
   let m = '2027-01'; const l = []; for (let i = 0; i < 24; i++) { assert.equal(tsukiZure(tsukiZure(m, 1), -1), m); l.push(m); m = tsukiZure(m, 1); } assert.deepEqual([m, new Set(l).size, tsukiZure('2027-01', -1)], ['2029-01', 24, '2026-12']);
 });
 t('画面8 読めない返金が1件でも在れば、数を返さない', () => { const st = uru(base(), 'u1', '2027-03-03', [CUT()]); st.sales[0].henkin = 5; const r = gekkei(st, '2027-04', '2027-04-30'); assert.deepEqual([r.ok, r.msg, r.total, r.fuda], [false, '読めない返金があります。', undefined, undefined]); });
-if (n !== 20 || all !== 20) process.exitCode = 1;
-console.log(`月次集計 ${n}/20`);
+// 日ごとの棒（定め＝docs/gekkei-a3.md）。o＝{日:[額,件数]}
+const hb = (o, a = '2027-01-01', z = '2027-01-31', yasumi = () => false) => hibou(Object.fromEntries(Object.entries(o).map(([d, [yen, count]]) => [a.slice(0, 8) + d.padStart(2, '0'), { yen, count }])), a, z, yasumi), Y = (v) => (v < 0 ? '−' : '') + '¥' + Math.abs(v).toLocaleString('ja-JP'), ji = (r, k) => r.hi.slice(0, k).map((x) => x.ji), koi = (r) => r.hi.flatMap((x, i) => (x.koi ? [i + 1] : [])), J = (d) => '2027-01-' + d;
+t('棒1 千円に丸める字・棒の高さ・マイナスの日', () => { const r = hb({ 1: [10000, 1], 2: [2000, 1], 3: [-3000, 1], 4: [500, 1], 5: [499, 1], 6: [1500, 1], 7: [-499, 0], 8: [-500, 0], 9: [-1500, 0] });
+  assert.deepEqual([ji(r, 10), r.tani, r.hi.length], [['10', '2', '−3', '1', '0', '2', '0', '−1', '−2', '0'], '千円', 31]); assert.deepEqual(r.hi.slice(0, 10).map((x) => Math.round(x.bou * 100) / 100), [100, 20, 0, 5, 4.99, 15, 0, 0, 0, 0]);
+  assert.deepEqual([r.ue, r.mai, koi(r)], [{ d: J('01'), yen: 10000 }, [{ d: J('03'), yen: -3000 }, { d: J('07'), yen: -499 }, { d: J('08'), yen: -500 }, { d: J('09'), yen: -1500 }], [1]]); });
+t('棒2 1,000円に届かない月は円のまま', () => { const r = hb({ 2: [300, 1], 3: [-999, 0] }); assert.deepEqual([r.tani, ji(r, 3), r.hi[1].bou], ['円', ['0', '300', '−999'], 100]); assert.equal(hb({ 2: [300, 1], 3: [-1000, 0] }).tani, '千円'); });
+t('棒3 全部0以下の月・同じ最高額の2日', () => { const r = hb({ 1: [0, 1], 2: [-5000, 0] }); assert.deepEqual([r.kara, r.ue, koi(r), r.hi.some((x) => x.bou)], [false, null, [], false]); const q = hb({ 4: [7000, 1], 9: [7000, 1] }); assert.deepEqual([koi(q), q.ue.d, q.hi[8].bou], [[4], J('04'), 100]); });
+t('棒4 休みの印は、額も会計も無い日だけ', () => { const r = hb({ 2: [5000, 1], 9: [0, 1] }, J('01'), J('16'), (d) => ['02', '09', '16'].includes(d.slice(8))); assert.deepEqual([r.hi[1].ji, r.hi[8].ji, r.hi[15].ji, r.hi[14].ji], ['5', '0', '休', '0']); assert.deepEqual(r.hi.map((x) => x.yasumi).filter(Boolean).length, 1); });
+t('棒5 広い形に変わる幅', () => { const M = { 1: [123000, 1] }; assert.equal(hb(M).sakai, 750); assert.equal(hb({ ...M, 2: [-123000, 0] }).sakai, 1100); assert.equal(hb({ 1: [100000000, 1] }).sakai, 0); assert.equal(hb({ 1: [10000, 1] }).sakai, 600); assert.equal(hb(M, '2027-02-01', '2027-02-28').sakai, 650); assert.equal(hb(M, J('01'), J('01')).sakai, 600); });
+t('棒6 会計の無い月は1文だけ', () => { const r = hb({}, J('01'), J('31'), () => true), h = hibouFuda(r, Y); assert.deepEqual([r, h.includes('この月の会計はまだありません'), h.includes('hbd')], [{ kara: true }, true, false]); assert.deepEqual(hb({ 3: [0, 0] }), { kara: true }); });
+t('棒7 字の行は1円まで', () => { const h = hibouFuda(hb({ 3: [-3000, 1], 4: [-5000, 0], 10: [123200, 2] }), Y).replaceAll(/<wbr>|<span class="nb">|<\/span>/g, ''); assert.ok(h.includes('<p class="mut">一番高い日 10日 ¥123,200</p>'), h); assert.ok(h.includes('<p class="mut">売上より返金が多い日 3日 −¥3,000・4日 −¥5,000</p>'), h); const k = hibouFuda(hb({ 3: [-3000, 1] }), Y); assert.ok(!k.includes('一番高い日')); assert.ok(!hibouFuda(hb({ 3: [3000, 1] }), Y).includes('返金が多い')); });
+t('棒8 画面の部品から：12,000円売って10,000円返した日', () => { const k = kaesu(uru(base(), 'u1', '2027-03-03', [{ src: 'fee', kbn: 'sejutsu', name: 'カット', qty: 1, staffId: 'a', price: 12000 }]), 'u1', '2027-03-03', 10000), r = gekkei(k, '2027-03', '2027-03-04'), b = hibou(r.hi, r.a, r.z, () => false); assert.deepEqual([ji(b, 4), b.mai, b.ue], [['0', '0', '2', '0'], [], { d: '2027-03-03', yen: 2000 }]); });
+if (n !== 28 || all !== 28) process.exitCode = 1;
+console.log(`月次集計 ${n}/28`);
