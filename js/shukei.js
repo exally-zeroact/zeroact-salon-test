@@ -40,6 +40,7 @@ export function gekkei(st, m, today) {
   const kata = t.kata && KATA.map(([k, na]) => ({ na, itsumo: k !== 'point', ...t.kata[k] })), kn = kata ? wa(t.kata) : t.count;
   const chu = kn === t.count ? [] : [...(kn > t.count - t.zero ? [WAKE] : []), ...(t.zero ? [`0円の会計 ${t.zero}件は入っていません`] : [])];
   return { ok: true, a, z, hi: t.hi, total: t.total, hiSu: Object.values(t.hi).filter((g) => g.count > 0).length,
+    menu: t.menu,
     fuda: [['担当ごと', tan, tan && wa(t.tantou) > t.count ? [WAKE] : []], ['予約の入口ごと', iri, []], ['支払いごと', kata, chu]].map(([na, l, c]) => ({ na, gyo: l && fuda(l), chu: c })) };
 }
 
