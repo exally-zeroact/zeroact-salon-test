@@ -1255,6 +1255,20 @@ try {
       await tap(p, '閉じる'); await p.waitForTimeout(850); if (await a.mado()) { await tap(p, '保存しないで閉じる'); await p.waitForTimeout(850); } await ko(n + '閉じると今の数', [await a.mado(), await o.j('aru')], [0, '¥50,000']); await o.c.close();
     }
   };
+  // 読めない画面が、古い数の画面に戻らない（定め＝docs/yomenai-gamen.md。頭の数字は期待値の番号）
+  const yomenai = async (w, h) => {
+    const N = '読めない画面 ' + w + ' ', K = 'salon-touch-1', ko = async (n, x, y) => is(N + n, eq(x, y), JSON.stringify(x)), kaku = (q, v) => q.evaluate(([K, v]) => localStorage.setItem(K, v), [K, v]);
+    const ji = async (p) => { const t = await p.locator('#app').innerText(); return [t.includes('中身を読めませんでした'), /日締め|¥/.test(t), await p.evaluate((K) => localStorage.getItem(K), K)]; }, DAME = [true, false, '{'];
+    let o = await utsuMae(w, h, K1, D14), p = o.p; const moto = await p.evaluate((K) => localStorage.getItem(K), K);
+    await o.utsu('kazoe', '777'); await kaku(p, '{'); await o.osu('今日を締める'); await p.locator('#rs').waitFor(); await ko('1 押した直後', await ji(p), DAME); await o.fun(D14, '23:50'); await ko('1 61秒後', await ji(p), DAME);
+    const q = await o.c.newPage(); await q.goto(url); await kaku(q, '{ '); await kaku(q, '{'); await p.waitForTimeout(150); await ko('6 また読めない中身が来た', await ji(p), DAME);
+    await p.evaluate(() => addEventListener('beforeunload', () => sessionStorage.setItem('t-rs', document.querySelectorAll('#rs').length))); const ima = JSON.parse(moto); ima.tsukai[0].yen = 3000; await kaku(q, JSON.stringify(ima)); await o.E('kazoe').waitFor();
+    await ko('3 読み直す間、消す釦は無い', await p.evaluate(() => sessionStorage.getItem('t-rs')), '0'); await ko('3 直ると今の数で出る', [await o.v('kazoe'), (await o.j('gyo')).includes('使ったお金 −¥3,000')], ['¥777', true]); await o.c.close();
+    o = await utsuMae(w, h, K1, D14); p = o.p; await p.goto(url + '#reji'); await p.goto(url + '#reji/shime/' + D14); await o.E('kazoe').waitFor(); await kaku(p, '{'); await o.osu('今日を締める'); await p.locator('#rs').waitFor(); await p.goBack(); await p.waitForTimeout(150); await ko('2 戻る', await ji(p), DAME);
+    await p.reload(); await p.locator('#rs').waitFor(); await ko('4 初めから読めない・61秒後', [await o.fun(D14, '23:50').then(() => '', (e) => e.message.split('\n')[0]), ...await ji(p)], ['', ...DAME]); { const q = await o.c.newPage(); await q.goto(url); await kaku(q, moto); await p.locator('nav').waitFor(); await ko('4 直ると出る', (await ji(p))[0], false); } await o.c.close();
+    const [b, c] = await mk(w, h); await b.goto(url + '#cal/day/2027-03-20'); await b.locator('.ev').first().click(); await b.waitForTimeout(850); await tap(b, '予約を取り消す'); await b.waitForTimeout(850); await tap(b, '本当に取り消す'); const undo = b.locator('.toast button'); await undo.waitFor();
+    { const q = await c.newPage(); await q.goto(url); await kaku(q, '{'); await b.locator('#rs').waitFor(); await b.waitForTimeout(850); await undo.click(); await b.waitForTimeout(300); await ko('5 元に戻す', await ji(b), DAME); } await c.close();
+  };
   // 予約の窓で日付を打つ間、欄を作り直さない（定め＝docs/yoyaku-hizuke.md。頭の数字は期待値の番号）
   async function bkHizuke(w, h) {
     const [p, c] = await mk(w, h), N = `${w} 予約の日付 `, K = 'salon-touch-1', HI = '2027-03-20', ko = async (n, a, b) => is(N + n, eq(a, b), JSON.stringify(a));
@@ -1392,6 +1406,7 @@ try {
     ...kumi('sore', ...[[280, 653], [390, 844], [1366, 1000]].map((v) => () => sore(...v))),
     ...kumi('hizuke', ...[[280, 653], [390, 844], [1366, 1000]].map((v) => () => hizuke(...v))),
     ...kumi('dsutsu', ...habaE(FU2, dsUtsu)),
+    ...kumi('yomenai', ...habaE(FU2, yomenai)),
     ...kumi('bkhi', ...habaE([[280, 653], [390, 844], [1366, 1000]], bkHizuke)),
     ...kumi('bunke', ...[[280, 653], [390, 844], [1366, 1000]].map((v) => () => bunke(...v))),
     ...kumi('kaisu', ...[[280, 653], [390, 844], [1366, 1000]].map((v) => () => kaisu(...v))),
@@ -1406,4 +1421,4 @@ try {
   { const [p, c] = await mk(390, 844); const f = p.locator('.now1 .rw').first(); is('まで は担当と同じ行', / まで$/.test((await f.locator('.g p').innerText()).trim())); const n = await f.locator('.g b').innerText(); await f.getByRole('button', { name: 'カルテ' }).click(); is('ホームからカルテへ', await p.getByRole('heading', { name: n }).isVisible()); await c.close(); }
   is('JSエラー0', !errs.length, errs.slice(0, 3).join(' | '));
 } catch (e) { bad++; console.log('✗ 途中で止まった ' + e.stack.split('\n').slice(0, 9).join('\n')); }
-await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 5442 ? 1 : 0);
+await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 5460 ? 1 : 0);
