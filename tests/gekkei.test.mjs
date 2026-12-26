@@ -1,0 +1,56 @@
+// 月次集計のお金の数（定め＝docs/gekkei-a.md）。手で書いた期待値と、既存の日ごとの関数との突き合わせ
+import assert from 'node:assert/strict';
+import { tsukiMatome, tsukiKei, hiKata, hiTantou, goukei } from '../js/regi.js';
+import { apply, addDays } from '../js/ops.js';
+let n = 0, all = 0; const t = (name, f) => { all++; try { f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
+const base = (wari = 'wakeru') => ({ v: 1, shop: { name: 'x', open: 600, close: 1200, closedDow: [2], waitDouble: true, waribiki: wari }, staff: ['a', 'b'].map((id) => ({ id, name: id === 'a' ? '青木' : '佐伯', start: 600, end: 1200, offDow: [] })),
+  menus: [{ id: 'cut', name: 'カット', price: 5500, min: 60, kbn: 'sejutsu' }, { id: 'ho', name: 'ヘアオイル', price: 3300, min: 0, kbn: 'shohin' }], customers: [], bookings: [], shifts: {}, sales: [], shime: [] });
+const CUT = (staffId = 'a', price) => ({ src: 'menu', menuId: 'cut', qty: 1, staffId, ...(price === undefined ? {} : { price }) }), HO = (staffId = 'a') => ({ src: 'menu', menuId: 'ho', qty: 1, staffId }), W = (yen) => ({ src: 'disc', name: '値引き', price: -yen, qty: 1, kbn: 'sejutsu' });
+const uru = (st, id, today, lines, pays, src) => {
+  const shown = goukei(lines.map((l) => ({ kbn: l.menuId === 'ho' ? 'shohin' : 'sejutsu', price: l.menuId === 'ho' ? 3300 : 5500, ...l }))).total;
+  const r = apply(st, 'finishSale', { id, bookingId: null, custId: null, staffId: 'a', lines, pays: pays ?? { card: shown }, azukari: pays?.genkin || null, shown, today, now: 900 }); assert.ok(r.ok, r.msg);
+  if (src) { r.state.bookings.push({ id: 'b' + id, src }); r.state.sales.at(-1).bookingId = 'b' + id; } return r.state; // 入口だけを見る予約
+};
+const kaesu = (st, id, date, yen, o) => { const k = structuredClone(st); (k.sales.find((s) => s.id === id).henkin ??= []).push({ nao: 0, date, time: 1000, hitoId: 'a', hitoName: '青木', wake: 'henpin', gyo: [{ ban: 0, yen }], kata: 'card', dare: 'tantou', hi: 'kaeshita', ...o }); return k; };
+const M3 = ['2027-03-01', '2027-03-31'], M4 = ['2027-04-01', '2027-04-30'], g = (yen, count) => ({ yen, count });
+// 日ごとの既存の関数を足した物と同じか
+const awase = (st, [a, z]) => {
+  const m = tsukiMatome(st, a, z), k = tsukiKei(st, z); assert.ok(m.ok, m.msg); assert.deepEqual([m.total, m.count], [k.total, k.count]);
+  assert.deepEqual(Object.fromEntries(Object.entries(m.kata).map(([i, v]) => [i, v.yen])), k.kata); assert.deepEqual(Object.fromEntries(Object.entries(m.kata).map(([i, v]) => [i, v.count])), k.ken);
+  const staff = {}; let mise = 0; for (let d = a; d <= z; d = addDays(d, 1)) { const h = hiKata(st, d), q = hiTantou(st, d); assert.ok(q.ok, q.msg); assert.deepEqual(m.hi[d] ?? g(0, 0), g(h.total, h.count)); mise += q.mise; for (const [i, y] of Object.entries(q.staff)) staff[i] = (staff[i] ?? 0) + y; }
+  assert.equal(m.mise, mise); for (const i of new Set([...Object.keys(staff), ...Object.keys(m.tantou)])) assert.equal(m.tantou[i]?.yen ?? 0, staff[i] ?? 0); assert.equal(Object.values(m.iri).reduce((x, v) => x + v.yen, 0), m.total); return m;
+};
+t('1 だれからも引かない割引：返金が無くても、お店の分が出る', () => { const m = awase(uru(base('mise'), 'u1', '2027-03-03', [CUT(), W(500)]), M3); assert.deepEqual([m.total, m.tantou, m.mise], [5000, { a: g(5500, 1) }, -500]); });
+t('2 3月の予約なし会計を4月に1,000円返す', () => {
+  const st = uru(base(), 'u1', '2027-03-03', [CUT()]), k = kaesu(st, 'u1', '2027-04-05', 1000), m = awase(k, M4); assert.deepEqual([m.total, m.count, m.iri.nashi, m.tantou, m.kata.card, m.hi], [-1000, 0, g(-1000, 0), { a: g(-1000, 0) }, g(-1000, 0), { '2027-04-05': g(-1000, 0) }]); assert.equal(awase(k, M3).total, 5500);
+  const o = kaesu(st, 'u1', '2027-04-05', 1000, { hi: 'moto' }); assert.deepEqual([awase(o, M3).total, awase(o, M4).total, awase(o, M4).hi], [4500, 0, {}]);
+});
+t('3 ポイント払いを翌月にポイントで返す', () => { const k = kaesu(uru(base(), 'u1', '2027-03-03', [CUT()], { point: 5500 }), 'u1', '2027-04-05', 5500, { kata: 'point' }), m = awase(k, M4); assert.deepEqual([m.kata.point, awase(k, M3).kata.point], [g(-5500, 0), g(5500, 1)]); });
+t('4 カード2件・現金で返金', () => { const k = kaesu(uru(uru(base(), 'u1', '2027-03-03', [CUT()]), 'u2', '2027-03-04', [CUT()]), 'u1', '2027-03-05', 5500, { kata: 'genkin' }), m = awase(k, M3); assert.deepEqual([m.total, m.count, m.kata.card, m.kata.genkin], [5500, 2, g(11000, 2), g(-5500, 0)]); });
+t('5 2つの払い方・0円の会計', () => {
+  const m = awase(uru(base(), 'u1', '2027-03-03', [CUT()], { genkin: 5000, point: 500 }), M3); assert.deepEqual([m.count, m.zero, m.kata.genkin, m.kata.point], [1, 0, g(5000, 1), g(500, 1)]);
+  const z = awase(uru(base(), 'u1', '2027-03-03', [CUT(), W(5500)], {}), M3); assert.deepEqual([z.total, z.count, z.zero, Object.values(z.kata).reduce((x, v) => x + v.count, 0), z.hi], [0, 1, 1, 0, { '2027-03-03': g(0, 1) }]);
+});
+t('入口：4つと、予約なし・見つからない予約・知らない入口。返金は元の入口から', () => {
+  let st = base(); ['LINE', 'HPB', 'TEL', 'TEN', 'XX', null].forEach((s, i) => { st = uru(st, 'u' + i, '2027-03-0' + (i + 3), [CUT()], undefined, s); }); st = uru(st, 'u9', '2027-03-10', [CUT()]); st.sales.at(-1).bookingId = 'kieta';
+  const m = awase(kaesu(st, 'u0', '2027-03-20', 2000), M3); assert.deepEqual(m.iri, { LINE: g(3500, 1), HPB: g(5500, 1), TEL: g(5500, 1), TEN: g(5500, 1), nashi: g(16500, 3) });
+});
+t('手伝いの人も1件・同じ人の2行は1件', () => { const m = awase(uru(base(), 'u1', '2027-03-03', [CUT('a'), HO('a'), CUT('b')]), M3); assert.deepEqual([m.count, m.tantou], [1, { a: g(8800, 1), b: g(5500, 1) }]); });
+t('月の境：1日・31日・28日・前の月と次の月', () => { let st = base(); ['2027-02-28', '2027-03-01', '2027-03-31', '2027-04-01'].forEach((d, i) => { st = uru(st, 'u' + i, d, [CUT()]); }); assert.deepEqual([M3, M4, ['2027-02-01', '2027-02-28'], ['2027-03-01', '2027-03-01']].map((r) => awase(st, r).count), [2, 1, 1, 1]); });
+t('会計0件の月は全部0', () => { const m = awase(base(), M3); assert.deepEqual([m.total, m.count, m.hi, m.tantou, m.mise], [0, 0, {}, {}, 0]); });
+t('読めない会計・返金が1件でも在れば、別の月でも出さない', () => {
+  const st = uru(uru(base(), 'u1', '2027-03-03', [CUT()]), 'u2', '2027-04-03', [CUT()]), a = structuredClone(st), b = structuredClone(st); a.sales[1].total = 1; b.sales[1].henkin = 5;
+  assert.deepEqual([tsukiMatome(a, ...M3), tsukiMatome(b, ...M3)].map((r) => [r.ok, r.msg, r.total]), [[false, tsukiKei(a, M3[1]).msg, undefined], [false, tsukiKei(b, M3[1]).msg, undefined]]);
+});
+t('設定の全部の組×2か月で、既存の関数と同じ', () => {
+  let kumi = 0; for (const wari of ['wakeru', 'tantou', 'mise']) for (const dare of ['tantou', 'mise']) for (const hi of ['kaeshita', 'moto']) {
+    let st = uru(base(wari), 'u1', '2027-03-03', [CUT('b'), HO('a'), W(700)], undefined, 'LINE'); st = uru(st, 'u2', '2027-03-20', [CUT('a'), CUT('b')], { genkin: 6000, qr: 5000 }); st = uru(st, 'u3', '2027-04-02', [CUT('b')], undefined, 'HPB');
+    st = kaesu(kaesu(kaesu(st, 'u1', '2027-03-04', 1000, { dare, hi }), 'u1', '2027-04-06', 800, { dare, hi, kata: 'genkin' }), 'u2', '2027-04-06', 5500, { dare, hi, kata: 'qr', gyo: [{ ban: 1, yen: 5000 }] });
+    const a = awase(st, M3), b = awase(st, M4); assert.equal(a.total + b.total, 8100 + 11000 + 5500 - 6800); assert.equal(a.total, hi === 'moto' ? 12300 : 18100); kumi++; } assert.equal(kumi, 12);
+});
+t('速さ：会計3,300件・返金と予約つき・31日で 60ms 以内（3回の一番速い時）', () => {
+  let st = uru(base('mise'), 'u0', '2027-03-01', [CUT('b'), HO('a'), W(700)], undefined, 'LINE'); const s0 = st.sales[0]; st.sales = Array.from({ length: 3300 }, (_, i) => ({ ...structuredClone(s0), id: 'v' + i, bookingId: 'w' + i, date: addDays('2026-04-01', i % 365) })); st.bookings = st.sales.map((s) => ({ id: s.bookingId, src: 'TEL' })); for (let i = 0; i < 3300; i += 20) st.sales[i].henkin = kaesu({ sales: [st.sales[i]] }, st.sales[i].id, st.sales[i].date, 1000).sales[0].henkin;
+  let ms = 1e9; for (let i = 0; i < 3; i++) { const a = performance.now(), m = tsukiMatome(st, ...M3); ms = Math.min(ms, performance.now() - a); assert.ok(m.ok && m.count > 200 && m.kata.card.yen === m.total); } console.log('  速さ ' + ms.toFixed(1) + 'ms'); assert.ok(ms <= 60, ms + 'ms');
+});
+if (n !== 12 || all !== 12) process.exitCode = 1;
+console.log(`月次集計 ${n}/12`);

@@ -911,6 +911,39 @@ export function hiTantou(st, date) {
   if (Object.values(staff).reduce((n, x) => n + x, mise) !== d.total) return ng('担当ごとの売上が、合計と合いません。');
   return { ok: true, staff, mise };
 }
+// a〜z の日の売上を1回でまとめる（月次集計・定め＝docs/gekkei-a.md）。日の決め・割引と返金の割り方は上の部品のまま。件数は会計の数で、返金では減らない
+// 内訳の3つ（tantou・iri・kata）は、額の和が total と違えば null＝その札は額を出さない。zero＝0円の会計の数
+export const IRI = ['LINE', 'HPB', 'TEL', 'TEN'];
+export function tsukiMatome(st, a, z) {
+  if (!Array.isArray(st.sales) || !st.sales.every(okSale)) return ng('読めない会計があります。');
+  const naka = (d) => d >= a && d <= z, src = new Map((Array.isArray(st.bookings) ? st.bookings : []).map((b) => [b?.id, b?.src]));
+  const out = { ok: true, total: 0, count: 0, zero: 0, hi: {}, tantou: {}, mise: 0, iri: {}, kata: {} };
+  const tasu = (o, k, yen, n = 0) => { const g = (o[k] ??= { yen: 0, count: 0 }); g.yen += yen; g.count += n; };
+  for (const k of [...IRI, 'nashi']) tasu(out.iri, k, 0); for (const k of PAYS) tasu(out.kata, k, 0);
+  for (const s of st.sales) {
+    const h = henkinWari(s), iri = IRI.includes(src.get(s.bookingId)) ? src.get(s.bookingId) : 'nashi';
+    if (!h) return ng(YOMENAI);
+    if (naka(s.date)) {
+      const t = tantouUri(s); if (!t.ok) return t;
+      out.total += s.total; out.count++; if (!s.total) out.zero++;
+      tasu(out.hi, s.date, s.total, 1); tasu(out.iri, iri, s.total, 1);
+      for (const [id, yen] of Object.entries(t.staff)) tasu(out.tantou, id, yen);
+      for (const id of new Set(s.lines.filter((l) => l.src !== 'disc').map((l) => l.staffId))) tasu(out.tantou, id, 0, 1);
+      out.mise += t.mise; for (const k of PAYS) if (s.pays[k]) tasu(out.kata, k, s.pays[k], 1);
+    }
+    for (const x of h) if (naka(x.hi)) {
+      out.total -= x.yen; tasu(out.hi, x.hi, -x.yen); tasu(out.iri, iri, -x.yen); tasu(out.kata, x.h.kata, -x.yen);
+      for (const [id, yen] of Object.entries(x.staff)) tasu(out.tantou, id, yen);
+      out.mise += x.mise;
+    }
+  }
+  const wa = (o, n = 0) => Object.values(o).reduce((m, g) => m + g.yen, n);
+  if (wa(out.hi) !== out.total) return ng('日ごとの売上が、合計と合いません。');
+  if (wa(out.tantou, out.mise) !== out.total) out.tantou = null;
+  if (wa(out.iri) !== out.total) out.iri = null;
+  if (wa(out.kata) !== out.total) out.kata = null;
+  return out;
+}
 // 直した所を字にする（定め＝docs/regi-3b1k.md）。a＝前・b＝後の会計。null＝担当の売上を数えられない
 const kaku = (n) => (n < 0 ? '−' : '') + '¥' + Math.abs(n).toLocaleString('ja-JP'), KNAME = { sejutsu: '施術', shohin: '商品' };
 const gyoJi = (l, s, itsumo) => l.name + (l.src === 'fee' || l.src === 'disc' || l.kbn === 'shohin' ? `（${KNAME[l.kbn]}）` : '') + (l.qty > 1 ? '×' + l.qty : '') + ' ' + kaku(l.price * l.qty) + (l.src !== 'disc' && (itsumo || l.staffId !== s.staffId) ? `（担当 ${l.staffName}）` : '');
