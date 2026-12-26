@@ -7,6 +7,7 @@ import { makeShime } from './hijime.js';
 import { makeDashiire } from './dashiire.js';
 import { makeUgoki } from './ugoki.js';
 import { makeShukei, tsukiYomu } from './shukei.js';
+import { makeOkuru } from './okuru.js';
 import { raiten, kiroku } from './raiten.js';
 
 const $ = (q) => document.querySelector(q), app = $('#app');
@@ -204,7 +205,8 @@ PN.jowari = () => ['開店の準備を終わる', '<p>この札はもう出ま�
 
 const kasu = { S: () => S, P: () => P, today: () => today, now: () => now, yoko: () => yoko(), esc, btn, seg, sg, fl, inp, kane, tag, top_, uid, yen, who, stName, menus, custs, resHtml, toast: (t, ms) => toast(t, undefined, ms), dirty: () => dirty(), go: (h, rep) => go(h, rep), open: (p) => open(p), shut: () => shut(), draw: (k) => draw(k), run: (o, a) => run(o, a), tomeru: (ms) => tomeru(ms), kamiA4: (h) => kami(h, true), yominaosu: () => { try { S = store.load(today, now); return true; } catch { broken(); return false; } }, tokei: () => { ({ today, now } = clock()); return today; }, kaeji: (t, v) => kaeji(t, v) };
 const reji = makeReji(kasu), hj = makeShime(kasu), ds = makeDashiire({ ...kasu, hiraku: () => hj.hiraku() }), ug = makeUgoki({ ...kasu, hiraku: () => hj.hiraku() });
-const sk = makeShukei({ S: () => S, today: () => today, esc, yen, btn, top: top_, yasumi: closed, tsugi: (id) => !!nextOf({ id }) }); V.shukei = () => sk.view(R);
+const kamiDasu = makeOkuru({ S: () => S, today: () => clock().today, renshu: RENSHU, ikiru: () => !kowareta && !hanare(), draw: () => { const y = scrollY; draw(true); scrollTo(0, y); }, esc, btn }); // 月次集計の紙を作って渡す（定め＝docs/gekkei-b3c.md）
+const sk = makeShukei({ kami: kamiDasu, S: () => S, today: () => today, esc, yen, btn, top: top_, yasumi: closed, tsugi: (id) => !!nextOf({ id }) }); V.shukei = () => sk.view(R);
 V.reji = () => (R.s ? hj.view(R.s) : reji.view(R)); Object.assign(PN, reji.PN, ds.PN, hj.PN, ug.PN);
 
 /* 描く */
@@ -227,7 +229,7 @@ const ashi = (x) => P.leave ? `<p class="note" role="alert">まだ保存して�
 let kowareta = false; // 読めない画面を出した。下ろさない＝出る道は頁の読み直しだけ（定め＝docs/yomenai-gamen.md）
 function draw(keep) {
   if (kowareta) return; // 時計・戻る・［元に戻す］が、古い数の画面に戻さない
-  kami('');
+  kami(''); kamiDasu.mawari(R.v, R.m);
   ({ today, now } = clock()); if (R.v !== 'home') kakusu();
   const sc = keep && $('.pb')?.scrollTop, f = keep && document.activeElement?.id;
   const nav = [['home', 'ホーム'], ['cal', '予約'], ['kar', 'お客さま'], ['reji', 'レジ'], ['shukei', '集計'], ['set', '設定']].map(([k, n]) => `<a href="#${k}" class="${R.v === k ? 'on' : ''}" ${R.v === k ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>${n}</a>`).join('');
@@ -315,7 +317,7 @@ const stat = async (id, v, msg) => { const o = S.bookings.find((b) => b.id === i
 const A = {
   nav: (x) => go(x.v), miru: (x) => { if (osareta === x.v) return; shirushi(x.v); deteru = deteru === x.v ? '' : x.v; kaeru(); },
   goday: (x) => go('cal/day/' + x.d), cal: (x) => go(`cal/${R.m}/${x.d}`, true), mode: (x) => go(`cal/${x.v}/${R.d}`, true), who: (x) => { ui.st = x.v; draw(); }, sm: (x) => go('set/staff/' + x.d, true), stab: (x) => go('set/' + x.v, true),
-  sktsuki: (x) => go('shukei/' + x.m), sort: (x) => { ui.sort = x.v; draw(); }, krow: (x) => { ui.row = ui.row === x.v ? '' : x.v; draw(); }, qclr: () => { ui.q = ''; draw(); $('#q').focus(); }, cust: (x) => { if (dirty()) { P.leave = true; draw(true); } else go('kar/' + x.id); },
+  sktsuki: (x) => go('shukei/' + x.m), skpdf: () => kamiDasu.tsukuru(R.m), skokuru: () => kamiDasu.okuru(), skhozon: () => kamiDasu.hozon(), skkesu: () => kamiDasu.tojiru(), sort: (x) => { ui.sort = x.v; draw(); }, krow: (x) => { ui.row = ui.row === x.v ? '' : x.v; draw(); }, qclr: () => { ui.q = ''; draw(); $('#q').focus(); }, cust: (x) => { if (dirty()) { P.leave = true; draw(true); } else go('kar/' + x.id); },
   new: (x) => { const d = isDate(x.d) ? x.d : today; let s = x.t ? +x.t : null; if (s === null) { const [a, z] = range(), n = Math.ceil(now / STEP) * STEP; s = d === today && n >= a && n < z ? n : a; } open(newBk({ date: d, start: s, staffId: x.s ?? null, custId: x.c ?? null })); },
   open: (x) => { const b = S.bookings.find((y) => y.id === x.id); if (!b) return toast('この予約は見つかりません。'); if (dirty()) { P.leave = true; return draw(true); } open({ k: 'bk', d: { ...b, kind: b.kind, title: b.title ?? '', q: '', mode: 'find' } }); },
   stat: (x) => stat(x.id, x.v, x.v === 'kita' ? '来店にしました' : '来なかったにしました'),
@@ -383,7 +385,7 @@ setInterval(() => { if (!P && document.activeElement?.id !== 'q' && !reji.chu(R)
 
 // 練習と本物は、同じタブで同時に使わせない。閉じられない全面の画面（定め＝docs/kaiten-c.md）。下書きは消さない・読まない
 function zenmen(k) {
-  const t = k === 'tochuu'; saru(); kowareta = true; P = null; kami(''); $('.toast')?.remove(); document.body.style.overflow = '';
+  const t = k === 'tochuu'; saru(); kowareta = true; kamiDasu.kesu(); P = null; kami(''); $('.toast')?.remove(); document.body.style.overflow = '';
   app.innerHTML = `<main><div class="card" id="zen" style="margin-top:40px"><h3>${t ? '練習の途中です' : 'この画面では練習を開けません'}</h3><p style="margin-bottom:14px">${t ? 'このタブには練習が残っています。本物の画面は、練習を終わると開きます。練習で入れた物は消えます。本物は変わりません。' : '練習は終わっているか、日にちが変わったか、ほかのタブで開いています。'}</p>${t ? '<button type="button" class="b k" id="rmodoru">練習に戻る</button> <button type="button" class="b" id="rsuteru">練習を終わる</button>' : '<button type="button" class="b k" id="rhon">本物の画面へ</button>'}</div></main>`;
   const suteru = () => { try { store.suteru(); } catch { /* 読めない所には残っていない */ } }; tomeru(800); scrollTo(0, 0);
   if (t) { $('#rmodoru').onclick = () => location.assign('/renshu.html#home'); $('#rsuteru').onclick = () => { suteru(); location.reload(); }; } else $('#rhon').onclick = () => { suteru(); location.replace('/#home'); };
@@ -391,7 +393,7 @@ function zenmen(k) {
 addEventListener('pagehide', saru); // 離れた後は、保存も下書きも書かない
 addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); }); // そのまま蘇った頁の古い中身を使わない
 function broken() {
-  kowareta = true; P = null; kami(''); reji.kesu(); app.innerHTML = '<main><div class="card" style="margin-top:40px"><h3>中身を読めませんでした</h3><p style="margin-bottom:14px">この端末に入っている中身が壊れているか、読むのを止められています。勝手には消していません。</p><button type="button" class="b" id="rl">もう一度読む</button> <button type="button" class="b red" id="rs">消して見本に戻す</button></div></main>';
+  kowareta = true; kamiDasu.kesu(); P = null; kami(''); reji.kesu(); app.innerHTML = '<main><div class="card" style="margin-top:40px"><h3>中身を読めませんでした</h3><p style="margin-bottom:14px">この端末に入っている中身が壊れているか、読むのを止められています。勝手には消していません。</p><button type="button" class="b" id="rl">もう一度読む</button> <button type="button" class="b red" id="rs">消して見本に戻す</button></div></main>';
   $('#rl').onclick = () => location.reload(); $('#rs').onclick = () => { try { store.reset(today, now); } catch { return toast('戻せませんでした。'); } hj.kesu(); location.reload(); };
 }
 document.documentElement.classList.toggle('ren', RENSHU);

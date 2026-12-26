@@ -55,7 +55,7 @@ export function makeShukei(x) {
   const gyo = (r) => `<div class="skg"><span class="skn">${esc(r.na)}</span><span class="mut">${r.count === null ? '' : r.count + '件'}</span><b>${yen(r.yen)}</b><i class="skb" aria-hidden="true">${r.bou ? `<i style="width:${r.bou}%"></i>` : ''}</i></div>`;
   return { view: (R) => {
     const today = x.today(), kon = today.slice(0, 7), m = tsukiYomu(R.m, today), r = gekkei(x.S(), m, today), saki = m === kon;
-    const h = top(`${m.slice(0, 4)}年${+m.slice(5)}月<span class="yj">${btn('‹', 'sktsuki', { m: tsukiZure(m, -1) })}${btn('今月', 'sktsuki', { m: kon })}${saki ? '<button type="button" class="b" disabled>›</button>' : btn('›', 'sktsuki', { m: tsukiZure(m, 1) })}</span>`, saki ? `<span class="mut">${+today.slice(8)}日まで</span>` : '');
+    const h = top(`${m.slice(0, 4)}年${+m.slice(5)}月<span class="yj">${btn('‹', 'sktsuki', { m: tsukiZure(m, -1) })}${btn('今月', 'sktsuki', { m: kon })}${saki ? '<button type="button" class="b" disabled>›</button>' : btn('›', 'sktsuki', { m: tsukiZure(m, 1) })}</span>`, (saki ? `<span class="mut">${+today.slice(8)}日まで</span>` : '') + (r.ok ? x.kami.botan() : '')) + (r.ok ? x.kami.ran() : '');
     if (!r.ok) return h + `<p class="err">${esc(r.msg)}</p>`;
     return h + `<div class="stack"><section class="card sku"><div><p class="mut">売上（税込）</p><b>${yen(r.total)}</b></div>${atamaKazu(r, hitoKazu(x.S(), r.a, r.z, today, x.tsugi), saki).map(([k, v, t]) => `<div><p class="mut">${k}</p><b>${v}${t && `<small>${t}</small>`}</b></div>`).join('')}</section>
 ${hibouFuda(hibou(r.hi, r.a, r.z, x.yasumi), yen)}

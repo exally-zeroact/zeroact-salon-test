@@ -1,7 +1,7 @@
 // 本物のブラウザで全部の画面と釦を触る。使い方: node scripts/e2e.mjs [chromium|webkit] [絵の置き場]
-import http from 'node:http'; import { readFile, mkdir } from 'node:fs/promises'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import * as pw from 'playwright'; import { naosu } from '../js/regi.js';
+import http from 'node:http'; import { readFile, mkdir } from 'node:fs/promises'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import * as pw from 'playwright'; import { naosu } from '../js/regi.js'; import { modosu as pdfModosu, bangou } from '../tests/yomimodosu.mjs';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), kind = process.argv[2] || 'chromium', shots = process.argv[3];
-const T = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const T = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.ttf': 'font/ttf' };
 const TOME = new Map(); // 遅い電波：札（cookie）を持つ頁の renshu.html だけ、返事を遅らせる。移りの返事を待つ間、chromium は頁への問い（evaluate）に返事をしない。頁は動いている（何も無い頁でも同じ・2026-12-26 に16通りで確かめた）。だから止めている間の様子は、頁に書き留めさせて放した後に読む
 const srv = http.createServer(async (q, r) => { try { const p = q.url.split('?')[0]; if (p === '/renshu.html') await TOME.get(/tome=(\w+)/.exec(q.headers.cookie)?.[1]); const f = path.join(root, p === '/' ? 'index.html' : p); r.setHeader('content-type', T[path.extname(f)] || 'text/plain'); r.end(await readFile(f)); } catch { r.statusCode = 404; r.end(); } }).listen(0);
 await new Promise((r) => srv.on('listening', r)); const url = `http://localhost:${srv.address().port}/`;
@@ -1578,6 +1578,61 @@ try {
     await p.goto(url + '#set/shop'); await p.evaluate(() => { Storage.prototype.setItem = () => { throw new Error('x'); }; }); await p.locator('[data-a=rhajime]').click(); await p.locator('.toast').waitFor(); ko('書けない時は本物のまま', [await p.locator('.toast').innerText(), await p.locator('#zen').count(), await Z(o.R)], ['始められませんでした。この端末の空きを確かめてください。', 0, null]); await c.close();
   };
   // 開店の準備の札（定め＝docs/kaiten-b.md）
+  // 月次集計の紙（定め＝docs/gekkei-b3c.md）。渡した回数は、保存・窓・共有の口をすり替えて数える
+  const IP = { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1' }, PK = 'salon-touch-1';
+  const okuE = async (w, h, o, f) => {
+    const [p, c] = await mk(w, h, o); await p.addInitScript(() => {
+      const B = new Map(), moto = URL.createObjectURL.bind(URL), osu = HTMLAnchorElement.prototype.click; window.OK = { dl: [], open: 0, share: [], kotae: null, mado: true };
+      const yomu = async (b) => btoa([...new Uint8Array(await b.arrayBuffer())].map((x) => String.fromCharCode(x)).join('')); window.OKYOMU = yomu;
+      URL.createObjectURL = (b) => { const u = moto(b); B.set(u, b); return u; }; HTMLAnchorElement.prototype.click = function () { if (!this.hasAttribute('download')) return osu.call(this); OK.dl.push({ na: this.download, b: B.get(this.href) }); };
+      window.open = () => { OK.open++; return OK.mado ? { opener: 1 } : null; };
+      if (/iPhone/.test(navigator.userAgent)) { Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => window.OKDAME !== true }); Object.defineProperty(navigator, 'share', { configurable: true, value: (d) => { OK.share.push(d); return OK.kotae === 'matsu' ? new Promise(() => {}) : OK.kotae ? Promise.reject(new DOMException('x', OK.kotae)) : Promise.resolve(); } }); }
+    });
+    const N = `紙 ${w}${o.userAgent ? ' iPhone' : ''} `, ko = (n, x, y) => is(N + n, JSON.stringify(x) === JSON.stringify(y), JSON.stringify(x).slice(0, 300)), kazu = () => p.evaluate(() => [OK.dl.length, OK.open, OK.share.length]), ran = () => p.locator('#skk p').allInnerTexts(), osu = () => p.locator('#skpdf').click(), dekita = () => p.locator('#skk').waitFor({ timeout: 20000 });
+    const kaeru = (g, a) => p.evaluate(([K, g, a]) => { const s = JSON.parse(localStorage.getItem(K)); new Function('s', 'a', g)(s, a); localStorage.setItem(K, JSON.stringify(s)); }, [PK, g, a]), hiraku = async (m = '') => { await p.goto(url + '#home'); await p.reload(); await p.goto(url + '#shukei' + (m && '/' + m)); await p.locator('#skpdf').waitFor(); };
+    const e = (n) => shots && p.screenshot({ path: `${shots}/${w}_kami-${n}.png`, fullPage: true });
+    // 渡した紙の合計が、画面の合計と同じか
+    const gokei = async (n, kata, yen) => { const b64 = await p.evaluate(async (k) => { const x = k === 'share' ? OK.share.at(-1).files[0] : OK.dl.at(-1).b; return [await OKYOMU(x), x.type]; }, kata), by = Buffer.from(b64[0], 'base64'), g = (await p.locator('.sku b').first().innerText()).trim(), { kami } = await pdfModosu(new Uint8Array(by)); ko(n + ' 画面の合計', g, yen); ko(n + ' 種類', [b64[1], by.subarray(0, 4).toString()], ['application/pdf', '%PDF']); is(N + n + ' 紙の合計＝画面の合計 ' + g, /\d/.test(g) && kami[0].mono.some((x) => x.gid && [true, false].some((f) => x.gid === bangou(g, f)))); };
+    // 見本の会計を外し、答えの分かる会計を本物の口で2月に1件・3月に2件作る
+    ko('会計を作れた', await p.evaluate(async (K) => { const { apply } = await import('/js/ops.js'); let s = JSON.parse(localStorage.getItem(K)); s.sales = []; const a = s.staff[0].id; for (const [i, [today, price]] of [['2027-02-28', 4300], ['2027-03-01', 12700], ['2027-03-17', 8800]].entries()) { const r = apply(s, 'finishSale', { id: 'pk' + i, bookingId: null, custId: null, staffId: a, lines: [{ src: 'fee', kbn: 'sejutsu', name: 'カット', qty: 1, staffId: a, price }], pays: { genkin: price }, azukari: price, shown: price, today, now: 700 }); if (!r.ok) return r.msg; s = r.state; } localStorage.setItem(K, JSON.stringify(s)); return true; }, PK), true);
+    await f({ p, N, ko, kazu, ran, osu, dekita, kaeru, hiraku, gokei, e }); await c.close();
+  };
+  const okuPC = ({ p, ko, kazu, ran, osu, dekita, kaeru, hiraku, gokei, e }) => (async () => {
+    await hiraku(); const mae = await p.evaluate((K) => localStorage.getItem(K), PK); await osu(); await dekita(); ko('すぐ保存', [await kazu(), await ran()], [[1, 0, 0], ['PDFを保存しました：20270317_サンプルサロン_月次集計.pdf']]); ko('名前', await p.evaluate(() => OK.dl[0].na), '20270317_サンプルサロン_月次集計.pdf'); await gokei('今月', 'dl', '¥21,500'); await e('hozon');
+    await p.locator('[data-a=skokuru]').click(); ko('窓は1つ', await kazu(), [1, 1, 0]); await p.evaluate(() => { OK.mado = false; }); await p.locator('[data-a=skokuru]').click(); ko('窓が塞がれた', (await ran()).at(-1), '窓を開けませんでした。保存したPDFを開いてください。'); ko('何も書かない', await p.evaluate((K) => localStorage.getItem(K), PK) === mae, true);
+    await p.locator('[data-a=skkesu]').click(); ko('閉じる', await p.locator('#skk').count(), 0);
+    await osu(); await dekita(); await p.locator('.yj .b').first().click(); await p.waitForURL('**/#shukei/2027-02'); ko('月を変えると欄は消える', await p.locator('#skk').count(), 0); await osu(); await dekita(); ko('前の月の名前', await p.evaluate(() => OK.dl.at(-1).na), '20270228_サンプルサロン_月次集計.pdf'); await gokei('前の月', 'dl', '¥4,300');
+    const hen = await p.evaluate(async (K) => { const { apply } = await import('/js/ops.js'), { henkinKazu } = await import('/js/regi.js'), s = JSON.parse(localStorage.getItem(K)); for (const u of s.sales.filter((x) => x.date?.startsWith('2027-03'))) { const r = apply(s, 'henkinSuru', { id: u.id, kazu: henkinKazu(u), nao: u.naoshi?.length ?? 0, hitoId: s.staff.find((x) => !x.del).id, wake: 'henpin', gyo: [{ ban: 0, yen: 500 }], shown: 500, kata: 'genkin', tanmatsu: true, today: '2027-03-17', now: 700 }); if (!r.ok) return r.msg; localStorage.setItem(K, JSON.stringify(r.state)); return true; } return '会計が無い'; }, PK); ko('返金を作れた', hen, true); await hiraku(); await osu(); await dekita(); await gokei('返金の在る月', 'dl', '¥21,000');
+    await kaeru("s.shop.name = '𠮷田と葛\u{E0100}城の店'"); await hiraku(); await osu(); await dekita(); const l = await ran(); ko('出せない字の知らせ', [l.length, l[1].startsWith('紙に出せないか、形が変わる字があります：'), l[1].includes('𠮷'), l[1].includes('葛')], [2, true, true, true]);
+    await kaeru("s.shop.name = ''"); await hiraku(); await osu(); await dekita(); ko('店名なし', await p.evaluate(() => OK.dl.at(-1).na), '20270317_月次集計.pdf');
+  })();
+  // 読み込みの途中：月を変える・部品が無い・ほかのタブで壊れる
+  const okuTochu = ({ p, ko, kazu, ran, osu, dekita, hiraku }) => (async () => {
+    let akeru, mon = new Promise((r) => { akeru = r; }), ireru = true; await p.route('**/RkKami-Bold.ttf', async (r) => { await mon; return ireru ? r.continue() : r.fulfill({ status: 404, body: '' }); });
+    await hiraku(); await p.evaluate(() => { const b = document.querySelector('#skpdf'); b.click(); b.click(); }); await p.waitForFunction(() => /^作っています \d+%$/.test(document.querySelector('#skpdf').textContent)); ko('作っている間は押せない', await p.locator('#skpdf').isDisabled(), true);
+    await p.locator('.yj .b').first().click(); await p.waitForURL('**/#shukei/2027-02'); ko('移った月の釦は押せる', [await p.locator('#skpdf').innerText(), await p.locator('#skpdf').isEnabled()], ['PDFで出す', true]); await osu(); akeru(); await dekita(); ko('押した月の紙だけ', [await kazu(), await p.evaluate(() => OK.dl[0].na.slice(0, 8))], [[1, 0, 0], '20270228']);
+    mon = new Promise((r) => { akeru = r; }); ireru = false; await hiraku(); await osu(); akeru(); await dekita(); ko('部品が無い', [await kazu(), await ran()], [[0, 0, 0], ['紙の部品を読み込めませんでした。電波の良い所で、もう一度押してください。']]); const i = errs.findIndex((x) => /404/.test(x)); if (i >= 0) errs.splice(i, 1); // わざと出した 404 の1つだけを除く
+    ireru = true; await osu(); await p.locator('#skk p', { hasText: '保存しました' }).waitFor({ timeout: 20000 }); ko('次に押すと出る', await kazu(), [1, 0, 0]);
+    const kowasu = async () => { const q = await p.context().newPage(); await q.goto(url + 'css/app.css'); const v = await q.evaluate((K) => { const v = localStorage.getItem(K); localStorage.setItem(K, '{'); return v; }, PK); await p.getByText('中身を読めませんでした').waitFor(); return async () => { await q.evaluate(([K, v]) => localStorage.setItem(K, v), [PK, v]); await q.close(); }; };
+    let naosu2 = await kowasu(); ko('壊れたら欄は消える', [await p.locator('#skk').count(), await kazu()], [0, [1, 0, 0]]); await naosu2();
+    mon = new Promise((r) => { akeru = r; }); await hiraku(); await osu(); naosu2 = await kowasu(); akeru(); await p.waitForTimeout(2500); ko('読み込み中に壊れたら渡さない', [await kazu(), await p.locator('#skk').count()], [[0, 0, 0], 0]); await naosu2();
+  })();
+  const okuIP = ({ p, ko, kazu, ran, osu, dekita, kaeru, hiraku, gokei, e }) => (async () => {
+    const okuru = p.locator('[data-a=skokuru]'), DAME = '送れませんでした。もう一度押すか、「保存する」を押してください。';
+    await hiraku(); await osu(); await dekita(); ko('押すまで渡さない', [await kazu(), await ran()], [[0, 0, 0], ['PDFができました']]); await e('dekita'); await okuru.click(); ko('共有は1回', await kazu(), [0, 0, 1]); ko('渡す物', await p.evaluate(() => { const d = OK.share[0]; return [Object.keys(d).sort(), d.files.length, d.files[0].name, d.text]; }), [['files', 'text'], 1, '20270317_サンプルサロン_月次集計.pdf', '月次集計 2027年3月 サンプルサロン']); await gokei('共有', 'share', '¥21,500');
+    await p.evaluate(() => { OK.kotae = 'AbortError'; }); await okuru.click(); await p.waitForTimeout(100); ko('閉じただけなら何も言わない', await ran(), ['PDFができました']);
+    for (const k of ['NotAllowedError', 'DataError']) { await p.evaluate((k) => { OK.kotae = k; }, k); await okuru.click(); await p.locator('#skk .err').waitFor(); ko(k, await ran(), ['PDFができました', DAME]); }
+    await e('dame'); await p.locator('[data-a=skhozon]').click(); ko('保存に替える', [(await kazu())[0], (await ran())[0]], [1, 'PDFを保存しました：20270317_サンプルサロン_月次集計.pdf']);
+    await p.evaluate(() => { OK.kotae = 'matsu'; OK.share = []; const b = document.querySelector('[data-a=skokuru]'); b.click(); b.click(); }); ko('2度押しは1回', (await kazu())[2], 1); await p.waitForTimeout(5200); await okuru.click(); ko('返事が無くても、5秒で押せる', (await kazu())[2], 2);
+    await hiraku(); await osu(); await dekita(); const q = await p.context().newPage(); await q.goto(url + 'css/app.css'); await q.evaluate((K) => { const s = JSON.parse(localStorage.getItem(K)); s.shop.name = '変えた店'; localStorage.setItem(K, JSON.stringify(s)); }, PK); await p.waitForFunction(() => document.querySelector('nav h1').textContent === '変えた店'); ko('ほかのタブの保存で欄は残る', await ran(), ['PDFができました']); await okuru.click(); ko('変わった紙は渡さない', [await kazu(), await ran()], [[0, 0, 0], ['月次集計が変わったので、この紙は出していません。もう一度「PDFで出す」を押してください。']]); await q.close();
+    await p.addInitScript(() => { window.OKDAME = true; }); await hiraku(); await osu(); await dekita(); ko('共有できない iPhone は保存', [await kazu(), await okuru.count()], [[1, 0, 0], 0]);
+    await p.goto(url + '#set/shop'); await p.locator('[data-a=rhajime]').click(); await p.waitForURL('**/renshu.html#home'); await p.goto(url + 'renshu.html#shukei'); await osu(); await dekita(); ko('練習の名前', await p.evaluate(() => OK.dl.at(-1).na.startsWith('練習_20270317_')), true);
+  })();
+  const okuHaba = ({ p, N, ko, osu, dekita, kaeru, hiraku, e }) => (async () => {
+    await kaeru("s.shop.name = 'とても長い名前の美容室サンプルサロン駅前本店あいうえおかき'"); await hiraku();
+    const mi = () => p.evaluate(() => { const l = document.documentElement.scrollWidth > innerWidth ? ['横'] : []; const m = document.querySelector('.top').getBoundingClientRect(), b = document.querySelector('#skpdf').getBoundingClientRect(); if (Math.abs(b.right - m.right) > 1) l.push('右端でない ' + (m.right - b.right)); if (b.height !== 36) l.push('高さ ' + b.height); for (const x of document.querySelectorAll('#skk,#skk *,#skpdf')) { const r = x.getBoundingClientRect(); if (r.left < 0 || r.right > innerWidth || x.scrollWidth > x.clientWidth + 1) l.push(x.className + ' ' + x.textContent.slice(0, 9)); } return l; });
+    ko('釦の場所', await mi(), []); await osu(); await dekita(); ko('欄の見切れ', await mi(), []); await e('haba');
+  })();
   // 月次集計のお金（定め＝docs/gekkei-a.md）。会計は本物の口（finishSale）で日を変えて作る
   const shuE = async (w, h) => {
     const N = '集計 ' + w + ' ', [p, c] = await mk(w, h), ko = (n, x, y) => is(N + n, JSON.stringify(x) === JSON.stringify(y), JSON.stringify(x).slice(0, 400)), e = (n) => shots && p.screenshot({ path: `${shots}/${w}_shukei-${n}.png`, fullPage: true }), K = 'salon-touch-1';
@@ -1709,6 +1764,7 @@ try {
     ...kumi('kaisu', ...[[280, 653], [390, 844], [1366, 1000]].map((v) => () => kaisu(...v))),
     ...kumi('resi', ...[[280, 653], [390, 844], [1366, 1000]].map((v) => () => resi(...v))),
     ...kumi('karabi', ...habaE([[280, 653], [320, 568], [390, 844], [820, 1180], [900, 1100], [1366, 1000]], karabi)),
+    ...kumi('okuru', () => okuE(1366, 1000, {}, okuPC), () => okuE(1100, 800, {}, okuTochu), () => okuE(390, 844, IP, okuIP)), ...kumi('okuhaba', ...[[280, 653], [320, 568], [360, 740], [440, 956], [667, 375], [820, 1180], [900, 1100], [1440, 900]].map(([w, h]) => () => okuE(w, h, {}, okuHaba))),
     ...kumi('uriage', ...[[280, 653], [390, 844], [900, 1100], [1366, 1000]].map((v) => () => uriage(...v))),
     ...kumi('ban', ...[[280, 653], [375, 667], [667, 375], [820, 1180], [1366, 1000]].map((v) => () => ban(...v)))]);
   { const [p, c] = await mk(1366, 1000); await p.goto(url + '#cal/day/2027-03-17'); await p.locator('.ev').first().waitFor(); is('今の線が出る', await p.locator('.now').count() === 3 && await p.locator('.nw').count() === 1); await c.close(); }
@@ -1719,4 +1775,4 @@ try {
   { const [p, c] = await mk(390, 844); const f = p.locator('.now1 .rw').first(); is('まで は担当と同じ行', / まで$/.test((await f.locator('.g p').innerText()).trim())); const n = await f.locator('.g b').innerText(); await f.getByRole('button', { name: 'カルテ' }).click(); is('ホームからカルテへ', await p.getByRole('heading', { name: n }).isVisible()); await c.close(); }
   is('JSエラー0', !errs.length, errs.slice(0, 3).join(' | '));
 } catch (e) { bad++; console.log('✗ 途中で止まった ' + e.stack.split('\n').slice(0, 9).join('\n')); }
-await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 6711 ? 1 : 0);
+await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 6781 ? 1 : 0);
