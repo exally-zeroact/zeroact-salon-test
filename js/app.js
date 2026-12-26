@@ -54,16 +54,25 @@ const kakusu = () => { shirushi(''); if (deteru) { deteru = ''; kaeru(); } };
 
 /* 画面 */
 const V = {};
+// 今日の予約が0件の日（定め＝docs/kaiten-a.md）
+const KARA = () => `<section class="card kara"><h3>今日の予約はまだありません</h3><p class="mut">電話で受けた予約は、ここから入れます。</p>${btn('予約を入れる', 'new', { d: today })}</section>`;
+const kaiNashi = () => { const r = daySales(S, today); return r.ok && !r.count && !r.total; };
+const TEJUN = {
+  yoyaku: ['予約の入れ方', ['「予約を入れる」を押します。', 'お客さまを選びます。初めての人は「新しいお客さま」を押して、お名前を入れます。', '日にち・始まり・担当・メニューを選びます。', '下の「予約を入れる」を押すと入ります。']],
+  kaikei: ['会計のしかた', ['お客さまが来たら、ホームの「来店」を押します。', '終わったら「会計へ」を押します。予約の無い人は「会計する」から始めます。', '金額を確かめて、支払い方を選びます。', '「会計を終える」を押すと終わりです。']],
+  shime: ['日締めのしかた', ['「レジ」を開いて「日締め」を押します。', 'レジの現金を数えて、数えた額を打ちます。', 'カードやQRの端末の合計を打って、合っているか見ます。', '明日のお釣りを確かめて、締めます。']],
+};
+const KOMATTA = () => `<section class="card koma"><h3>困った時</h3>${Object.entries(TEJUN).map(([k, [t]]) => `<button type="button" class="row kmr" data-a="tejun" data-v="${k}"><span class="g">${t}</span><i aria-hidden="true">›</i></button>`).join('')}</section>`;
 V.home = () => {
   const l = guests(today), here = l.filter((b) => b.status === 'kita' && !paid(S, b.id)), late = l.filter((b) => b.status === 'yoyaku' && b.start <= now), next = l.filter((b) => b.status === 'yoyaku' && b.start > now);
   const r = (b, x, till) => `<div class="row rw"><b>${hm(b.start)}</b><button type="button" class="g" data-a="open" data-id="${b.id}"><b>${who(b)}</b><p>${esc(b.menuName)}・担当 ${esc(stName(b.staffId))}${till ? `・<span class="nb">${hm(b.start + b.len)} まで</span>` : ''}</p></button><span class="ac">${tag(b)}${b.custId ? btn('カルテ', 'cust', { id: b.custId }, 's') : ''}${x}</span></div>`;
   const max = Math.max(1, ...Array.from({ length: 7 }, (_, i) => guests(addDays(today, i)).length));
   return top_(md(today), addB('') + btn('会計する', 'khajime', {}, 'k') + btn('QRを出す', 'qr', {}, 'ph0')) + `<div class="two"><div class="stack">
-${late.length ? `<section class="card"><h3>時間になったお客さま<small>${late.length}人</small></h3>${late.map((b) => r(b, btn('来店', 'stat', { id: b.id, v: 'kita' }, 's k') + btn('来なかった', 'stat', { id: b.id, v: 'konai' }, 's'))).join('')}</section>` : ''}
+${l.length ? `${late.length ? `<section class="card"><h3>時間になったお客さま<small>${late.length}人</small></h3>${late.map((b) => r(b, btn('来店', 'stat', { id: b.id, v: 'kita' }, 's k') + btn('来なかった', 'stat', { id: b.id, v: 'konai' }, 's'))).join('')}</section>` : ''}
 <section class="card now1"><h3>今いるお客さま<small>${here.length}人</small></h3>${here.map((b) => r(b, btn('会計へ', 'kaikei', { id: b.id }, 's k'), true)).join('') || '<p class="mut">今はいません。</p>'}</section>
-<section class="card"><h3>このあとのお客さま<small>${hm(now)} 現在</small></h3>${next.map((b) => r(b, btn('来店', 'stat', { id: b.id, v: 'kita' }, 's'))).join('') || '<p class="mut">今日はこのあとの予約がありません。</p>'}</section>
-<section class="card c3"><div><p class="mut">今日の予約</p><p><b>${l.length}件</b><span class="nb">（会計済み ${l.filter((b) => paid(S, b.id)).length}件）</span></p></div>${gakuran('uri')}${gakuran('miko')}</section></div>
-<div class="stack"><section class="card qc pc"><h3>お客さまに友だち追加してもらう</h3><p class="mut">押した時だけ、QRが出ます。</p>${btn('QRを出す', 'qr', {}, 'big')}</section><section class="card"><h3>1週間の予約数</h3><div class="bars">${Array.from({ length: 7 }, (_, i) => { const d = addDays(today, i), n = guests(d).length, c = closed(d); return `<button type="button" class="${i ? '' : 't'}" data-a="goday" data-d="${d}" aria-label="${md(d)} ${c ? '休み' : n + '件'}">${c ? '休' : n}<i style="height:${c ? 0 : Math.round(n / max * 70) + 2}px"></i>${+d.slice(8)}<br>${W[dow(d)]}</button>`; }).join('')}</div></section></div></div>`;
+<section class="card"><h3>このあとのお客さま<small>${hm(now)} 現在</small></h3>${next.map((b) => r(b, btn('来店', 'stat', { id: b.id, v: 'kita' }, 's'))).join('') || '<p class="mut">今日はこのあとの予約がありません。</p>'}</section>` : KARA()}
+<section class="card c3"><div><p class="mut">今日の予約</p><p><b>${l.length}件</b><span class="nb">（会計済み ${l.filter((b) => paid(S, b.id)).length}件）</span></p></div>${gakuran('uri')}${gakuran('miko')}${kaiNashi() ? '<p class="mut kn0">会計をすると、ここに出ます。</p>' : ''}</section></div>
+<div class="stack"><section class="card qc pc"><h3>お客さまに友だち追加してもらう</h3><p class="mut">押した時だけ、QRが出ます。</p>${btn('QRを出す', 'qr', {}, 'big')}</section><section class="card"><h3>1週間の予約数</h3><div class="bars">${Array.from({ length: 7 }, (_, i) => { const d = addDays(today, i), n = guests(d).length, c = closed(d); return `<button type="button" class="${i ? '' : 't'}" data-a="goday" data-d="${d}" aria-label="${md(d)} ${c ? '休み' : n + '件'}">${c ? '休' : n}<i style="height:${c ? 0 : Math.round(n / max * 70) + 2}px"></i>${+d.slice(8)}<br>${W[dow(d)]}</button>`; }).join('')}</div></section>${l.length ? '' : KOMATTA()}</div></div>`;
 };
 const range = () => { let a = S.shop.open, z = S.shop.close; for (const s of S.staff) { a = Math.min(a, s.start); z = Math.max(z, s.end); } return [a, z]; };
 // 1列ぶん。b の重なり（待ちに入れた予約）は横に並べる
@@ -179,6 +188,7 @@ const qrSample = () => { let p = '', r = 7; const N = 21, eye = (x, y) => [[0, 0
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { r = (r * 73 + 41) % 1009; if (eye(x, y) ?? r % 2) p += `M${x} ${y}h1v1h-1z`; }
   return `<svg class="qr" viewBox="0 0 ${N} ${N}" role="img" aria-label="見本のQR" shape-rendering="crispEdges"><path d="${p}"/></svg>`; };
 PN.qr = () => ['お客さまに友だち追加してもらう', `${qrSample()}<div class="qt"><p>スマホのカメラで読み取ってもらいます。</p><p class="mut">見本のQRです。読み取れません。</p></div>`, btn('閉じる', 'close', {}, 'k big')];
+PN.tejun = () => { const [t, l] = TEJUN[P.v]; return [t, `<ol class="tej">${l.map((x) => `<li>${x}</li>`).join('')}</ol>`, btn('閉じる', 'close', {}, 'k big')]; };
 PN.reset = () => ['最初の見本に戻す', '<p>この端末に入れた予約・お客さま・メニュー・会計は、全部消えて最初の見本に戻ります。</p>', btn('やめる', 'close', {}, 'big') + btn('全部消して見本に戻す', 'doreset', {}, 'big red')];
 
 const kasu = { S: () => S, P: () => P, today: () => today, now: () => now, yoko: () => yoko(), esc, btn, seg, sg, fl, inp, kane, tag, top_, uid, yen, who, stName, menus, custs, resHtml, toast: (t, ms) => toast(t, undefined, ms), dirty: () => dirty(), go: (h, rep) => go(h, rep), open: (p) => open(p), shut: () => shut(), draw: (k) => draw(k), run: (o, a) => run(o, a), tomeru: (ms) => tomeru(ms), kamiA4: (h) => kami(h, true), yominaosu: () => { try { S = store.load(today, now); return true; } catch { broken(); return false; } }, tokei: () => { ({ today, now } = clock()); return today; }, kaeji: (t, v) => kaeji(t, v) };
@@ -308,7 +318,7 @@ const A = {
   resi: () => { const o = S.shop, t = (v) => (typeof v === 'string' ? v : ''); open({ k: 'resi', d: { addr: t(o.addr), tel: t(o.tel), inv: o.inv === true ? 'ari' : o.inv === false ? 'nashi' : '', toroku: t(o.toroku), ryogaku: ryogakuOf(o) ?? '' } }); },
   shop: () => open({ k: 'shop', d: { ...S.shop, waribiki: S.shop.waribiki ?? 'wakeru', ...henset(S.shop), closedDow: S.shop.closedDow.map(String) } }), shift: (x) => { const s = staff().some((y) => y.id === ui.st) ? ui.st : staff()[0].id; open({ k: 'shift', d: { date: x.d, staffId: s, ...shiftOf(x.d, s) } }); },
   cdel: () => twice(async () => after(await run('delCustomer', { id: P.d.id }), 'お客さまを消しました', 'kar')), mdel: () => twice(async () => after(await run('delMenu', { id: P.d.id }), 'メニューを消しました')), sdel: () => twice(async () => after(await run('delStaff', { id: P.d.id }), 'スタッフを外しました')),
-  qr: () => open({ k: 'qr', d: {} }), reset: () => open({ k: 'reset', d: {} }), doreset: () => { try { S = store.reset(today, now); reji.kesu(); hj.kesu(); } catch { P.err = '戻せませんでした。'; return draw(true); } shut(); toast('最初の見本に戻しました'); },
+  qr: () => open({ k: 'qr', d: {} }), tejun: (x) => open({ k: 'tejun', v: x.v, d: {} }), reset: () => open({ k: 'reset', d: {} }), doreset: () => { try { S = store.reset(today, now); reji.kesu(); hj.kesu(); } catch { P.err = '戻せませんでした。'; return draw(true); } shut(); toast('最初の見本に戻しました'); },
 };
 Object.assign(A, reji.A, hj.A, ds.A, ug.A);
 const twice = (f) => { if (P.ask2) return f(); P.ask2 = true; draw(true); };

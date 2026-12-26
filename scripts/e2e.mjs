@@ -61,12 +61,29 @@ try {
     await p.evaluate(() => localStorage.setItem('salon-touch-1', '{こわれ')); await p.reload(); is('壊れた中身を消さない', await p.getByText('中身を読めませんでした').isVisible() && await p.evaluate(() => localStorage.getItem('salon-touch-1') === '{こわれ')); await p.locator('#rs').click(); await p.locator('nav').waitFor(); is('見本で戻れる', true); await ctx.close();
   };
   // 見切れ：全部の画面と窓 × 幅
-  const look = () => { const o = [], W = innerWidth; if (document.documentElement.scrollWidth > W) o.push('横にはみ出し ' + document.documentElement.scrollWidth); for (const e of document.querySelectorAll('.bd,.bh,.ba1,.b,.seg,.seg button,.card,.top,.tag,.row,.pn,.pb,.pf,.fl,.sg,.ip,nav a,.lr,.mr,.day .n,.hd>*,.hgy,.hna,.htn,.hv,.knh>*,#hn-wari,.leg,.toast,.band,.bars button,.mb,.kc,.kg2,.rr,.gkm,.kht,.khi,.khi .w,.c3>div,.c3 p,.hju>div,.hju b,.hjm>*,.hjt>*')) { const r = e.getBoundingClientRect(); if (!r.width) continue; if (r.right > W + 1 || r.left < -1) o.push('外 ' + e.className + ' ' + e.textContent.slice(0, 14)); else if (!e.matches('.ip,.pb') && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') o.push('切れ ' + e.className + ' ' + e.textContent.slice(0, 14)); } const tx = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };
+  const look = () => { const o = [], W = innerWidth; if (document.documentElement.scrollWidth > W) o.push('横にはみ出し ' + document.documentElement.scrollWidth); for (const e of document.querySelectorAll('.bd,.bh,.ba1,.b,.seg,.seg button,.card,.top,.tag,.row,.pn,.pb,.pf,.fl,.sg,.ip,nav a,.lr,.mr,.day .n,.hd>*,.hgy,.hna,.htn,.hv,.knh>*,#hn-wari,.leg,.toast,.band,.bars button,.mb,.kc,.kg2,.rr,.gkm,.kht,.khi,.khi .w,.c3>div,.c3 p,.hju>div,.hju b,.hjm>*,.hjt>*,.kmr,.kn0,.tej li')) { const r = e.getBoundingClientRect(); if (!r.width) continue; if (r.right > W + 1 || r.left < -1) o.push('外 ' + e.className + ' ' + e.textContent.slice(0, 14)); else if (!e.matches('.ip,.pb') && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') o.push('切れ ' + e.className + ' ' + e.textContent.slice(0, 14)); } const tx = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };
     for (const e of document.querySelectorAll('.ev')) { const b = e.querySelector('b'), i = e.querySelector('.wt'); if (b.getBoundingClientRect().top - e.getBoundingClientRect().top > 8) o.push('予約の字が上に無い ' + b.textContent); if (i) { const w = tx(i); for (const s of e.querySelectorAll('span')) { const r = tx(s); if (Math.min(r.right, s.getBoundingClientRect().right) > w.left && r.left < w.right && r.bottom > w.top + 1 && r.top < w.bottom - 1) o.push('待ちと重なる ' + s.textContent); } } }
     const nl = document.querySelector('.now'); if (!!nl !== !!document.querySelector('.nw')) o.push('今の線と印が揃わない'); if (nl && (getComputedStyle(nl).zIndex !== 'auto' || [...nl.parentElement.querySelectorAll('.ev')].some((e) => nl.compareDocumentPosition(e) & 2))) o.push('今の線が予約の上に乗る');
     for (const e of document.querySelectorAll('.day .n')) if (e.getBoundingClientRect().top - e.parentElement.getBoundingClientRect().top > 9) o.push('日付が上に無い ' + e.textContent);
     if (document.querySelector('.day .sh')) for (const e of document.querySelectorAll('.day.cl')) if (!/休/.test(e.innerText)) o.push('定休日に休が無い ' + e.dataset.d);
     return [...new Set(o)].slice(0, 5); };
+  // 今日の予約が0件の日のホーム（定め＝docs/kaiten-a.md）。1つの幅で 14
+  async function karabi(w, h) {
+    const [p, c] = await mk(w, h), N = `${w} 予約0件 `, K = 'salon-touch-1', kaku = async (f) => { await p.evaluate(([K, f]) => { const s = JSON.parse(localStorage.getItem(K)); new Function('s', f)(s); localStorage.setItem(K, JSON.stringify(s)); }, [K, f]); await p.reload(); await p.locator('.c3').waitFor(); };
+    const kazu = async () => [await p.locator('.kara').count(), await p.locator('.koma').count(), await p.locator('.now1').count(), await p.locator('.kn0').count()].join();
+    is(N + '予約が在る日は今までのまま', await kazu() === '0,0,1,0', await kazu());
+    await kaku(`s.bookings = s.bookings.filter((b) => b.date !== '2027-03-17');`); is(N + '会計が在る日は添え字なし', await kazu() === '1,1,0,0', await kazu());
+    await kaku(`s.sales = s.sales.filter((u) => u.date !== '2027-03-17');`); is(N + '予約も会計も無い日', await kazu() === '1,1,0,1', await kazu());
+    is(N + '額は隠れたまま', (await p.locator('.gkm').allInnerTexts()).join('|') === 'タップで表示|タップで表示'); { const m = await p.evaluate(look); is(N + '見切れ0', !m.length, m.join(' / ')); }
+    if (shots) await p.screenshot({ path: `${shots}/karabi-${w}.png`, fullPage: true });
+    for (const [t, j] of [['予約の入れ方', '新しいお客さま'], ['会計のしかた', '会計を終える'], ['日締めのしかた', '明日のお釣り']]) {
+      await p.locator('.kmr', { hasText: t }).click(); await p.locator('.pn').waitFor(); const x = await p.locator('.pn').innerText(), m = await p.evaluate(look); is(N + t + '：手順4つ', x.includes(t) && x.includes(j) && await p.locator('.tej li').count() === 4, x); is(N + t + '：見切れ0', !m.length, m.join(' / '));
+      await p.waitForTimeout(850); await p.locator('.pf .k').click(); await p.locator('.pn').waitFor({ state: 'detached' }); await p.waitForTimeout(850);
+    }
+    await p.locator('.kara .b').click(); await p.locator('.pn').waitFor(); is(N + '今日の日にちで開く', await p.locator('#f-date').inputValue().then((v) => v.replace(/\D/g, '') === '20270317'), await p.locator('#f-date').inputValue()); await c.close();
+    const [q, d] = await mk(w, h); await q.evaluate((K) => { const s = JSON.parse(localStorage.getItem(K)); s.bookings = s.bookings.filter((b) => b.date !== '2027-03-17').concat([{ ...s.bookings.find((b) => b.kind === 'cust'), id: 'kx', date: '2027-03-17', status: 'torikeshi' }]); localStorage.setItem(K, JSON.stringify(s)); }, K); await q.reload(); await q.locator('.c3').waitFor(); is(N + '取り消しだけの日も0件', await q.locator('.kara').count() === 1);
+    await q.evaluate((K) => { const s = JSON.parse(localStorage.getItem(K)); Object.assign(s.bookings.find((b) => b.id === 'kx'), { status: 'yoyaku' }); localStorage.setItem(K, JSON.stringify(s)); }, K); await q.reload(); await q.locator('.now1').waitFor(); is(N + '1件入ると戻る', await q.locator('.kara,.koma').count() === 0); await d.close();
+  }
   // ホームの売上と見込み（定め＝docs/regi-2d.md）。①〜⑩の中身を本物の会計の道で作る
   async function uriage(w, h) {
     const [p, c] = await mk(w, h, { hasTouch: true }), N = `${w} 売上 `, H = 'タップで表示', U = '¥17,600', M = '¥29,700', u = p.locator('.gkm[data-v=uri]'), m = p.locator('.gkm[data-v=miko]'), ji = async () => (await p.locator('.gkm').allInnerTexts()).join('|'), mat = () => p.waitForTimeout(850), nai = async () => !/17,600|29,700/.test(await p.locator('#app').innerHTML());
@@ -1560,6 +1577,7 @@ try {
     ...kumi('bunke', ...[[280, 653], [390, 844], [1366, 1000]].map((v) => () => bunke(...v))),
     ...kumi('kaisu', ...[[280, 653], [390, 844], [1366, 1000]].map((v) => () => kaisu(...v))),
     ...kumi('resi', ...[[280, 653], [390, 844], [1366, 1000]].map((v) => () => resi(...v))),
+    ...kumi('karabi', ...habaE([[280, 653], [320, 568], [390, 844], [820, 1180], [900, 1100], [1366, 1000]], karabi)),
     ...kumi('uriage', ...[[280, 653], [390, 844], [900, 1100], [1366, 1000]].map((v) => () => uriage(...v))),
     ...kumi('ban', ...[[280, 653], [375, 667], [667, 375], [820, 1180], [1366, 1000]].map((v) => () => ban(...v)))]);
   { const [p, c] = await mk(1366, 1000); await p.goto(url + '#cal/day/2027-03-17'); await p.locator('.ev').first().waitFor(); is('今の線が出る', await p.locator('.now').count() === 3 && await p.locator('.nw').count() === 1); await c.close(); }
@@ -1570,4 +1588,4 @@ try {
   { const [p, c] = await mk(390, 844); const f = p.locator('.now1 .rw').first(); is('まで は担当と同じ行', / まで$/.test((await f.locator('.g p').innerText()).trim())); const n = await f.locator('.g b').innerText(); await f.getByRole('button', { name: 'カルテ' }).click(); is('ホームからカルテへ', await p.getByRole('heading', { name: n }).isVisible()); await c.close(); }
   is('JSエラー0', !errs.length, errs.slice(0, 3).join(' | '));
 } catch (e) { bad++; console.log('✗ 途中で止まった ' + e.stack.split('\n').slice(0, 9).join('\n')); }
-await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 5741 ? 1 : 0);
+await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 5825 ? 1 : 0);
