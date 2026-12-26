@@ -182,9 +182,9 @@ html.ren{scroll-padding-top:60px}@media(min-width:900px){html.ren nav{top:52px;h
 .skpdf[disabled]{min-width:10.5em;font-variant-numeric:tabular-nums}@media(max-width:599px){.skpdf{margin-left:auto}}
 .skk{margin-bottom:16px}.skk p{overflow-wrap:anywhere;margin-bottom:10px}.skkb{display:flex;flex-wrap:wrap;gap:12px}
 /* カード・QRの入金（絵27・定め＝docs/gekkei-d2a.md）。899以下は1行を1枚に */
-.sktop.nkt h2{display:block;width:auto}.nkt .yj{margin-left:auto}.nkt .yj .b{white-space:nowrap}.nkt .yj .b:nth-child(2){width:8.6em;padding:0;font-variant-numeric:tabular-nums}
+.sktop.nkt h2{display:block;width:auto}.nkt .yj{margin-left:auto}.nkt .yj .b{white-space:nowrap}.nkt .yj .b:nth-child(2){padding:0;font-variant-numeric:tabular-nums}
 .nku{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 16px}.nku .skno{grid-column:1/-1}
 .nkh table{width:100%;border-collapse:collapse}.nkh th,.nkh td{text-align:left;padding:14px 12px 14px 0;font-weight:400;white-space:nowrap}.nkh thead th{font-size:14px;color:var(--sub);padding:6px 12px 6px 0}.nkh tbody tr{border-top:1px solid var(--line)}.nkh tbody th{font-weight:500}.nkh th small{display:block;font-size:14px;font-weight:400;color:var(--sub)}.nkh td b{font-weight:700}.nkh .nksu{color:var(--sub)}.nkh td:last-child{padding-right:0}
 @media(min-width:900px) and (max-width:1279px){.nku b{font-size:22px}.nkh th,.nkh td{padding-right:8px;font-size:14px}}
 @media(max-width:899px){.nku{grid-template-columns:repeat(2,minmax(0,1fr))}.nku b{font-size:22px}.nkh table,.nkh tbody{display:block}.nkh thead{display:none}.nkh tbody tr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:baseline;padding:12px 0}.nkh tbody tr:first-child{border-top:0}.nkh tbody th,.nkh tbody td{padding:0}.nkh .nks{grid-row:1;grid-column:3}.nkh td[data-n]{grid-column:1/-1;display:flex;justify-content:space-between;gap:12px}.nkh td[data-n]::before{content:attr(data-n);color:var(--sub);font-size:14px}}
-@media(max-width:359px){.nku{grid-template-columns:minmax(0,1fr)}.nkh tbody tr{grid-template-columns:minmax(0,1fr) auto}.nkh .nkk{grid-row:2;grid-column:1/-1}.nkh .nks{grid-column:2}}
+@media(max-width:359px){.nkh tbody tr{grid-template-columns:minmax(0,1fr) auto}.nkh .nkk{grid-row:2;grid-column:1/-1}.nkh .nks{grid-column:2}}
