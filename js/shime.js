@@ -10,6 +10,7 @@ const YOMENAI = 'レジの出し入れの記録を読めません。';
 const uchikake = (d) => d < '2000'; // 年が打ちかけ（0002年など）。断るのは口だけ＝読む側へ足すと、前に残った1行で日締め全体が読めなくなる（定め＝docs/regi-nen.md）
 const itsu = (v) => !!v && typeof v === 'object' && isDate(v.date) && int(v.time, 0, 1439);
 const ikiru = (r) => r.torikeshi === undefined;
+const maeBan = (l, ban) => l.slice(0, ban).findLastIndex(ikiru); // ban より前の、最後の生きた締め。無ければ −1
 // 開いた時の締め＝[数, 生きた数]。違えば、別のタブが締めたか取り消した（定め＝docs/regi-4c2d.md）
 export const kaiOf = (l) => [l.length, l.filter(ikiru).length];
 const kawatta = (st, a) => a.kai !== undefined && JSON.stringify(a.kai) !== JSON.stringify(kaiOf(st.shime)) && ng('ほかの画面で日締めが変わりました。閉じて、開き直してください。');
@@ -86,15 +87,21 @@ export function tsukaiYame(st, a) {
   m.r.torikeshi = { date: a.today, time: a.now };
   return { ok: true };
 }
-// 印が a〜z の、動いたお金。iri＝会計の今の払い方・kaeshi＝返した払い方（取り消してお金が戻った分は引く＝負も在る）・tsu/ire/dasu＝出し入れ・hi＝入れた日・kinHi＝その内の会計と返金の日。会社の設定は見ない。kara＝初めての締めだけに渡す日で、入れた日がそれより前の物を除く
-export function ugoki(st, a, z, kara = '') {
+// 印が a〜z の行の選び。合計（ugoki）と一覧（ugokiGyo）が同じ物を使う。uri＝会計・kae＝返した物・kaeri＝「お金が戻った」の戻り・gyo＝出し入れ。kara より前の日の物は除く（定め＝docs/regi-4c4c1.md）
+function erabu(st, a, z, kara) {
   if (!Array.isArray(st.sales) || !st.sales.every(okSale)) return ng('読めない会計があります。');
   const wari = st.sales.map(henkinWari), l = tsukaiYomu(st);
   if (wari.includes(null)) return ng('読めない返金があります。');
   if (!l) return ng(YOMENAI);
-  const naka = (v) => (v.smn ?? 0) >= a && (v.smn ?? 0) <= z, wa = (v, f) => v.reduce((n, x) => n + f(x), 0), goto = (f) => Object.fromEntries(PAYS.map((k) => [k, f(k)]));
-  const modo = st.sales.flatMap(henkinModori), kaeri = modo.filter((x) => naka(x.h.torikeshi) && x.h.torikeshi.date >= kara);
-  const uri = st.sales.filter((s) => naka(s) && s.date >= kara), kae = [...wari.flat(), ...modo].filter((x) => naka(x.h) && x.h.date >= kara), gyo = l.filter((r) => ikiru(r) && naka(r) && r.iretaDate >= kara), kinHi = [...uri.map((s) => s.date), ...kae.map((x) => x.h.date), ...kaeri.map((x) => x.h.torikeshi.date)], narabe = (v) => [...new Set(v)].sort(), dake = (kind) => wa(gyo.filter((r) => r.kind === kind), (r) => r.yen);
+  const naka = (v) => (v.smn ?? 0) >= a && (v.smn ?? 0) <= z, modo = st.sales.flatMap(henkinModori);
+  return { ok: true, uri: st.sales.filter((s) => naka(s) && s.date >= kara), kae: [...wari.flat(), ...modo].filter((x) => naka(x.h) && x.h.date >= kara), kaeri: modo.filter((x) => naka(x.h.torikeshi) && x.h.torikeshi.date >= kara), gyo: l.filter((r) => ikiru(r) && naka(r) && r.iretaDate >= kara) };
+}
+// 印が a〜z の、動いたお金。iri＝会計の今の払い方・kaeshi＝返した払い方（取り消してお金が戻った分は引く＝負も在る）・tsu/ire/dasu＝出し入れ・hi＝入れた日・kinHi＝その内の会計と返金の日。会社の設定は見ない。kara＝初めての締めだけに渡す日で、入れた日がそれより前の物を除く
+export function ugoki(st, a, z, kara = '') {
+  const e = erabu(st, a, z, kara);
+  if (!e.ok) return e;
+  const { uri, kae, kaeri, gyo } = e, wa = (v, f) => v.reduce((n, x) => n + f(x), 0), goto = (f) => Object.fromEntries(PAYS.map((k) => [k, f(k)]));
+  const kinHi = [...uri.map((s) => s.date), ...kae.map((x) => x.h.date), ...kaeri.map((x) => x.h.torikeshi.date)], narabe = (v) => [...new Set(v)].sort(), dake = (kind) => wa(gyo.filter((r) => r.kind === kind), (r) => r.yen);
   return { ok: true, iri: goto((k) => wa(uri, (s) => s.pays[k] ?? 0)), kaeshi: goto((k) => wa(kae, (x) => (x.h.kata === k ? x.yen : 0)) - wa(kaeri, (x) => (x.h.kata === k ? x.yen : 0))),
     tsu: dake('tsukau'), ire: dake('ireru'), dasu: dake('dasu'), gyo, hi: narabe([...kinHi, ...gyo.map((r) => r.iretaDate)]), kinHi: narabe(kinHi) };
 }
@@ -127,7 +134,7 @@ export function shimeKazu(st, ban, u) {
   const l = shimeYomu(st);
   if (!l) return ng(YOMENAI_S);
   if (!isDate(u.date)) return ng('日付を入れてください。', 'date');
-  const p = l.slice(0, ban).findLastIndex(ikiru), utta = (v) => (gaku(v) ? v : null);
+  const p = maeBan(l, ban), utta = (v) => (gaku(v) ? v : null);
   if (p >= 0 && (u.moto ?? null) !== null) return ng('開けた時のお釣りは、前の日締めの「明日のお釣り」です。' + HIRAKI, 'moto');
   if (p >= 0 && (u.kara ?? null) !== null) return ng('開けた時のお釣りは、前の日締めの「明日のお釣り」です。' + HIRAKI, 'kara');
   if (p < 0 && !karaOk(u.kara, u.date)) return ng('数え始めた日を確かめてください。', 'kara');
@@ -144,8 +151,25 @@ export function shimeKazu(st, ban, u) {
   return { ok: true, date: u.date, kara, moto, sumi, tori, genkin, aru, kazoe, asu, sa: hiku(kazoe, aru), gin: hiku(kazoe, asu), app, tan, tanSa: { card: hiku(tan.card, app.card), qr: hiku(tan.qr, app.qr) },
     uri, tsuki, gyo: g.gyo, hoka: g.kinHi.filter((d) => d !== u.date), ...kizuki(st, l, p, ban, g.gyo, gins) };
 }
+// 回 ban の、現金・カード・QR が動いた行（新しい順）。kara＝画面に出ている shimeKazu の答えの kara（null は範囲なし）。smn・ban は kaiUtsusu へそのまま渡す。出し入れの時刻は入れた時の物なので出さない
+export function ugokiGyo(st, ban, kara) {
+  const l = shimeYomu(st);
+  if (!l) return ng(YOMENAI_S);
+  if (!int(ban, 0, l.length)) return ng('その日締めがありません。');
+  const e = erabu(st, maeBan(l, ban) + 1, ban, kara ?? '');
+  if (!e.ok) return e;
+  const moto = new Map(st.sales.flatMap((s) => (s.henkin ?? []).map((h, i) => [h, { id: s.id, ban: i, na: s.custName }])));
+  const hara = (v) => Object.fromEntries(['genkin', 'card', 'qr'].flatMap((k) => (v[k] ? [[k, v[k]]] : [])));
+  const gyo = [...e.uri.map((s) => ({ nani: 'uri', id: s.id, smn: s.smn ?? 0, date: s.date, time: s.time, na: s.custName, pays: hara(s.pays) })),
+    ...e.kae.map(({ h, yen }) => ({ nani: 'hen', ...moto.get(h), smn: h.smn ?? 0, date: h.date, time: h.time, pays: hara({ [h.kata]: -yen }) })),
+    ...e.kaeri.map(({ h, yen }) => ({ nani: 'mod', ...moto.get(h), smn: h.torikeshi.smn, date: h.torikeshi.date, time: h.torikeshi.time, pays: hara({ [h.kata]: yen }) })),
+    ...e.gyo.map((r) => ({ nani: 'tsu', id: r.id, smn: r.smn, date: r.date, time: null, na: r.na, mise: r.mise, kind: r.kind, ireta: r.iretaDate, pays: { genkin: r.kind === 'ireru' ? r.yen : -r.yen } }))].filter((g) => Object.keys(g.pays).length);
+  return { ok: true, gyo: gyo.map((g, i) => [g, i]).sort(([a, i], [b, j]) => (a.date === b.date ? (b.time ?? -1) - (a.time ?? -1) || j - i : a.date < b.date ? 1 : -1)).map(([g]) => g) };
+}
 const kazuDake = (k) => { if (!k || typeof k !== 'object') return null; const { mae, niju, ...v } = k; return v; }; // 気づかせる一覧は、数が変わったかの比べに入れない
-const onaji = (a, b) => JSON.stringify(kazuDake(a)) === JSON.stringify(kazuDake(b));
+// 出し入れの行の smn は比べない（締め直した日の行は、外して移すと smn だけ変わる）。写しに残す形（kazuDake）と記録の行は変えない
+const smnNuki = (k) => { const v = kazuDake(k); return Array.isArray(v?.gyo) ? { ...v, gyo: v.gyo.map((r) => (r ? { ...r, smn: undefined } : r)) } : v; };
+const onaji = (a, b) => JSON.stringify(smnNuki(a)) === JSON.stringify(smnNuki(b));
 const tsukiNuki = (k) => { const v = kazuDake(k); if (v) delete v.tsuki; return v; }; // 写しは書き換えない（kazuDake が作った別の入れ物から抜く）
 const KAWARI = '締めた後の直しで、数が変わりました。';
 // 締めてある物の今の数と、締めた時から変わったか。kawari＝月の合計も見る・kawariHi＝その日の数だけ（締めた日の画面は月の合計を出さない）

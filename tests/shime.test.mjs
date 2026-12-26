@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { apply } from '../js/ops.js';
 import { makeDashiire } from '../js/dashiire.js';
-import { KIND, shimeKazu, shimeMiru, shimeYomu, tsukaiYomu, ugoki } from '../js/shime.js';
+import { KIND, shimeKazu, shimeMiru, shimeYomu, tsukaiYomu, ugoki, ugokiGyo } from '../js/shime.js';
 import { erabiHajime, erabiOsu, henkinKazu, henkinModori, henRireki, ireNaoseru, itsuKiku, yameHajime, yameOsu } from '../js/regi.js';
 let n = 0, all = 0; const t = async (name, f) => { all++; try { await f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const D = '2027-03-14', D2 = '2027-03-15', D3 = '2027-03-16', Z = { genkin: 0, card: 0, qr: 0, point: 0 };
@@ -416,5 +416,65 @@ await t('出し入れの窓：開いた時の回を渡す。保存する時に�
   G.dsnao({ id: 't1' }); p.ask2 = true; await G.dsyame(); assert.equal(oku[2][1].smn, 0);
   G.dstasu(); await G.dsosu(); assert.deepEqual([oku[3][0], 'smn' in oku[3][1]], ['tsukaiIre', false]);
 });
-if (n !== 52 || all !== 52) process.exitCode = 1;
-console.log(`出し入れと日締めの決まり ${n}/52`);
+// ── 一覧の行（4c4c1・定め＝docs/regi-4c4c1.md、期待値＝docs/regi-4c4c-shiken.md）。画面と同じく、shimeKazu の答えの kara を渡す ──
+const G = (st, ban, kara = null) => { const g = ugokiGyo(st, ban, kara); assert.ok(g.ok, g.msg); return g.gyo; }, KG = (st, ban) => G(st, ban, K(st, ban).kazu.kara), NAG = (v) => v.map((g) => [g.nani, g.id, g.smn]);
+await t('一覧1・2：打ち忘れた出し入れ。領収書の日だけで、時は出さない・入れた日を添える・外すと元に戻る', () => {
+  const a = WASURE(), b = UT(a, 'tsu', 'w', 0); assert.deepEqual(G(a, 1), [{ nani: 'tsu', id: 'w', smn: 1, date: D, time: null, na: '洗剤', mise: 'マツキヨ', kind: 'tsukau', ireta: D2, pays: { genkin: -1280 } }]);
+  assert.deepEqual(NAG(KG(a, 0)), [['uri', 'u2', 0], ['uri', 'u1', 0], ['tsu', 't1', 0]]); assert.deepEqual(NAG(KG(b, 0)), [['uri', 'u2', 0], ['uri', 'u1', 0], ['tsu', 'w', 0], ['tsu', 't1', 0]]); assert.deepEqual(G(b, 1), []);
+  assert.deepEqual([SU(b, 0), IMA(b, D2).aru], [[96076, 0, 46076], 50000]); assert.deepEqual(UT(b, 'tsu', 'w', 1), a);
+});
+await t('一覧3・11：払い方は現金・カード・QR だけ。ポイントだけの会計は出ない', () => {
+  const a = URI(URI(A(), 'm', { genkin: 2500, card: 3000, point: 500 }, D2), 'p', { point: 700 }, D2), b = UT(a, 'uri', 'm', 0), v = (st) => { const k = IMA(st, D2); return [k.aru, k.app.card]; };
+  assert.deepEqual(G(a, 1).map(({ time, ...g }) => [Number.isInteger(time), g]), [[true, { nani: 'uri', id: 'm', smn: 1, date: D2, na: '', pays: { genkin: 2500, card: 3000 } }]]); assert.deepEqual([v(a), v(b), G(b, 1)], [[52500, 3000], [50000, 0], []]);
+  assert.deepEqual([K(b, 0).kazu.aru - K(a, 0).kazu.aru, K(b, 0).kazu.app.card - K(a, 0).kazu.app.card, NAG(KG(b, 0))[0]], [2500, 3000, ['uri', 'm', 0]]);
+  assert.deepEqual(G(URI(base(), 'q', { qr: 900 }), 0).map((g) => g.pays), [{ qr: 900 }]);
+});
+await t('一覧4：お金が戻った返金は、返金と戻りの2行。番と smn はそれぞれの物で、そのまま移せる', () => {
+  const m = TORI(KAE(SM(MC()), 'card'), 'ima', D3), k = G(m, 1); assert.deepEqual(k, [{ nani: 'mod', id: 'c', ban: 0, na: '', smn: 1, date: D3, time: 660, pays: { card: 5500 } }, { nani: 'hen', id: 'c', ban: 0, na: '', smn: 1, date: D2, time: 700, pays: { card: -5500 } }]);
+  const b = UT(m, 'hen', 'c', 0, k[1].ban); assert.deepEqual([NAG(G(b, 1)), NAG(KG(b, 0)).at(0)], [[['mod', 'c', 1]], ['hen', 'c', 0]]); assert.deepEqual([IMA(b, D3).app.card, K(b, 0).kazu.app.card], [5500, -5500]); // 会計 c は 3/13＝数え始めた日より前なので、3/14 には返金だけが入る
+  const n = KAE(TORI(KAE(SM(MC()), 'card'), 'mae'), 'genkin', 5500, D3); assert.deepEqual(G(n, 1).map((g) => [g.nani, g.ban, g.pays]), [['hen', 1, { genkin: -5500 }]]); // 打ち間違いで取り消した0番は出ない
+});
+await t('一覧5：取り消した締めの分も、今の回に入る', () => {
+  const a = URI(YAME(SM(URI(A(), 'x1', { genkin: 1000 }, D2), { date: D2, kazoe: 51000 }), 's1'), 'x2', { genkin: 2000 }, D2); assert.deepEqual(NAG(G(a, 2)), [['uri', 'x2', 2], ['uri', 'x1', 1]]);
+  const b = UT(a, 'uri', 'x1', 0); assert.deepEqual([NAG(G(b, 2)), NAG(KG(b, 0))[0], G(b, 1)], [[['uri', 'x2', 2]], ['uri', 'x1', 0], []]);
+});
+await t('一覧11：初めての締めは、合計が使った数え始めた日から。2回目からは範囲なし', () => {
+  const a = URI(URI(base(), 'k1', { genkin: 1000 }, '2027-03-12'), 'k2', { genkin: 2000 }), v = (kara) => { const k = shimeKazu(a, 0, UTSU(a, { kara })); return [k.genkin.iri, NAG(G(a, 0, k.kara))]; };
+  assert.deepEqual(v(D), [2000, [['uri', 'k2', 0]]]); assert.deepEqual(v('2027-03-12'), [3000, [['uri', 'k2', 0], ['uri', 'k1', 0]]]);
+  const b = URI(SM(a, { kazoe: 52000 }), 'k3', { genkin: 500 }, D2); assert.deepEqual([shimeKazu(b, 1, UTSU(b, { date: D2 })).kara, NAG(G(b, 1))], [null, [['uri', 'k3', 1]]]); assert.deepEqual(NAG(KG(b, 0)), [['uri', 'k2', 0]]);
+});
+await t('一覧16・19：締め直した日の行を外して移しても「変わりました」は残らない。写しと記録の smn はそのまま', () => {
+  const a = SM(YAME(SM(run(base(), 'tsukaiIre', T('t')), { kazoe: 48720 }), 's0'), { sumi: 0, kazoe: 48720 }), w = (st) => { const k = K(st, 1); return [k.kazu.aru, k.kazu.sa, k.kawari, k.kawariHi]; };
+  const b = UT(a, 'tsu', 't', 2), c = UT(b, 'tsu', 't', 1); assert.deepEqual([w(a), w(b), w(c)], [[48720, 0, '', ''], [50000, -1280, KAWARI, KAWARI], [48720, 0, '', '']]); assert.deepEqual([c.tsukai[0].smn, c.shime], [1, a.shime]);
+  assert.equal(a.shime[1].utsushi.gyo[0].smn, 0); assert.equal('mae' in a.shime[1].utsushi, false); const x = structuredClone(c), u = structuredClone(c); x.shime[1].utsushi.gyo[0].yen = 1281; assert.equal(w(x)[2], KAWARI); u.shime[1].utsushi.gyo[0] = null; assert.equal(w(u)[2], KAWARI);
+  const s = WASURE(), o = UTSU(s, { date: D2, kazoe: 48720 }), d = UT(s, 'tsu', 'w', 0); no(d, 'shimeru', o, '数が変わりました。もう一度確かめてください。'); assert.equal(run(s, 'shimeru', o).shime[1].utsushi.gyo[0].smn, 1);
+});
+await t('一覧：読めない記録は、合計と同じ文で断る', () => {
+  const a = A(), z = (f, msg) => { const k = structuredClone(a); f(k); assert.deepEqual(ugokiGyo(k, 1, null), { ok: false, msg }); };
+  z((k) => { k.sales[0].date = 'x'; }, '読めない会計があります。'); z((k) => { k.tsukai[0].yen = 'x'; }, YOMENAI); z((k) => { k.shime = [{}]; }, YOMES); for (const ban of [-1, 2, '1', null]) assert.deepEqual(ugokiGyo(a, ban, null), { ok: false, msg: 'その日締めがありません。' });
+});
+await t('一覧9：乱数でも、行の和は合計と同じ・保存した締めは変わらない', () => {
+  let r = 20261226; const R = (m) => { r = (r * 1103515245 + 12345) % 2147483648; return Math.floor((r / 2147483648) * m); }, kai = { uri: 0, tsu: 0, hen: 0, tori: 0, shime: 0, yame: 0, utsu: 0 }, hi = (d) => new Date(Date.UTC(2027, 2, 14 + d)).toISOString().slice(0, 10);
+  for (let g = 0; g < 40; g++) {
+    let st = base(), d = 0; const su = (na, op, a) => { const mae = st.shime.map((v) => JSON.stringify(v.utsushi)), k = apply(st, op, a); if (!k.ok) return; st = k.state; kai[na]++; mae.forEach((v, i) => assert.equal(JSON.stringify(st.shime[i].utsushi), v)); };
+    for (let i = 0; i < 40; i++) {
+      const today = hi(d), w = R(12), s = st.sales[R(st.sales.length)], kata = ['genkin', 'card', 'qr', 'point'][R(4)];
+      if (w < 3) { st = URI(st, `g${i}`, { [kata]: 5500, [['genkin', 'qr'][R(2)]]: 1000 + R(900) }, today); kai.uri++; }
+      else if (w < 5) su('tsu', 'tsukaiIre', T(`y${i}`, { kind: KIND[0], date: hi(R(d + 1)), yen: 1 + R(3000), today }));
+      else if (w < 6 && s) su('hen', 'henkinSuru', { id: s.id, kazu: henkinKazu(s), nao: 0, hitoId: 'a', wake: 'henpin', gyo: [{ ban: 0, yen: 500 }], kata, tanmatsu: true, shown: 500, today, now: 700 });
+      else if (w < 8 && s) su('tori', 'henkinYame', { id: s.id, kazu: henkinKazu(s), nao: 0, hitoId: 'a', tanmatsu: true, today, now: 660, itsu: ['ima', 'mae'][R(2)] });
+      else if (w < 9) { const ato = st.shime.findLast((v) => !v.torikeshi); if (!ato || ato.date < today) su('shime', 'shimeru', UTSU(st, { date: today, kazoe: R(99999), asu: R(999), sumi: IMA(st, today).tori.length ? 0 : null })); if (st.shime.length && !st.shime.at(-1).torikeshi) d++; }
+      else if (w < 10 && R(2)) { const v = st.shime.findLast((x) => !x.torikeshi); if (v) su('yame', 'shimeYame', { id: v.id, hitoId: 'a', today, now: 600 }); }
+      else { const b = [st.shime.length, ...st.shime.flatMap((v, i) => (v.torikeshi ? [] : [i]))][R(1 + st.shime.filter((v) => !v.torikeshi).length)], k = G(st, b, b < st.shime.length ? st.shime[b].kara : null), g = k[R(k.length)]; if (g) su('utsu', 'kaiUtsusu', { nani: g.nani, id: g.id, ban: g.ban, smn: g.smn, kai: R(st.shime.length + 1), shimeKai: [st.shime.length, st.shime.filter((v) => !v.torikeshi).length] }); }
+      for (let b = 0; b <= st.shime.length; b++) {
+        if (st.shime[b]?.torikeshi) continue; // 取り消した締めは開けない。その分は次の回に入る
+        const k = b < st.shime.length ? K(st, b).kazu : IMA(st, hi(d + 1)); assert.ok(k.ok, k.msg); const v = G(st, b, k.kara), wa = (f) => v.reduce((n, x) => n + (x.pays[f] ?? 0), 0), { iri, kaeshi, tsu, ire, dasu } = k.genkin;
+        assert.deepEqual([wa('genkin'), wa('card'), wa('qr')], [iri - kaeshi - tsu + ire - dasu, k.app.card, k.app.qr]);
+      }
+    }
+  }
+  for (const [na, min] of Object.entries({ uri: 200, tsu: 100, hen: 30, tori: 20, shime: 40, yame: 10, utsu: 60 })) assert.ok(kai[na] >= min, `${na} が ${kai[na]} 回だけ`);
+  if (process.env.KAISUU) console.log(JSON.stringify(kai));
+});
+if (n !== 60 || all !== 60) process.exitCode = 1;
+console.log(`出し入れと日締めの決まり ${n}/60`);
