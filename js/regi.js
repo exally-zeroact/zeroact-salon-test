@@ -759,7 +759,7 @@ export function henkinWake(s, bans, yen) {
   if (yen > kei) return ng(`返せる額は${kaku(kei)}までです。`, 'yen');
   return { ok: true, gyo: kubaru(e.map((g) => g.nokori), yen).map((v, i) => ({ ban: e[i].ban, yen: v })).filter((g) => g.yen) };
 }
-// 生きている返金を1件ずつ { h, yen, tax, hi（引く日）, staff, mise } に。staff・mise は売上に足す数（引くので負）。税も担当も累計の差＝全部返すと元の会計とちょうど消し合う
+// 生きている返金を1件ずつ { h, yen, tax, hi（引く日）, staff, mise } に。staff・mise は売上に足す数（引くので負）。gyo＝行ごとの { ban, yen, w（戻す割引） }。税も担当も累計の差＝全部返すと元の会計とちょうど消し合う
 export function henkinWari(s) {
   const l = henkinOf(s);
   if (!l) return null;
@@ -767,18 +767,18 @@ export function henkinWari(s) {
   const gyo = new Map(gyoGaku(s).map((g) => [g.ban, { ...g, n: g.yen - g.e, r: 0 }])), zei = (n) => Math.floor((n * 10) / 110);
   let nokori = s.total;
   return l.filter(ikiru).map((h) => {
-    const staff = {}, tasu = (id, n) => { if (n) staff[id] = (staff[id] ?? 0) + n; }, yen = h.gyo.reduce((n, g) => n + g.yen, 0);
+    const staff = {}, gyoW = [], tasu = (id, n) => { if (n) staff[id] = (staff[id] ?? 0) + n; }, yen = h.gyo.reduce((n, g) => n + g.yen, 0);
     let mise = 0;
     for (const { ban, yen: y } of h.gyo) {
       const g = gyo.get(ban), E = (r) => Math.floor((g.e * r) / g.n), w = E(g.r + y) - E(g.r); // w＝戻す割引
-      g.r += y;
+      g.r += y; gyoW.push({ ban, yen: y, w });
       if (h.dare === 'mise') { mise -= y; continue; }
       tasu(g.id, -(y + w));
       if (s.waribiki === 'mise') mise += w; else tasu(s.waribiki === 'tantou' ? s.staffId : g.id, w);
     }
     const tax = zei(nokori) - zei(nokori - yen);
     nokori -= yen;
-    return { h, yen, tax, hi: h.hi === 'moto' ? s.date : h.date, staff, mise };
+    return { h, yen, tax, hi: h.hi === 'moto' ? s.date : h.date, staff, mise, gyo: gyoW };
   });
 }
 // 返金する窓（定め＝docs/regi-3d2a.md）。m＝開いた時の写し・d＝選んだ物と打った額。書かない
@@ -912,13 +912,20 @@ export function hiTantou(st, date) {
   return { ok: true, staff, mise };
 }
 // a〜z の日の売上を1回でまとめる（月次集計・定め＝docs/gekkei-a.md）。日の決め・割引と返金の割り方は上の部品のまま。件数は会計の数で、返金では減らない
-// 内訳の3つ（tantou・iri・kata）は、額の和が total と違えば null＝その札は額を出さない。zero＝0円の会計の数
+// menu＝メニューと商品（定め＝docs/gekkei-b1.md）の行 { shu, na, yen, count }。額は割引前で、割引は「値引き」の1行。返金は元の行から yen＋w を引き、値引きへ w を足す
+// 内訳の4つ（tantou・iri・kata・menu）は、額の和が total と違えば null＝その札は額を出さない。zero＝0円の会計の数
 export const IRI = ['LINE', 'HPB', 'TEL', 'TEN'];
+const SHU = { sejutsu: null, shohin: '商品', ryou: '追加料金', waribiki: '値引き' }, shuOf = (l) => (l.src === 'disc' ? 'waribiki' : l.src === 'fee' ? 'ryou' : l.kbn); // 施術だけ名前で分ける
+function menuNarabe(menu) {
+  const jun = Object.keys(SHU);
+  return [...menu.values()].sort((p, q) => jun.indexOf(p.shu) - jun.indexOf(q.shu) || q.yen - p.yen || (p.na < q.na ? -1 : 1));
+}
 export function tsukiMatome(st, a, z) {
   if (!Array.isArray(st.sales) || !st.sales.every(okSale)) return ng('読めない会計があります。');
   const naka = (d) => d >= a && d <= z, src = new Map((Array.isArray(st.bookings) ? st.bookings : []).map((b) => [b?.id, b?.src]));
-  const out = { ok: true, total: 0, count: 0, zero: 0, hi: {}, tantou: {}, mise: 0, iri: {}, kata: {} };
+  const out = { ok: true, total: 0, count: 0, zero: 0, hi: {}, tantou: {}, mise: 0, iri: {}, kata: {} }, menu = new Map();
   const tasu = (o, k, yen, n = 0) => { const g = (o[k] ??= { yen: 0, count: 0 }); g.yen += yen; g.count += n; };
+  const menuTasu = (l, yen, n = 0) => { const shu = shuOf(l), na = SHU[shu] ?? String(l.name).trim(), k = shu + ' ' + na, g = menu.get(k) ?? { shu, na, yen: 0, count: 0 }; g.yen += yen; g.count += n; menu.set(k, g); return k; };
   for (const k of [...IRI, 'nashi']) tasu(out.iri, k, 0); for (const k of PAYS) tasu(out.kata, k, 0);
   for (const s of st.sales) {
     const h = henkinWari(s), iri = IRI.includes(src.get(s.bookingId)) ? src.get(s.bookingId) : 'nashi';
@@ -930,11 +937,12 @@ export function tsukiMatome(st, a, z) {
       for (const [id, yen] of Object.entries(t.staff)) tasu(out.tantou, id, yen);
       for (const id of new Set(s.lines.filter((l) => l.src !== 'disc').map((l) => l.staffId))) tasu(out.tantou, id, 0, 1);
       out.mise += t.mise; for (const k of PAYS) if (s.pays[k]) tasu(out.kata, k, s.pays[k], 1);
+      const deta = new Set(s.lines.map((l) => menuTasu(l, l.price * l.qty))); for (const k of deta) menu.get(k).count++;
     }
     for (const x of h) if (naka(x.hi)) {
       out.total -= x.yen; tasu(out.hi, x.hi, -x.yen); tasu(out.iri, iri, -x.yen); tasu(out.kata, x.h.kata, -x.yen);
       for (const [id, yen] of Object.entries(x.staff)) tasu(out.tantou, id, yen);
-      out.mise += x.mise;
+      out.mise += x.mise; for (const v of x.gyo) { menuTasu(s.lines[v.ban], -(v.yen + v.w)); if (v.w) menuTasu({ src: 'disc' }, v.w); }
     }
   }
   const wa = (o, n = 0) => Object.values(o).reduce((m, g) => m + g.yen, n);
@@ -942,6 +950,7 @@ export function tsukiMatome(st, a, z) {
   if (wa(out.tantou, out.mise) !== out.total) out.tantou = null;
   if (wa(out.iri) !== out.total) out.iri = null;
   if (wa(out.kata) !== out.total) out.kata = null;
+  out.menu = menuNarabe(menu); if (wa(out.menu) !== out.total) out.menu = null;
   return out;
 }
 // 直した所を字にする（定め＝docs/regi-3b1k.md）。a＝前・b＝後の会計。null＝担当の売上を数えられない
