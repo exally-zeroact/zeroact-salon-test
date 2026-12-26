@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { apply } from '../js/ops.js';
 import { shimeKazu, shimeYomu } from '../js/shime.js';
 import { henkinKazu, yameHajime, yameOsu } from '../js/regi.js';
-import { fureru, genkinGyo, hodoku, kataOsu, michi, ran, tanJi, tonari, utsuKazu, wataseru } from '../js/shimeshita.js';
+import { fudaKazu, fureru, genkinGyo, hodoku, kataOsu, michi, ran, tanJi, tonari, utsuKazu, wataseru } from '../js/shimeshita.js';
 let n = 0, all = 0; const t = (name, f) => { all++; try { f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const D0 = '2027-03-13', D = '2027-03-14', D2 = '2027-03-15', D3 = '2027-03-16', D20 = '2027-03-20';
 const base = () => ({ v: 1, shop: { name: 'x', open: 600, close: 1200, closedDow: [], waitDouble: true }, staff: [{ id: 'a', name: '青木', start: 600, end: 1200, offDow: [] }], menus: [], customers: [], bookings: [], shifts: {}, sales: [], shime: [], tsukai: [] });
@@ -225,5 +225,33 @@ t('‹ › の行き先（docs/regi-4c3c.md 1〜10・手書き）', () => {
   const u = structuredClone(s), w = structuredClone(s); u.sales[0].pays = null; w.shime = [{}]; assert.deepEqual([Y(u, D2), Y(w, D2)], [[D0, ''], ['', '']]);
   const k = URI(URI(base(), 'u1', 2000, D), 'u2', 3000, D2); assert.deepEqual([Y(k, D, null, D2), Y(k, D2, null, D2)], [['', D2], [D, '']]);
 });
-if (n !== 29 || all !== 29) process.exitCode = 1;
-console.log(`日締めの行き先と下書き ${n}/29`);
+// 気づかせる札（定め＝docs/regi-4c4b.md・頭の数字は docs/regi-4c4b-shiken.md の番号）
+const FU = (st, hi, oboe = []) => { const k = shimeKazu(st, st.shime.length, { date: hi, kara: null, moto: null, sumi: null, kazoe: null, asu: null }); assert.ok(k.ok, k.msg); const mae = JSON.stringify([st, k]), f = fudaKazu(st, k, hi, new Set(oboe)); assert.equal(JSON.stringify([st, k]), mae); return f; };
+const IRE = (st, id, kind, yen, date, today = D2, na = '電球') => run(st, 'tsukaiIre', { id, kind, date, na, mise: '', ritsu: kind === 'tsukau' ? 10 : null, yen, today, now: 700 });
+const JI = (f) => f.fuda.map((v) => [v.atama, v.bun]);
+const YOYAKU = (yen, kata, custName = '') => { const s = structuredClone(URI(AS(), 'u9', yen, D2, kata)); Object.assign(s.sales.at(-1), { bookingId: 'b1', custName }); s.bookings.push({ id: 'b1', date: D }); return s; };
+t('札：出し入れ（1・4・5・6・11・13）', () => {
+  assert.deepEqual(FU(AS(), D2), { fuda: [], hoka: 0 });
+  assert.deepEqual(FU(IRE(AS(), 't2', 'tsukau', 3000, D), D2), { hoka: 0, fuda: [{ kagi: 'mae・tsu・t2・s1', shimeKai: [1, 1], kata: 'mae', nani: 'tsu', id: 't2', saki: 0, d: '3月14日', smn: 1, atama: '使った　電球　¥3,000（3月14日）', bun: '3月14日の日締めで数えた時に、もうレジから出ていたお金ですか。' }] });
+  assert.deepEqual(JI(FU(IRE(AS(), 't2', 'ireru', 3000, D, D2, '<b>"'), D2)), [['足した　<b>"　¥3,000（3月14日）', '3月14日の日締めで数えた時に、もうレジに入っていたお金ですか。']]);
+  assert.deepEqual(JI(FU(IRE(AS(), 't2', 'dasu', 3000, D), D2)), [['抜いた　電球　¥3,000（3月14日）', '3月14日の日締めで数えた時に、もうレジから出ていたお金ですか。']]);
+  const g = IRE(AS(), 't2', 'dasu', 47356, D), G = ['レジから抜いた　電球　¥47,356', '日締めの銀行に入れる額と同じ額です。日締めで数えた分なら、取り消してください。'];
+  assert.deepEqual([JI(FU(g, D2)), FU(g, D2).fuda[0].smn, FU(g, D2).fuda[0].shimeKai], [[G], 1, [1, 1]]);
+  assert.deepEqual(FU(g, D2, ['niju・t2']).fuda.map((v) => v.kagi), ['mae・tsu・t2・s1']); assert.deepEqual(FU(g, D2, ['niju・t2', 'mae・tsu・t2・s1']).fuda, []);
+  const a = IRE(SM(A(), 's1', { kara: D, moto: 50000, kazoe: 40000, asu: 50000 }), 't2', 'ireru', 10000, D2);
+  assert.deepEqual(JI(FU(a, D2)), [['レジに足した　電球　¥10,000', '日締めのレジに足す額と同じ額です。日締めで数えた分なら、取り消してください。']]);
+});
+t('札：会計（2・12・14）と枚数（7）', () => {
+  assert.deepEqual(JI(FU(YOYAKU(5500, 'genkin', '山田 花子'), D2)), [['会計　山田 花子 様　現金 ¥5,500（3月14日の予約）', '3月14日の日締めで数えた時に、もうレジに入っていたお金ですか。']]);
+  assert.deepEqual(JI(FU(YOYAKU(5500, 'card'), D2)), [['会計　カード ¥5,500（3月14日の予約）', '3月14日の日締めで数えた時に、もう済んでいた会計ですか。']]);
+  const y = YOYAKU(5500, 'genkin'), k = shimeKazu(y, 1, { date: D2, kara: null, moto: null, sumi: null, kazoe: null, asu: null }), P = (o) => { const s = structuredClone(y); Object.assign(s.sales.at(-1), o); return fudaKazu(s, k, D2, new Set()).fuda.map((v) => v.atama); };
+  assert.deepEqual(P({ pays: { genkin: 1500, card: 3000, qr: 1000, point: 0 } }), ['会計　現金 ¥1,500・カード ¥3,000・QR ¥1,000（3月14日の予約）']);
+  assert.deepEqual([P({ pays: { genkin: 0, card: 0, qr: 0, point: 5500 } }), P({ henkin: [{}] }), P({ henkin: [{ torikeshi: {} }] }), P({ henkin: [] }).length], [[], [], [], 1]);
+  let m = IRE(AS(), 'n1', 'dasu', 47356, D); for (const i of [1, 2, 3, 4]) m = IRE(m, 'm' + i, 'tsukau', 100 * i, D);
+  const v = (f) => [f.fuda.map((x) => x.kagi.split('・').at(x.kata === 'niju' ? 1 : 2)), f.hoka];
+  assert.deepEqual([v(FU(m, D2)), v(FU(m, D2, ['niju・n1'])), v(FU(m, D2, ['niju・n1', 'mae・tsu・n1・s1'])), v(FU(m, D2, ['niju・n1', 'mae・tsu・n1・s1', 'mae・tsu・m1・s1']))], [[['n1', 'm1', 'm2'], 2], [['n1', 'm1', 'm2'], 2], [['m1', 'm2', 'm3'], 1], [['m2', 'm3', 'm4'], 0]]);
+  const O = '2026-12-31', N = '2027-01-01', q = IRE(SM(URI(base(), 'u1', 5500, O), 's1', { date: O, kara: O, moto: 50000, kazoe: 55500, asu: 50000 }), 't2', 'tsukau', 300, O, N);
+  assert.deepEqual([JI(FU(q, N)), FU(q, N).fuda[0].d], [[['使った　電球　¥300（2026年12月31日）', '2026年12月31日の日締めで数えた時に、もうレジから出ていたお金ですか。']], '2026年12月31日']);
+});
+if (n !== 31 || all !== 31) process.exitCode = 1;
+console.log(`日締めの行き先と下書き ${n}/31`);

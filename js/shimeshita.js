@@ -1,6 +1,6 @@
 // 日締めを打つ画面の、画面の無い決め（定め＝docs/regi-4c2a.md 行き先・docs/regi-4c2h.md 下書き）。中身も下書きも書き換えない
 // ★下書き H は1つだけで、1つの日 H.hi の物。打った数は別の日へ移らない★
-import { addDays, isDate, num, raku } from './ops.js';
+import { addDays, isDate, kaneji, num, raku } from './ops.js';
 import { YOMENAI_S, kaiOf, shimeKazu, shimeYomu, tsukihi, ugoki } from './shime.js';
 const ikiru = (r) => r.torikeshi === undefined, hayai = (a, b) => (a < b ? a : b);
 // 触った欄の字と釦。kata＝もう動かしたお金の［出した］［足した］［まだ］・Fu＝［−］の印
@@ -112,6 +112,31 @@ export function utsuKazu(st, H, hi, today) {
 export function genkinGyo(k) {
   const g = k.genkin, l = [['開けた時のお釣り', k.moto], ['現金の売上', g.iri], [g.kaeshi < 0 ? '戻ったお金' : '返したお金', fu(g.kaeshi)], ['使ったお金', fu(g.tsu)], ['足したお金', g.ire], ['抜いたお金', fu(g.dasu)], [k.sumi < 0 ? 'もうレジに足した額' : 'もうレジから出した額', fu(k.sumi ?? 0)]];
   return l.filter(([, yen], i) => i < 2 || i === 3 || yen !== 0).map(([na, yen]) => ({ na, yen }));
+}
+// 開いている日と年が違えば、年も付ける
+export const nenHi = (d, hi) => (d.slice(0, 4) === hi.slice(0, 4) ? '' : +d.slice(0, 4) + '年') + tsukihi(d);
+// 前の日締めの分かもしれない行を気づかせる札（定め＝docs/regi-4c4b.md）。k＝shimeKazu の答え・oboe＝［いいえ］［このまま］の鍵
+// smn と shimeKai は★描いた時の物★＝押した時に口が今の物と比べる。1つの行は1枚。両方に当たる行は niju が先
+export function fudaKazu(st, k, hi, oboe) {
+  const UGOKI = { tsukau: '使った', ireru: '足した', dasu: '抜いた' }, en = (v) => kaneji(String(v)), shimeKai = kaiOf(st.shime), dasu = (kagi, o) => (oboe.has(kagi) ? [] : [{ kagi, shimeKai, ...o }]);
+  const niju = k.niju.flatMap((id) => {
+    const g = k.gyo.find((r) => r.id === id), nuku = g.kind === 'dasu';
+    return dasu('niju・' + id, { kata: 'niju', id, smn: g.smn ?? 0, atama: `${nuku ? 'レジから抜いた' : 'レジに足した'}　${g.na}　${en(g.yen)}`, bun: `日締めの${nuku ? '銀行に入れる額' : 'レジに足す額'}と同じ額です。日締めで数えた分なら、取り消してください。` });
+  });
+  const mae = k.mae.flatMap(({ nani, id, saki }) => {
+    if (nani === 'tsu' && niju.some((v) => v.id === id)) return [];
+    const s = st.shime[saki], d = nenHi(s.date, hi), o = { kata: 'mae', nani, id, saki, d }, kiku = (v) => `${d}の日締めで数えた時に、もう${v}ですか。`, kagi = ['mae', nani, id, s.id].join('・');
+    if (nani === 'tsu') {
+      const g = k.gyo.find((r) => r.id === id);
+      return dasu(kagi, { ...o, smn: g.smn ?? 0, atama: `${UGOKI[g.kind]}　${g.na}　${en(g.yen)}（${nenHi(g.date, hi)}）`, bun: kiku(g.kind === 'ireru' ? 'レジに入っていたお金' : 'レジから出ていたお金') });
+    }
+    const u = st.sales.find((v) => v.id === id), kane = [['genkin', '現金'], ['card', 'カード'], ['qr', 'QR']].filter(([p]) => u.pays[p]).map(([p, na]) => `${na} ${en(u.pays[p])}`);
+    if (!kane.length || u.henkin?.length) return []; // 移るのは会計だけ。返金が残ると数が合わない
+    const na = typeof u.custName === 'string' && u.custName.trim() ? u.custName + ' 様　' : '';
+    return dasu(kagi, { ...o, smn: u.smn ?? 0, atama: `会計　${na}${kane.join('・')}（${nenHi(st.bookings.find((b) => b.id === u.bookingId).date, hi)}の予約）`, bun: kiku(u.pays.genkin ? 'レジに入っていたお金' : '済んでいた会計') });
+  });
+  const l = [...niju, ...mae];
+  return { fuda: l.slice(0, 3), hoka: Math.max(0, l.length - 3) };
 }
 // 口 shimeru へ渡す物の全部（定め＝docs/regi-4c2t.md）。K＝今 画面に出ている utsuKazu の答え。★画面では足さない・抜かない★
 export const wataseru = (H, K, today, now) => ({ ...K.u, id: H.id, mita: K.k, hitoId: K.r.ran.hito, hitoko: K.r.ran.hitoko, today, now });

@@ -2,7 +2,7 @@
 // ★数も行き先もここで決めない★ 行き先＝michi・欄の字＝ran・数＝utsuKazu・渡す物＝wataseru（js/shimeshita.js）
 import { addDays, hm, isDate, kaneji, md, raku } from './ops.js';
 import { KIND, shimeMiru, tsukihi } from './shime.js';
-import { fureru, genkinGyo, hodoku, kataOsu, michi, tanJi, tonari, utsuKazu, wataseru } from './shimeshita.js';
+import { fudaKazu, fureru, genkinGyo, hodoku, kataOsu, michi, nenHi, tanJi, tonari, utsuKazu, wataseru } from './shimeshita.js';
 const KEY = 'salon-shime', OKANE = ['moto', 'sumi', 'kazoe', 'asu', 'card', 'qr'], RAN = ['kara', ...OKANE, 'hitoko'];
 const KATA = [['dashita', 'レジから出した'], ['tashita', 'レジに足した'], ['mada', 'まだ']];
 
@@ -10,9 +10,11 @@ export function makeShime(x) {
   const { esc, btn, top_ } = x, el = (id) => document.getElementById('hj-' + id);
   // H＝下書き・r＝今の番地・kata＝作ってある画面の形・ima＝今 画面に出ている答え・bun と msg＝次に打つまで出す文・henkan＝変換中の欄
   let H = null, r = null, kata = '', ima = null, bun = '', msg = '', nokoseru = true, henkan = null, ueHe = false;
+  // 気づかせる札（定め＝docs/regi-4c4b.md）。fuda＝今 画面に出ている札・oboe＝［いいえ］［このまま］の鍵・ichi＝1打目の札（次の描き直しで忘れる）・dasu＝1打目を出している札
+  const oboe = new Set(); let fuda = [], ichi = '', dasu = '';
   const yen = (v) => (Number.isInteger(v) ? x.yen(v) : '—'), zou = (v) => (v > 0 ? '＋' : '') + yen(v);
   const nokosu = () => { try { if (H) sessionStorage.setItem(KEY, JSON.stringify(H)); else sessionStorage.removeItem(KEY); nokoseru = true; } catch { nokoseru = false; } };
-  const kesu = () => { H = null; bun = msg = ''; nokosu(); };
+  const kesu = () => { oboe.clear(); ichi = ''; H = null; bun = msg = ''; nokosu(); };
   const go = (d) => x.go('reji/shime' + (d ? '/' + d : ''), true);
 
   // 今の行き先を見て、捨てた下書きと番地をそろえる
@@ -77,16 +79,27 @@ ${gyo('sa', '差額')}<div class="kg2 kr"><label for="hj-asu">明日のお釣り
   function tsuJi(k, hi, osu = true) { // osu＝行を押して直せる
     if (!k.gyo.length) return `<p class="mut">${osu ? 'まだ' : ''}ありません。</p>`;
     const l = KIND.flatMap((v) => k.gyo.filter((g) => g.kind === v)), g4 = (c, a, b, d, e, id) => { const t = id ? 'button' : 'div'; return `<${t} class="hjt ${c}"${id ? ` type="button" data-a="dsnao" data-id="${esc(id)}" data-v="${esc(id)}"` : ''}><b>${a}</b><span class="m">${b}</span><span class="r">${d}</span><i>${e}</i></${t}>`; };
-    const hiJi = (d) => (d === hi ? '' : `<span>（${d.slice(0, 4) === hi.slice(0, 4) ? '' : +d.slice(0, 4) + '年'}${tsukihi(d)}）</span>`);
+    const hiJi = (d) => (d === hi ? '' : `<span>（${nenHi(d, hi)}）</span>`);
     return g4('h', '買った物', '店', '税率', '金額') + l.map((g) => g4('', esc(g.na) + hiJi(g.date), g.kind === 'tsukau' ? esc(g.mise ?? '') : g.kind === 'ireru' ? 'レジに足した' : 'レジから抜いた', g.kind === 'tsukau' ? (g.ritsu ? g.ritsu + '%' : '税なし') : '', yen(g.yen), osu ? g.id : '')).join('') + g4('go', '合計', '', '', yen(k.genkin.tsu));
   }
 
+  function fudaJi(k, hi) {
+    const f = fudaKazu(x.S(), k, hi, oboe), b = (t, a, v, c = '') => btn(t, a, { v: a + v }, 's ' + c); fuda = f.fuda; dasu = ichi; ichi = '';
+    return fuda.map((v) => `<div class="note hjf"><p><b>${esc(v.atama)}</b><br>${esc(v.bun)}</p><div>${v.kata === 'niju' ? b(dasu === v.kagi ? '本当に取り消す' : '取り消す', 'hjfyame', v.kagi, 'red') + b('このまま', 'hjfiie', v.kagi) : b('はい', 'hjfhai', v.kagi) + b('いいえ', 'hjfiie', v.kagi)}</div></div>`).join('') + (f.hoka ? `<div class="note"><p>ほかに ${f.hoka} 件あります。</p></div>` : '');
+  }
+  // 良しも断りも下の知らせだけ。断られた後の画面は、取り消せた時と同じ形になる＝頭の字と長さで分ける
+  async function fudaOsu(op, a, yoi, dame) {
+    x.tomeru(800); const s = await x.run(op, a); if (s.busy) return;
+    if (!s.ok && !x.yominaosu()) return;
+    if (s.ok) x.toast(yoi); else x.toast(dame + (s.msg.includes('閉じて') ? 'ほかの画面で変わったので、今の数に直しました。' : s.msg), 8000);
+    if (el0()) naosu();
+  }
   // 今の中身と下書きを、作ってある欄へ写す。zenbu＝画面を作った直後（触った欄の字も入れる）
   function kaku(hi, zenbu) {
     const today = x.today(), K = ima = utsuKazu(x.S(), H, hi, today), k = K.ok ? K.k : null, ok = !!k?.ok, v = K.ok ? K.r.ran : {}, hiNa = hi === today ? '今日' : tsukihi(hi);
     yajirushi(hi);
     const n = (t, b = '') => `<div class="note"><p>${esc(t)}</p>${b}</div>`;
-    haru('ue', (bun ? n(bun) : '') + (r.furui && H ? n(tsukihi(H.tsukutta) + 'に打ちかけた物です。', btn('初めから打つ', 'hjkesu', {}, 's')) : '') + (H && !nokoseru ? n('打ちかけを残せません。このまま締めてください。') : '') + (ok && K.r.bun ? n(K.r.bun) : ''));
+    haru('ue', (bun ? n(bun) : '') + (r.furui && H ? n(tsukihi(H.tsukutta) + 'に打ちかけた物です。', btn('初めから打つ', 'hjkesu', {}, 's')) : '') + (H && !nokoseru ? n('打ちかけを残せません。このまま締めてください。') : '') + (ok && K.r.bun ? n(K.r.bun) : '') + (ok ? fudaJi(k, hi) : ''));
     deru('hidari', ok); deru('nokori', ok); bunG('dame', ok ? '' : K.ok ? k.msg : K.msg);
     deru('karaW', K.ok && v.kara !== null); deru('motoW', K.ok && v.moto !== null);
     for (const f of RAN) { // 触っていない欄は毎回 ran の字。触った欄と、変換中の欄は触らない
@@ -168,6 +181,13 @@ ${gyo('sa', '差額')}<div class="kg2 kr"><label for="hj-asu">明日のお釣り
     hjfu: ({ v }) => utta({ [v + 'Fu']: !ima.r.ran[v + 'Fu'] }),
     hjkata: ({ v }) => { const j = kataOsu(v); if (j.sumi === '') el('sumi').value = ''; utta(j); },
     hjhito: ({ v }) => utta({ hito: v }),
+    hjfiie: ({ v }) => { x.tomeru(800); oboe.add(v.slice(6)); naosu(); },
+    hjfhai: ({ v }) => { const f = fuda.find((t) => t.kagi === v.slice(6)); if (f) return fudaOsu('kaiUtsusu', { nani: f.nani, id: f.id, kai: f.saki, smn: f.smn, shimeKai: f.shimeKai }, `${f.d}の日締めへ移しました`, '移していません。'); },
+    hjfyame: ({ v }) => {
+      const f = fuda.find((t) => t.kagi === v.slice(7)); if (!f) return;
+      if (dasu === f.kagi) return fudaOsu('tsukaiYame', { id: f.id, smn: f.smn, kai: f.shimeKai }, '取り消しました', '取り消していません。');
+      x.tomeru(800); ichi = f.kagi; naosu();
+    },
     hjshime: async () => {
       x.tomeru(800); // 2打目で、断られた後の新しい数を締めない
       if (henkan) input(henkan); // 変換が決まる前に押した：見えている字を渡す

@@ -1255,6 +1255,46 @@ try {
       await tap(p, '閉じる'); await p.waitForTimeout(850); if (await a.mado()) { await tap(p, '保存しないで閉じる'); await p.waitForTimeout(850); } await ko(n + '閉じると今の数', [await a.mado(), await o.j('aru')], [0, '¥50,000']); await o.c.close();
     }
   };
+  // 前の日締めの分かもしれない行を気づかせる札（定め＝docs/regi-4c4b.md。頭の数字は docs/regi-4c4b-shiken.md の番号）
+  const S14 = [...K1, SHIME('s1', { kara: D14, moto: 50000, kazoe: 97356 })], DEN = (o) => ['tsukaiIre', { ...TSUK[1], id: 't2', na: '電球', yen: 3000, today: D15, ...o }], NUKI = (o) => DEN({ kind: 'dasu', na: '銀行へ', mise: '', ritsu: null, yen: 47356, date: D15, ...o });
+  const FUDA = (id) => DEN({ id, yen: 100 }), fuO = (o) => ({ mai: () => o.p.locator('#hj-ue .hjf').count(), osu: async (na, i = 0) => { await o.p.locator('#hj-ue .hjf').nth(i).getByRole('button', { name: na, exact: true }).click(); await o.p.waitForTimeout(100); }, toast: async () => ((await o.p.locator('.toast').allInnerTexts())[0] ?? '').trim(), gyo: async (id) => { const r = (await st(o.p)).tsukai.find((v) => v.id === id); return [r.smn, r.torikeshi === undefined]; } });
+  // 会計を 3/14 の予約の物にする（予約の会計を次の日に入れた形）
+  const yoyakuNi = (q, id) => q.evaluate(([id, d]) => { const K = 'salon-touch-1', s = JSON.parse(localStorage.getItem(K)); Object.assign(s.sales.find((v) => v.id === id), { bookingId: 'b9', custName: '佐藤 <b>"' }); s.bookings.push({ id: 'b9', kind: 'cust', custId: null, staffId: 'a', date: d, start: 660, len: 60, menuIds: [], status: 'done', memo: '' }); localStorage.setItem(K, JSON.stringify(s)); }, [id, D14]);
+  const fudaE = async (w, h) => { // 見た目（全部の幅）
+    const N = '気づかせる札 ' + w + ' ', o = await utsuMae(w, h, [...S14, NUKI({ na: '夕方に銀行へ持って行った分'.repeat(2) }), DEN({ id: 't3', na: 'W'.repeat(30), yen: 9999999 }), FUDA('t4'), FUDA('t5')], D15, D15), a = fuO(o), { p } = o;
+    is(N + '3枚とほか1件', await a.mai() === 3 && (await o.j('ue')).endsWith('ほかに 1 件あります。'), await o.j('ue'));
+    await a.osu('取り消す'); const l = await p.evaluate(look); is(N + 'はみ出し', !l.length, l.join(' ／ ')); if (shots) await p.screenshot({ path: shots + '/fuda-' + w + '.png', fullPage: true });
+    is(N + '釦の字は1行', await p.locator('#hj-ue .hjf button').evaluateAll((l) => l.length === 6 && l.every((b) => { const r = document.createRange(); r.selectNodeContents(b); return r.getClientRects().length === 1 && b.scrollWidth <= b.clientWidth; }))); await o.c.close();
+  };
+  const KAWA = 'ほかの画面で変わったので、今の数に直しました。';
+  const fudaA = async (w, h) => { // 押す
+    const N = '気づかせる札を押す ' + w + ' ', ko = async (n, x, y) => is(N + n, eq(x, y), JSON.stringify(x)), mae14 = async (o) => { await o.p.goto(url + '#reji/shime/' + D14); await o.p.locator('#hj-sumi').waitFor(); return o.zen(); };
+    let o = await utsuMae(w, h, [...S14, DEN()], D15, D15), a = fuO(o), p = o.p;
+    await ko('1 初め', [await o.j('aru'), await a.mai(), await o.j('ue')], ['¥47,000', 1, '使った 電球 ¥3,000（3月14日） 3月14日の日締めで数えた時に、もうレジから出ていたお金ですか。 はい いいえ']);
+    await o.utsu('kazoe', '777'); await a.osu('はい'); await ko('1・9 はい', [await o.j('aru'), await a.mai(), await o.v('kazoe'), await a.toast(), await a.gyo('t2')], ['¥50,000', 0, '¥777', '3月14日の日締めへ移しました', [0, true]]);
+    { const z = await mae14(o); is(N + '1 3/14 の数', z.includes('¥94,356') && z.includes('＋¥3,000 多い'), z); } await o.c.close();
+    o = await utsuMae(w, h, [...S14, DEN()], D15, D15); a = fuO(o); p = o.p; await a.osu('いいえ'); await ko('3 いいえ', [await o.j('aru'), await a.mai(), await o.H(), await a.gyo('t2')], ['¥47,000', 0, null, [1, true]]); await o.fun(D15, '23:50'); await ko('3 1分後も出ない', await a.mai(), 0); await p.reload(); await o.E('kazoe').waitFor(); await ko('3 読み直すとまた出る', await a.mai(), 1); await o.c.close();
+    for (const kata of ['genkin', 'card']) {
+      o = await utsuMae(w, h, S14, D15, D15); a = fuO(o); p = o.p; await o.ireru(p, [GEN('u9', 5500, D15, kata)]); await yoyakuNi(p, 'u9'); await p.reload(); await o.E('kazoe').waitFor(); const g = kata === 'genkin';
+      await ko('2 会計 ' + kata, [await o.j('aru'), await o.j('cardApp'), await o.j('ue')], [g ? '¥55,500' : '¥50,000', g ? '¥0' : '¥5,500', `会計 佐藤 <b>" 様 ${g ? '現金' : 'カード'} ¥5,500（3月14日の予約） 3月14日の日締めで数えた時に、もう${g ? 'レジに入っていたお金' : '済んでいた会計'}ですか。 はい いいえ`]);
+      await a.osu('はい'); await ko('2 はい ' + kata, [await o.j('aru'), await o.j('cardApp'), await a.mai()], ['¥50,000', '¥0', 0]); const z = await mae14(o); is(N + '2 3/14 の数 ' + kata, g ? z.includes('¥102,856') && z.includes('−¥5,500 足りない') : z.includes('¥97,356') && z.includes('ぴったり') && z.includes('カードアプリ ¥5,500') || /カード ?アプリ ¥5,500/.test(z), z); await o.c.close();
+    }
+    o = await utsuMae(w, h, [...S14, NUKI()], D15, D15); a = fuO(o); p = o.p; await ko('4 初め', [await o.j('aru'), await a.mai()], ['¥2,644', 1]); await a.osu('取り消す'); await ko('4 1打目', [await o.j('ue').then((v) => v.endsWith('本当に取り消す このまま')), await a.gyo('t2')], [true, [1, true]]);
+    await o.fun(D15, '23:50'); await ko('4 描き直すと1打目へ', (await o.j('ue')).endsWith('。 取り消す このまま'), true); await p.waitForTimeout(800); await a.osu('取り消す'); await p.waitForTimeout(800); await a.osu('本当に取り消す'); await ko('4 2打目', [await o.j('aru'), await a.mai(), await a.toast(), await a.gyo('t2')], ['¥50,000', 0, '取り消しました', [1, false]]); await o.c.close();
+    o = await utsuMae(w, h, [...S14, NUKI({ date: D14 })], D15, D15); a = fuO(o); await a.osu('このまま'); await ko('5 このまま→前の締めの分か', [await o.j('aru'), await a.mai(), (await o.j('ue')).startsWith('抜いた 銀行へ ¥47,356（3月14日）')], ['¥2,644', 1, true]); await o.c.close();
+    o = await utsuMae(w, h, [...S14, FUDA('t2'), FUDA('t3')], D15, D15); a = fuO(o); p = o.p; const b = await p.locator('#hj-ue .hjf button').first().boundingBox(); for (let i = 0; i < 2; i++) await p.mouse.click(b.x + b.width / 2, b.y + b.height / 2); await p.waitForTimeout(150); await ko('10 続けて2打は1件だけ', [await a.mai(), await a.gyo('t2'), await a.gyo('t3')], [1, [0, true], [1, true]]); await o.c.close();
+  };
+  const fudaT = async (w, h) => { // 描いた後に、別のタブが変えた（同じ頁で書く＝storage が来ない＝読み直しの前に押す）
+    const N = '気づかせる札と別のタブ ' + w + ' ', ko = async (n, x, y) => is(N + n, eq(x, y), JSON.stringify(x)), UTSU = [['kaiUtsusu', { nani: 'tsu', id: 't2', kai: 0 }]], raw = (o) => o.p.evaluate(() => localStorage.getItem('salon-touch-1'));
+    const hajime = async (ops, nani, kaeru) => { const o = await utsuMae(w, h, [...S14, ...ops], D15, D15), a = fuO(o); await o.utsu('kazoe', '777'); if (nani === '本当に取り消す') { await a.osu('取り消す'); await o.p.waitForTimeout(850); } if (typeof kaeru === 'function') await kaeru(o); else await o.ireru(o.p, kaeru); const mae = await raw(o); await a.osu(nani); return { o, a, onaji: await raw(o) === mae }; };
+    let { o, a, onaji } = await hajime([DEN()], 'はい', UTSU); await ko('8a はい', [onaji, await a.toast(), await o.j('aru'), await a.mai()], [true, '3月14日の日締めへ移しました', '¥50,000', 0]); await o.c.close();
+    ({ o, a, onaji } = await hajime([NUKI()], '本当に取り消す', UTSU)); await ko('8a 取り消す', [onaji, await a.toast(), await a.gyo('t2'), await o.v('kazoe'), await o.j('aru'), await a.mai()], [true, '取り消していません。' + KAWA, [0, true], '¥777', '¥50,000', 0]); await o.p.waitForTimeout(2900); await ko('8a 3秒後も出ている', [await a.toast(), await o.p.locator('.toast button').count()], ['取り消していません。' + KAWA, 0]); await o.c.close();
+    const D16 = '2027-03-16'; o = await utsuMae(w, h, [...S14, SHIME('s2', { date: D15 }), DEN({ today: D16 })], D16, D16); a = fuO(o); await o.ireru(o.p, [['kaiUtsusu', { nani: 'tsu', id: 't2', kai: 1 }]]); await a.osu('はい'); await ko('8a 別の締めへ移された行は動かさない', [await a.gyo('t2'), await a.toast(), await a.mai()], [[1, true], '移していません。' + KAWA, 0]); await o.c.close();
+    ({ o, a, onaji } = await hajime([DEN()], 'はい', [SHIME('s2', { date: D15, kazoe: 47000 })])); await ko('8b 締めた', [onaji, await a.toast(), await o.sumi()], [true, '移していません。' + KAWA, '3月15日を締めてあります。']); await o.c.close();
+    ({ o, a, onaji } = await hajime([DEN()], 'はい', [YAMERU('s1', D15)])); await ko('8c 締めを取り消した', [onaji, await a.toast(), (await o.H())?.ji.kazoe], [true, '移していません。' + KAWA, undefined]); await o.c.close();
+    ({ o, a, onaji } = await hajime([DEN()], 'はい', [['tsukaiYame', { id: 't2', today: D15, now: 900 }]])); await ko('8d 行を取り消した', [onaji, await a.toast(), await o.v('kazoe'), await a.mai(), await o.mi('ue')], [true, '移していません。この行は、もう取り消されています。', '¥777', 0, false]); await o.c.close();
+    ({ o, a, onaji } = await hajime([DEN()], 'はい', (o) => o.p.evaluate(() => localStorage.setItem('salon-touch-1', '{')))); const ji = () => o.p.locator('#app').innerText().then((t) => [t.includes('中身を読めませんでした'), t.includes('¥')]); await ko('8e 読めない', [onaji, await ji()], [true, [true, false]]); await o.fun(D15, '23:50'); await ko('8e 1分後', await ji(), [true, false]); await o.c.close();
+  };
   // 読めない画面が、古い数の画面に戻らない（定め＝docs/yomenai-gamen.md。頭の数字は期待値の番号）
   const yomenai = async (w, h) => {
     const N = '読めない画面 ' + w + ' ', K = 'salon-touch-1', ko = async (n, x, y) => is(N + n, eq(x, y), JSON.stringify(x)), kaku = (q, v) => q.evaluate(([K, v]) => localStorage.setItem(K, v), [K, v]);
@@ -1407,6 +1447,7 @@ try {
     ...kumi('hizuke', ...[[280, 653], [390, 844], [1366, 1000]].map((v) => () => hizuke(...v))),
     ...kumi('dsutsu', ...habaE(FU2, dsUtsu)),
     ...kumi('yomenai', ...habaE(FU2, yomenai)),
+    ...kumi('fuda', ...habaE([[280, 653], [320, 568], [390, 844], [440, 956], [568, 320], [820, 1180], [1100, 820], [1366, 1000]], fudaE), ...habaE(FU2, fudaA), ...habaE(FU2, fudaT)),
     ...kumi('bkhi', ...habaE([[280, 653], [390, 844], [1366, 1000]], bkHizuke)),
     ...kumi('bunke', ...[[280, 653], [390, 844], [1366, 1000]].map((v) => () => bunke(...v))),
     ...kumi('kaisu', ...[[280, 653], [390, 844], [1366, 1000]].map((v) => () => kaisu(...v))),
@@ -1421,4 +1462,4 @@ try {
   { const [p, c] = await mk(390, 844); const f = p.locator('.now1 .rw').first(); is('まで は担当と同じ行', / まで$/.test((await f.locator('.g p').innerText()).trim())); const n = await f.locator('.g b').innerText(); await f.getByRole('button', { name: 'カルテ' }).click(); is('ホームからカルテへ', await p.getByRole('heading', { name: n }).isVisible()); await c.close(); }
   is('JSエラー0', !errs.length, errs.slice(0, 3).join(' | '));
 } catch (e) { bad++; console.log('✗ 途中で止まった ' + e.stack.split('\n').slice(0, 9).join('\n')); }
-await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 5460 ? 1 : 0);
+await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 5538 ? 1 : 0);
