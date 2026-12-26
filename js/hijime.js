@@ -1,6 +1,7 @@
 // 日締めを打つ画面 #reji/shime（定め＝docs/regi-4c2s.md 描く・4c2r.md 欄の出し入れ・4c2t.md 締める・4c3a.md 締めた日）
 // ★数も行き先もここで決めない★ 行き先＝michi・欄の字＝ran・数＝utsuKazu・渡す物＝wataseru（js/shimeshita.js）
 import { addDays, hm, isDate, kaneji, md, raku } from './ops.js';
+import { hikami, hikamiHtml } from './hikami.js';
 import { KIND, shimeMiru, tsukihi, ugokiGyo } from './shime.js';
 import { fudaKazu, fureru, genkinGyo, ginNa, hodoku, kataOsu, michi, nenHi, tanJi, tonari, utsuKazu, wataseru } from './shimeshita.js';
 const KEY = 'salon-shime', OKANE = ['moto', 'sumi', 'kazoe', 'asu', 'card', 'qr'], RAN = ['kara', ...OKANE, 'hitoko'];
@@ -55,7 +56,7 @@ export function makeShime(x) {
 <div class="fl hjk"><label for="hj-kazoe">数えた額（ここに打つ）</label>${kane('kazoe', '数えた額', 'dai')}<p class="mut">今レジに在るお金を、そのまま数えて打ってください。</p></div>
 ${gyo('sa', '差額')}<div class="kg2 kr"><label for="hj-asu">明日のお釣り</label>${kane('asu', '明日のお釣り')}</div>${gyo('gin', '銀行に入れる額')}
 <div class="fl hjh"><span class="l">締める人</span><div class="sg" id="hj-hito" role="group" aria-label="締める人"></div></div>
-<p class="err" id="hj-msg" role="alert"></p>${btn('', 'hjshime', {}, 'k big')}</div></section></div>`;
+<p class="mut hjh">締めると、日締めの紙ができます。</p><p class="err" id="hj-msg" role="alert"></p>${btn('', 'hjshime', {}, 'k big')}</div></section></div>`;
 
   // 中身が替わった時だけ書く。押した釦の焦点は残す
   function haru(id, html) {
@@ -127,9 +128,9 @@ ${gyo('sa', '差額')}<div class="kg2 kr"><label for="hj-asu">明日のお釣り
   function shimetaGa(m) {
     const M = shimeMiru(x.S(), m.shimeBan), t = x.S().shime[m.shimeBan];
     if (!M.ok) return ichigyo({ ...m, dame: M.msg });
-    const k = M.kazu, modoru = modoruB(m), tan1 = (f, na) => `<div class="hjm"><b>${na}</b><span class="a">アプリ　<i>${yen(k.app[f])}</i></span><span class="f"><span>端末</span><b>${k.tan[f] === null ? '打っていません' : yen(k.tan[f])}</b></span><span class="s">差　<b>${zou(k.tanSa[f])}</b></span></div>`;
+    const k = M.kazu, osu = modoruB(m) + (hikami(x.S(), m.shimeBan).ok ? btn('日締めの紙を印刷する', 'hjinsatsu') : '') + yameB(m), tan1 = (f, na) => `<div class="hjm"><b>${na}</b><span class="a">アプリ　<i>${yen(k.app[f])}</i></span><span class="f"><span>端末</span><b>${k.tan[f] === null ? '打っていません' : yen(k.tan[f])}</b></span><span class="s">差　<b>${zou(k.tanSa[f])}</b></span></div>`;
     const karaJi = k.kara === null ? '' : krJi('数え始めた日', (k.kara.slice(0, 4) === k.date.slice(0, 4) ? '' : +k.kara.slice(0, 4) + '年') + tsukihi(k.kara), 'kara');
-    return atama(m.hi, 1) + `<div id="hj" class="hj"><div id="hj-ue">${M.kawariHi ? `<p class="note">${esc(M.kawariHi)}</p>` : ''}<section class="card hj1" id="hj-sumi"><p>${esc(m.msg)}</p><p class="mut">${tsukihi(t.iretaDate)} ${hm(t.iretaTime)}　${esc(t.hitoName)}</p>${modoru + yameB(m) ? `<div class="hjb">${modoru + yameB(m)}</div>` : ''}</section></div><div class="stack" id="hj-hidari">
+    return atama(m.hi, 1) + `<div id="hj" class="hj"><div id="hj-ue">${M.kawariHi ? `<p class="note">${esc(M.kawariHi)}</p>` : ''}<section class="card hj1" id="hj-sumi"><p>${esc(m.msg)}</p><p class="mut">${tsukihi(t.iretaDate)} ${hm(t.iretaTime)}　${esc(t.hitoName)}</p>${osu ? `<div class="hjb">${osu}</div>` : ''}</section></div><div class="stack" id="hj-hidari">
 <section class="card" id="hj-uri">${uriJi(k.uri, tsukihi(m.hi))}</section>
 <section class="card" id="hj-tan"><h3>端末の合計</h3>${k.hoka.length ? `<p class="note" id="hj-tanbun">${k.hoka.map(tsukihi).join('・')}の分も入っています。</p>` : ''}${tan1('card', 'カード')}${tan1('qr', 'QR決済')}</section>
 <section class="card"><h3>レジから使ったお金</h3><div id="hj-tsu">${tsuJi(k, m.hi, false)}</div><div id="hj-ugo" class="ugb">${ugoB(m.shimeBan, k.kara, 'お金の動き') + (t === ikita() ? ugoB(x.S().shime.length, null, '締めた後のお金の動き') : '')}</div>${t.hitoko ? `<div class="fl hjh"><span class="l">ひとこと</span><p class="hjn" id="hj-hitoko">${esc(t.hitoko)}</p></div>` : ''}</section></div>
@@ -140,9 +141,11 @@ ${gyo('sa', '差額')}<div class="kg2 kr"><label for="hj-asu">明日のお釣り
   function kaeru() {
     if (!el0()) return false;
     const m = miru(); if (katachi(m) !== kata) return false;
-    if (m.nani === 'utsu') kaku(m.hi, false); else yajirushi(m.hi);
+    if (m.nani === 'utsu') kaku(m.hi, false); else { yajirushi(m.hi); kamiIre(m); }
     return true;
   }
+  // 日締めの紙。★画面の字が同じでも作り直す★（店の名と月の合計は、画面に出ないため）。紙が在れば真
+  const kamiIre = (m) => { const h = m.shimeBan === undefined ? '' : hikamiHtml(hikami(x.S(), m.shimeBan), esc); x.kamiA4(h); return !!h; };
   const el0 = () => document.getElementById('hj');
   const yajirushi = (hi) => { if (el('mae')) tonari(x.S(), hi, H, x.today()).forEach((d, i) => { const b = el(i ? 'ato' : 'mae'); b.disabled = !d; b.dataset.d = d; }); };
   const naosu = () => { if (!kaeru()) x.draw(); };
@@ -181,6 +184,12 @@ ${gyo('sa', '差額')}<div class="kg2 kr"><label for="hj-asu">明日のお釣り
     hjyameosu: () => { const p = x.P(); if (p.ask2) return yameru(p); p.err = ''; p.ask2 = true; x.draw(true); x.tomeru(800); },
     hjhairu: () => { x.go('reji/shime'); x.tomeru(800); }, // レジの頭の入口。同じ所に出る「会計を直す」を2打目で押さない
     hjhi: ({ d }) => go(d), hjmodoru: () => go(H.hi), hjkesu: ({ d }) => { kesu(); go(d); },
+    hjinsatsu: () => { // 印刷の前に保存を読み直す。待ちを挟まない＝iPhone は押したその場でないと印刷が開かない
+      const hi = r.ban; x.tomeru(800); if (!x.yominaosu()) return;
+      naosu(); const m = miru();
+      if (!el0() || m.hi !== hi || !kamiIre(m)) return x.toast('日締めが変わったので、印刷していません。');
+      window.print(); x.tomeru(800);
+    },
     hjfu: ({ v }) => utta({ [v + 'Fu']: !ima.r.ran[v + 'Fu'] }),
     hjkata: ({ v }) => { const j = kataOsu(v); if (j.sumi === '') el('sumi').value = ''; utta(j); },
     hjhito: ({ v }) => utta({ hito: v }),

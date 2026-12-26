@@ -56,7 +56,7 @@ export function hikamiHtml(d, esc) {
   const gyo = (l, c = '') => l.map((r) => `<tr${c && ` class="${c}"`}>${r.map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`).join('');
   const hyou = (c, l, kei, atama) => `<table class="${c}">${atama ? `<thead><tr>${atama.map((v) => `<th>${esc(v)}</th>`).join('')}</tr></thead>` : ''}<tbody>${gyo(l)}${kei ? gyo([kei], 'hk-kei') : ''}</tbody></table>`;
   const bun = (v) => (v ? `<p class="hk-bun">${esc(v)}</p>` : ''), c = d.chigai;
-  return `<div class="hik"><div class="hk-atama"><h1>日締め</h1><span>${esc(d.mise)}　${esc(d.hi)}</span></div>${bun(d.kawari)}
+  return `<div class="hik"><div class="hk-atama"><h1>日締め</h1><span>${esc(d.mise)}<wbr><time>　${esc(d.hi)}</time></span></div>${bun(d.kawari)}
 <div class="hk-uri"><div><p>今日の売上（税込）</p><b>${esc(d.uri)}</b></div><div class="hk-nin"><div><p>お客さま</p><b>${esc(d.nin)}</b></div><div><p>1人あたり</p><b>${esc(d.ate)}</b></div></div></div>
 <h2>売上</h2>${hyou('hk-kata', d.kata, d.kei, ['', '', '今日', '', '今月ここまで'])}${bun(d.kenBun)}
 ${c ? `<h2>売上と日締めの違い</h2>${hyou('hk-chigai', c.gyo, null, c.atama)}${bun(c.bun)}` : ''}
