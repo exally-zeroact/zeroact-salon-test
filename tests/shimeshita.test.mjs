@@ -289,5 +289,19 @@ await (async () => { // 写しに印が無い時・回が読めない時は送�
   const l = [await oku(() => {}), await oku((p) => { delete p.m.l[0].smn; }), await oku((p) => { p.m.shimeKai = 1; }), await oku(() => { S = structuredClone(S); S.tsukai[0].smn = 0; })];
   t('窓から口へ渡す値は写しだけ・写しが欠けたら送らない（17・18）', () => { const yoi = [[['kaiUtsusu', { nani: 'tsu', id: 't', ban: undefined, kai: 0, smn: 1, shimeKai: [1, 1] }]], undefined]; assert.deepEqual(l, [yoi, DAME, DAME, yoi]); });
 })();
-if (n !== 36 || all !== 36) process.exitCode = 1;
-console.log(`日締めの行き先と下書き ${n}/36`);
+// 開店の準備で決めた最初のお釣り（docs/kaiten-b.md）
+t('初めての日締めの、開けた時のお釣り', () => {
+  const B = (v) => { const s = base(); if (v !== undefined) s.shop.tsuri = v; return s; }, r = (s, H, hi, today = hi) => { const { moto, asu, kara } = R(s, H, hi, today).ran; return [moto, asu, kara]; };
+  assert.deepEqual(r(URI(B(50000), 'u', 3300), null, D), ['50000', '50000', D]); assert.deepEqual(r(B(0), null, D), ['0', '0', D]); assert.deepEqual(r(B(), null, D), ['', '', D]);
+  for (const v of ['50000', -1, 10000000, 0.5, null]) assert.deepEqual(r(B(v), null, D), ['', '', D]);
+  // 3日続けて会計して、3日目に初めて締める＝空。数え始めた日を1日目に直すと入る
+  let s = B(50000); for (const [i, d] of [D, D2, D3].entries()) s = URI(s, 'v' + i, 1000, d);
+  assert.deepEqual(r(s, null, D3), ['', '', D3]); let H = fureru(s, null, { id: 'z', hi: D3, today: D3 }, { kara: D }); assert.deepEqual(r(s, H, D3), ['50000', '50000', D]); H = fureru(s, H, { id: 'z', hi: D3, today: D3 }, { kara: D2 }); assert.deepEqual(r(s, H, D3), ['', '', D2]);
+  // 打った字が先
+  H = fureru(s, H, { id: 'z', hi: D3, today: D3 }, { kara: D, moto: '30000' }); assert.deepEqual(r(s, H, D3), ['30000', '30000', D]); H = fureru(s, H, { id: 'z', hi: D3, today: D3 }, { moto: '' }); assert.deepEqual(r(s, H, D3), ['', '', D]);
+  // 締めた後は前の締め・取り消した後は取り消した締め（どちらも tsuri を見ない）
+  const u = URI(B(50000), 'u', 3300), G = fureru(u, null, { id: 'w', hi: D, today: D }, { moto: '40000', kazoe: '43300', asu: '20000', hito: 'a' }), z = run(u, 'shimeru', wataseru(G, utsuKazu(u, G, D, D), D, 1200));
+  assert.deepEqual(r(z, null, D2), [null, '20000', null]); const y = run(z, 'shimeYame', { id: 'w', hitoId: 'a', today: D, now: 1210 }); assert.deepEqual(r(y, null, D), ['40000', '', D]); { const q = fureru(y, null, { id: 'q', hi: D, today: D }, { kara: D0 }); assert.deepEqual(r(y, q, D), ['', '', D0]); }
+});
+if (n !== 37 || all !== 37) process.exitCode = 1;
+console.log(`日締めの行き先と下書き ${n}/37`);

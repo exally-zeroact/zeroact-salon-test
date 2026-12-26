@@ -3,13 +3,14 @@ import { addDays, workOf } from './ops.js';
 import { finishSale, goukei } from './regi.js';
 const SEI = [['佐々木', 'ささき'], ['井上', 'いのうえ'], ['木村', 'きむら'], ['清水', 'しみず'], ['山崎', 'やまざき'], ['池田', 'いけだ'], ['橋本', 'はしもと'], ['阿部', 'あべ'], ['中島', 'なかじま'], ['前田', 'まえだ'], ['小川', 'おがわ'], ['長谷川', 'はせがわ'], ['近藤', 'こんどう'], ['坂本', 'さかもと'], ['遠藤', 'えんどう'], ['福田', 'ふくだ'], ['三浦', 'みうら'], ['松田', 'まつだ'], ['中野', 'なかの'], ['和田', 'わだ'], ['上田', 'うえだ'], ['千葉', 'ちば'], ['野口', 'のぐち'], ['新井', 'あらい'], ['渡部', 'わたべ'], ['石川', 'いしかわ'], ['森下', 'もりした'], ['村上', 'むらかみ']];
 const MEI = [['遥', 'はるか'], ['真理', 'まり'], ['沙織', 'さおり'], ['美穂', 'みほ'], ['千夏', 'ちなつ'], ['直子', 'なおこ'], ['優', 'ゆう'], ['詩織', 'しおり'], ['舞', 'まい'], ['玲奈', 'れな'], ['陽子', 'ようこ'], ['理恵', 'りえ'], ['涼', 'りょう'], ['誠', 'まこと'], ['麻衣', 'まい']];
-export function sample(today, now) {
+export function sample(today, now, kaiten = false) { // kaiten＝開店の日の見本（定め＝docs/kaiten-b.md）
   let sd = 71; const R = () => { sd = (sd * 1103515245 + 12345) % 2147483648; return sd / 2147483648; }, pk = (a) => a[Math.floor(R() * a.length)];
   const M = (id, name, min, price, waitAt, waitLen, line, desc) => ({ id, name, min, price, waitAt, waitLen, line, desc: desc || '', kbn: ['sh', 'cd', 'ho'].includes(id) ? 'shohin' : 'sejutsu' });
   const menus = [M('c', 'カット', 60, 5500, 0, 0, true, 'シャンプーと仕上げも入っています。'), M('cc', 'カット＋カラー', 120, 13200, 60, 30, true, 'カットと全体のカラーです。シャンプーと仕上げも入っています。'), M('co', 'カラー', 90, 7700, 45, 30, true), M('ct', 'カット＋トリートメント', 90, 8800, 0, 0, true), M('cp', 'カット＋パーマ', 150, 14300, 60, 60, true), M('st', '縮毛矯正', 180, 16500, 60, 60, true), M('sp', 'ヘッドスパ', 60, 4400, 0, 0, true), M('mg', '前髪カット', 30, 1100, 0, 0, true),
     M('pm', 'パーマ', 0, 8800, 0, 0, false), M('tr', 'トリートメント', 0, 3300, 0, 0, false), M('my', '眉カット', 0, 1100, 0, 0, false), M('hs', 'ヘアセット', 0, 4400, 0, 0, false), M('sh', 'シャンプー', 0, 2750, 0, 0, false), M('cd', 'コンディショナー', 0, 2750, 0, 0, false), M('ho', 'ヘアオイル', 0, 3300, 0, 0, false)];
   const customers = Array.from({ length: 56 }, (_, i) => { const s = SEI[i % 28], m = MEI[(i * 7 + (i >= 28 ? 3 : 0)) % 15]; return { id: 'c' + i, name: s[0] + ' ' + m[0], yomi: s[1] + ' ' + m[1], tel: '090-0000-' + String(1203 + i * 37), note: i === 25 ? '首まわりの肌が弱いので、タオルを二重に巻く。' : '', memo: i === 25 ? '静かに過ごすのがお好き。' : '' }; });
   const st = { v: 1, shop: { name: 'サンプルサロン', open: 600, close: 1200, closedDow: [2], waitDouble: true, addr: '見本市中央町1-2-3', tel: '000-000-0000', inv: true, toroku: 'T0000000000000' }, staff: [{ id: 'a', name: '青木', start: 600, end: 1200, offDow: [] }, { id: 'b', name: '佐伯', start: 600, end: 1200, offDow: [1] }, { id: 'c', name: '水野', start: 600, end: 1200, offDow: [4] }], menus, customers, bookings: [], shifts: {}, sales: [], shime: [], tsukai: [] };
+  if (kaiten) { Object.assign(st.shop, { tsuri: 50000, junbi: true }); return st; }
   let n = 0;
   for (let d = -35; d <= 35; d++) for (const p of st.staff) {
     const date = addDays(today, d); if (!workOf(st, date, p.id)) continue;

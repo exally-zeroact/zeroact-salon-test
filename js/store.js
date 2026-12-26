@@ -27,7 +27,7 @@ export const store = {
     if (!okShape(s)) throw new Error('broken'); // 読めない時に見本で上書きしない
     return s;
   },
-  reset(today, now) { if (RENSHU) throw new Error('renshu'); const s = sample(today, now); localStorage.setItem(KEY, JSON.stringify(s)); return s; },
+  reset(today, now, kaiten) { if (RENSHU) throw new Error('renshu'); const s = sample(today, now, kaiten); localStorage.setItem(KEY, JSON.stringify(s)); return s; },
   // 毎回その時の中身を読み直してから当てる（別の窓で入れた予約を消さない）。書けなければ「できた」と言わない
   async run(op, args, today, now) {
     if (hanareta) return { ok: false, msg: '画面を開き直してください。' };

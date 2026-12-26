@@ -1,4 +1,4 @@
-import { addDays, dow, hm, md, isDate, norm, telKey, rowOf, workOf, nameOf, LIVE, STEP, raku, kaneji, resiOf } from './ops.js';
+import { addDays, dow, hm, md, isDate, norm, telKey, rowOf, workOf, nameOf, LIVE, STEP, raku, kaneji, num, resiOf, tsuriOf } from './ops.js';
 import { store, clock, RENSHU, hanare, hanareru as saru } from './store.js';
 import { LINE as SEN } from './supa-config.js';
 import { paid, daySales, mikomi, ryogakuOf } from './regi.js';
@@ -63,12 +63,19 @@ const TEJUN = {
   shime: ['日締めのしかた', ['「レジ」を開いて「日締め」を押します。', 'レジの現金を数えて、数えた額を打ちます。', 'カードやQRの端末の合計を打って、合っているか見ます。', '明日のお釣りを確かめて、締めます。']],
 };
 const KOMATTA = () => `<section class="card koma"><h3>困った時</h3>${Object.entries(TEJUN).map(([k, [t]]) => `<button type="button" class="row kmr" data-a="tejun" data-v="${k}"><span class="g">${t}</span><i aria-hidden="true">›</i></button>`).join('')}</section>`;
+// 開店の準備の札（定め＝docs/kaiten-b.md）。公式LINEは、つなぐ口を作るまで釦なし・済みにしない
+const JUNBI = () => {
+  const o = S.shop, m = menus(), p = staff().length, t = tsuriOf(o), g = o.closedDow.map((x) => W[x] + '曜').join('・'), y = m.filter((x) => x.line).length;
+  const l = [['メニューと値段', m.length > 0, m.length ? `予約 ${y}つ・レジだけ ${m.length - y}つ` : 'まだありません', 'nav', { v: 'set/menu' }], ['スタッフと休み', p > 0, p ? `${p}人・${g ? '定休日は' + g : '定休日なし'}` : 'まだいません', 'nav', { v: 'set/staff' }],
+    ['最初のお釣り', t !== null, t === null ? 'まだ決めていません' : yen(t), 'tsuri', {}], ['公式LINEをつなぐ', false, 'まだつなげません', '', {}], ['練習の会計を消す', true, '練習で入れた物は、終わると自動で消えます', 'rhajime', {}]], n = l.filter((x) => x[1]).length;
+  return `<section class="card" id="junbi"><h3>開店の準備<small>5つのうち ${n}つ済み</small></h3><div class="jnb" aria-hidden="true"><i style="width:${n * 20}%"></i></div>${l.map(([na, on, j, a, d], i) => `<div class="row jn"><i class="${on ? 'on' : ''}" aria-hidden="true">${on ? '✓' : i + 1}</i><div class="g"><b>${na}</b><p class="mut">${j}</p></div>${a ? btn(a === 'rhajime' ? '練習する' : on ? '見直す' : '決める', a, d, on ? 's' : 's k') : ''}</div>`).join('')}${l.slice(0, 3).every((x) => x[1]) ? `<p class="jno">${btn('開店の準備を終わる', 'jowari', {}, 'big')}</p>` : ''}</section>`;
+};
 V.home = () => {
   const l = guests(today), here = l.filter((b) => b.status === 'kita' && !paid(S, b.id)), late = l.filter((b) => b.status === 'yoyaku' && b.start <= now), next = l.filter((b) => b.status === 'yoyaku' && b.start > now);
   const r = (b, x, till) => `<div class="row rw"><b>${hm(b.start)}</b><button type="button" class="g" data-a="open" data-id="${b.id}"><b>${who(b)}</b><p>${esc(b.menuName)}・担当 ${esc(stName(b.staffId))}${till ? `・<span class="nb">${hm(b.start + b.len)} まで</span>` : ''}</p></button><span class="ac">${tag(b)}${b.custId ? btn('カルテ', 'cust', { id: b.custId }, 's') : ''}${x}</span></div>`;
   const max = Math.max(1, ...Array.from({ length: 7 }, (_, i) => guests(addDays(today, i)).length));
   return top_(md(today), addB('') + btn('会計する', 'khajime', {}, 'k') + btn('QRを出す', 'qr', {}, 'ph0')) + `<div class="two"><div class="stack">
-${l.length ? `${late.length ? `<section class="card"><h3>時間になったお客さま<small>${late.length}人</small></h3>${late.map((b) => r(b, btn('来店', 'stat', { id: b.id, v: 'kita' }, 's k') + btn('来なかった', 'stat', { id: b.id, v: 'konai' }, 's'))).join('')}</section>` : ''}
+${S.shop.junbi === true && !RENSHU ? JUNBI() : ''}${l.length ? `${late.length ? `<section class="card"><h3>時間になったお客さま<small>${late.length}人</small></h3>${late.map((b) => r(b, btn('来店', 'stat', { id: b.id, v: 'kita' }, 's k') + btn('来なかった', 'stat', { id: b.id, v: 'konai' }, 's'))).join('')}</section>` : ''}
 <section class="card now1"><h3>今いるお客さま<small>${here.length}人</small></h3>${here.map((b) => r(b, btn('会計へ', 'kaikei', { id: b.id }, 's k'), true)).join('') || '<p class="mut">今はいません。</p>'}</section>
 <section class="card"><h3>このあとのお客さま<small>${hm(now)} 現在</small></h3>${next.map((b) => r(b, btn('来店', 'stat', { id: b.id, v: 'kita' }, 's'))).join('') || '<p class="mut">今日はこのあとの予約がありません。</p>'}</section>` : KARA()}
 <section class="card c3"><div><p class="mut">今日の予約</p><p><b>${l.length}件</b><span class="nb">（会計済み ${l.filter((b) => paid(S, b.id)).length}件）</span></p></div>${gakuran('uri')}${gakuran('miko')}${kaiNashi() ? '<p class="mut kn0">会計をすると、ここに出ます。</p>' : ''}</section></div>
@@ -148,7 +155,7 @@ ${month(d, (x) => ({ a: 'shift', c: P?.k === 'shift' && P.d.date === x ? 'pick' 
   const o = S.shop, rs = resiOf(o), nai = 'まだ入っていません';
   return top_('お店', s) + `<div class="two"><section class="card"><h3>お店のこと</h3>${[['名前', esc(o.name)], ['開いている時間', `${hm(o.open)}〜${hm(o.close)}`], ['定休日', o.closedDow.map((x) => W[x] + '曜').join('・') || 'なし'], ['待ち時間に別の予約を', o.waitDouble ? '入れる' : '入れない'], ['割引した分は', WB.find(([k]) => k === (o.waribiki ?? 'wakeru'))?.[1] ?? '選び直してください'], ['返金した分は', HDB.find(([k]) => k === henset(o).henkinDare)?.[1] ?? '選び直してください'], ['返金を引く日は', HHB.find(([k]) => k === henset(o).henkinHi)?.[1] ?? '選び直してください']].map((r) => `<div class="row"><span class="g mut">${r[0]}</span><span>${r[1]}</span></div>`).join('')}<p style="margin-top:12px">${btn('直す', 'shop')}</p></section>
 <section class="card" id="resi"><h3>レシートと領収書</h3>${rs ? [['住所', esc(rs.addr) || nai], ['電話', esc(rs.tel) || nai], ['インボイスの登録', rs.inv === null ? nai : rs.inv ? rs.toroku : 'なし']].map((r) => `<div class="row rs"><span class="mut">${r[0]}</span><span>${r[1]}</span></div>`).join('') : '<p class="err">読めません。直してください</p>'}<div class="row rs"><span class="mut">ポイントを使った時の領収書</span><span>${{ uketori: '受け取った額', goukei: '合計の額' }[ryogakuOf(o)] ?? '読めません。直してください'}</span></div><p style="margin-top:12px">${btn('直す', 'resi')}</p></section>
-${RENSHU ? `<section class="card"><h3>会計の練習</h3><p class="mut" style="margin-bottom:12px">今は練習中です。終わると、練習で入れた物は消えます。</p>${btn('練習を終わる', 'rowari')}</section>` : `<section class="card"><h3>会計の練習</h3><p class="mut" style="margin-bottom:12px">本物の売上や予約に入らない練習ができます。終わると消えます。</p>${btn('練習を始める', 'rhajime')}</section><section class="card"><h3>見本の中身</h3><p class="mut" style="margin-bottom:12px">入れた物は、この端末の中だけに残ります。最初の見本に戻せます。</p>${btn('最初の見本に戻す', 'reset', {}, 'red')}</section>`}</div>`;
+${RENSHU ? `<section class="card"><h3>会計の練習</h3><p class="mut" style="margin-bottom:12px">今は練習中です。終わると、練習で入れた物は消えます。</p>${btn('練習を終わる', 'rowari')}</section>` : `<section class="card"><h3>会計の練習</h3><p class="mut" style="margin-bottom:12px">本物の売上や予約に入らない練習ができます。終わると消えます。</p>${btn('練習を始める', 'rhajime')}</section><section class="card"><h3>見本の中身</h3><p class="mut" style="margin-bottom:12px">入れた物は、この端末の中だけに残ります。最初の見本に戻せます。</p><p class="mib">${btn('最初の見本に戻す', 'reset', {}, 'red')}${btn('開店の日の見本にする', 'reset', { kaiten: 1 }, 'red')}</p></section>`}</div>`;
 };
 
 /* 横から出る窓 */
@@ -190,7 +197,9 @@ const qrSample = () => { let p = '', r = 7; const N = 21, eye = (x, y) => [[0, 0
 PN.qr = () => ['お客さまに友だち追加してもらう', `${qrSample()}<div class="qt"><p>スマホのカメラで読み取ってもらいます。</p><p class="mut">見本のQRです。読み取れません。</p></div>`, btn('閉じる', 'close', {}, 'k big')];
 PN.rowari = () => ['練習を終わる', `<p>練習で入れた会計 ${S.sales.length}件・予約 ${S.bookings.filter((b) => b.kind === 'cust').length}件は消えます。本物は変わりません。</p>`, btn('終わる', 'rowaru', {}, 'k big')];
 PN.tejun = () => { const [t, l] = TEJUN[P.v]; return [t, `<ol class="tej">${l.map((x) => `<li>${x}</li>`).join('')}</ol>`, btn('閉じる', 'close', {}, 'k big')]; };
-PN.reset = () => ['最初の見本に戻す', '<p>この端末に入れた予約・お客さま・メニュー・会計は、全部消えて最初の見本に戻ります。</p>', btn('やめる', 'close', {}, 'big') + btn('全部消して見本に戻す', 'doreset', {}, 'big red')];
+PN.reset = () => { const k = P.kaiten; return [k ? '開店の日の見本にする' : '最初の見本に戻す', `<p>この端末に入れた${k ? '物は全部消えます。</p><p>メニューとスタッフが入っていて、予約と会計がまだ無いお店になります。</p>' : '予約・お客さま・メニュー・会計は、全部消えて最初の見本に戻ります。</p>'}`, btn('やめる', 'close', {}, 'big') + btn(k ? '全部消して開店の日にする' : '全部消して見本に戻す', 'doreset', {}, 'big red')]; };
+PN.tsuri = () => ['最初のお釣り', fl('開店の日の朝、レジに入れておくお金', kane('tsuri', '最初のお釣り'), 'f-tsuri') + '<p class="mut">初めての日締めで、「開けた時のお釣り」に入ります。その時に直せます。</p>', btn('保存する', 'save', {}, 'k big')];
+PN.jowari = () => ['開店の準備を終わる', '<p>この札はもう出ません。</p>', btn('終わる', 'jowaru', {}, 'k big')];
 
 const kasu = { S: () => S, P: () => P, today: () => today, now: () => now, yoko: () => yoko(), esc, btn, seg, sg, fl, inp, kane, tag, top_, uid, yen, who, stName, menus, custs, resHtml, toast: (t, ms) => toast(t, undefined, ms), dirty: () => dirty(), go: (h, rep) => go(h, rep), open: (p) => open(p), shut: () => shut(), draw: (k) => draw(k), run: (o, a) => run(o, a), tomeru: (ms) => tomeru(ms), kamiA4: (h) => kami(h, true), yominaosu: () => { try { S = store.load(today, now); return true; } catch { broken(); return false; } }, tokei: () => { ({ today, now } = clock()); return today; }, kaeji: (t, v) => kaeji(t, v) };
 const reji = makeReji(kasu), hj = makeShime(kasu), ds = makeDashiire({ ...kasu, hiraku: () => hj.hiraku() }), ug = makeUgoki({ ...kasu, hiraku: () => hj.hiraku() });
@@ -286,6 +295,7 @@ async function save(osita) { // osita＝「それでも入れる」を押した�
   else if (P.k === 'staff') r = await run('saveStaff', { ...d, isNew, offDow: d.offDow.map(Number) });
   else if (P.k === 'shop') r = await run('saveShop', { ...d, closedDow: d.closedDow.map(Number) });
   else if (P.k === 'resi') r = await run('saveResi', { ...d, inv: { ari: true, nashi: false }[d.inv] ?? null });
+  else if (P.k === 'tsuri') r = await run('saveTsuri', { tsuri: num(d.tsuri) });
   else if (P.k === 'shift') r = await run('setShift', { date: d.date, staffId: d.staffId, val: d.t === 'off' ? { off: true } : d.t === 'on' ? { s: d.s, e: d.e } : null });
   after(r, msg, to);
   if (osita && !r.ok && !r.busy) tomeru(800); // 次の断りの釦を、同じ所の2打目で押させない
@@ -319,10 +329,10 @@ const A = {
   resi: () => { const o = S.shop, t = (v) => (typeof v === 'string' ? v : ''); open({ k: 'resi', d: { addr: t(o.addr), tel: t(o.tel), inv: o.inv === true ? 'ari' : o.inv === false ? 'nashi' : '', toroku: t(o.toroku), ryogaku: ryogakuOf(o) ?? '' } }); },
   shop: () => open({ k: 'shop', d: { ...S.shop, waribiki: S.shop.waribiki ?? 'wakeru', ...henset(S.shop), closedDow: S.shop.closedDow.map(String) } }), shift: (x) => { const s = staff().some((y) => y.id === ui.st) ? ui.st : staff()[0].id; open({ k: 'shift', d: { date: x.d, staffId: s, ...shiftOf(x.d, s) } }); },
   cdel: () => twice(async () => after(await run('delCustomer', { id: P.d.id }), 'お客さまを消しました', 'kar')), mdel: () => twice(async () => after(await run('delMenu', { id: P.d.id }), 'メニューを消しました')), sdel: () => twice(async () => after(await run('delStaff', { id: P.d.id }), 'スタッフを外しました')),
-  qr: () => open({ k: 'qr', d: {} }), tejun: (x) => open({ k: 'tejun', v: x.v, d: {} }), reset: () => open({ k: 'reset', d: {} }), rowari: () => open({ k: 'rowari', d: {} }),
+  qr: () => open({ k: 'qr', d: {} }), tejun: (x) => open({ k: 'tejun', v: x.v, d: {} }), reset: (x) => open({ k: 'reset', kaiten: !!x.kaiten, d: {} }), tsuri: () => open({ k: 'tsuri', d: { tsuri: String(tsuriOf(S.shop) ?? '') } }), jowari: () => open({ k: 'jowari', d: {} }), jowaru: async () => after(await run('owaruJunbi', {}), '開店の準備を終わりました'), rowari: () => open({ k: 'rowari', d: {} }),
   // 押したその場で全面の画面に替えてから移る＝遅い電波でも、練習のつもりで本物に入れさせない
   rhajime: () => { let r; try { r = store.hajimeru(today, now); } catch { return broken(); } if (!r) return toast('始められませんでした。この端末の空きを確かめてください。'); zenmen('tochuu'); location.assign('/renshu.html#home'); },
-  rowaru: () => { store.suteru(); zenmen('akanai'); location.replace('/#home'); }, doreset: () => { try { S = store.reset(today, now); reji.kesu(); hj.kesu(); } catch { P.err = '戻せませんでした。'; return draw(true); } shut(); toast('最初の見本に戻しました'); },
+  rowaru: () => { store.suteru(); zenmen('akanai'); location.replace('/#home'); }, doreset: () => { const k = P.kaiten; try { S = store.reset(today, now, k); reji.kesu(); hj.kesu(); } catch { P.err = '戻せませんでした。'; return draw(true); } shut(); toast(k ? '開店の日の見本にしました' : '最初の見本に戻しました'); },
 };
 Object.assign(A, reji.A, hj.A, ds.A, ug.A);
 const twice = (f) => { if (P.ask2) return f(); P.ask2 = true; draw(true); };

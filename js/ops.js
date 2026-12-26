@@ -26,6 +26,8 @@ export const raku = (s) => {
   return t === '' ? '' : /^\d+$/.test(t) ? t.replace(/^0+(?=\d)/, '') : String(s);
 };
 export const kaneji = (s) => { const t = raku(s); return /^\d+$/.test(t) ? '¥' + t.replace(/\B(?=(\d{3})+$)/g, ',') : t; };
+// 最初のお釣り。0円は「在る」・読めない物は「まだ」（null）
+export const tsuriOf = (shop) => (Number.isInteger(shop.tsuri) && shop.tsuri >= 0 && shop.tsuri <= 9999999 ? shop.tsuri : null);
 const ROWS = ['あいうえお', 'かきくけこがぎぐげご', 'さしすせそざじずぜぞ', 'たちつてとだぢづでど', 'なにぬねの', 'はひふへほばびぶべぼぱぴぷぺぽ', 'まみむめも', 'やゆよ', 'らりるれろ', 'わをん'];
 export const rowOf = (yomi) => {
   const c = kana(String(yomi || '').normalize('NFKC').trim())[0];
@@ -251,7 +253,7 @@ export const OPS = {
   },
   saveShop(st, a) {
     const s = { name: text(a.name, 30), open: a.open, close: a.close, closedDow: [...new Set(a.closedDow)].sort(), waitDouble: !!a.waitDouble, waribiki: a.waribiki ?? st.shop.waribiki ?? 'wakeru' };
-    for (const k of [...RESI, 'ryogaku']) if (k in st.shop) s[k] = st.shop[k]; // レシートの4つと領収書の額は saveResi だけが変える
+    for (const k of [...RESI, 'ryogaku', 'junbi', 'tsuri']) if (k in st.shop) s[k] = st.shop[k]; // レシートの4つと領収書の額は saveResi だけ・開店の準備の2つは下の2つだけが変える
     for (const k of ['henkinDare', 'henkinHi']) { const v = a[k] === undefined ? st.shop[k] : a[k]; if (v !== undefined) s[k] = v; } // 返金の設定。欄の来ない古い画面では、前の値を残す
     if (!s.name) return ng('お店の名前を入れてください。');
     if (s.henkinDare !== undefined && !DARE.includes(s.henkinDare)) return ng('返金した分を、だれの売上から引くか選んでください。');
@@ -266,6 +268,18 @@ export const OPS = {
       if (l.length) return ng('待ち時間に入れた予約が残っています。' + nokori(st, l));
     }
     st.shop = s;
+    return { ok: true };
+  },
+  saveTsuri(st, a) { // 最初のお釣り（定め＝docs/kaiten-b.md）
+    if (st.shop.junbi !== true) return ng('開店の準備は終わっています。');
+    if (tsuriOf({ tsuri: a.tsuri }) === null) return ng('最初のお釣りを、0円から9,999,999円までで入れてください。');
+    st.shop.tsuri = a.tsuri;
+    return { ok: true };
+  },
+  owaruJunbi(st) {
+    if (st.shop.junbi !== true) return { ok: true }; // 2度押し
+    if (!st.menus.some((m) => !m.del) || !st.staff.some((p) => !p.del) || tsuriOf(st.shop) === null) return ng('まだ決めていない準備があります。');
+    delete st.shop.junbi;
     return { ok: true };
   },
   saveResi(st, a) { // 長すぎる物は切らずに断る（番号や電話が、黙って別の物になるため）

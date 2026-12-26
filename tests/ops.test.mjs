@@ -133,5 +133,16 @@ t('ポイントを使った時の領収書の額（定め＝docs/regi-2c3c.md）
   for (const v of ['', null, 'x', 1]) { no(base(), 'saveShop', { ...base().shop, name: 'y', today: T, henkinDare: v }, /^返金した分を、だれの売上から/); no(base(), 'saveShop', { ...base().shop, name: 'y', today: T, henkinHi: v }, /^返金を、どの日の売上から/); }
   for (const v of ['', null, 'x', 1]) no(base(), 'saveResi', R({ ryogaku: v }), /^ポイントを使った時の領収書の額を選んでください。$/);
 });
-if (n < 19) process.exitCode = 1;
-console.log(`予約の決まり ${n}/19`);
+// 開店の準備（docs/kaiten-b.md）
+t('開店の日の見本', () => { const s = sample(W, 800, true); assert.deepEqual([s.bookings.length, s.sales.length, s.shime.length, s.tsukai.length, s.shop.tsuri, s.shop.junbi], [0, 0, 0, 0, 50000, true]); const m = sample(W, 800); assert.deepEqual([s.menus, s.staff, s.customers], [m.menus, m.staff, m.customers]); assert.ok(!('junbi' in m.shop) && !('tsuri' in m.shop)); });
+t('最初のお釣りと準備の終わり', () => {
+  const J = (o = {}) => { const s = base(); Object.assign(s.shop, { junbi: true }, o); return s; }, HANI = /^最初のお釣りを、0円から9,999,999円までで入れてください。$/;
+  for (const v of [0, 50000, 9999999]) assert.equal(run(J(), 'saveTsuri', { tsuri: v }).shop.tsuri, v);
+  for (const v of [null, undefined, '', '50000', -1, 10000000, 0.5]) no(J(), 'saveTsuri', { tsuri: v }, HANI);
+  for (const v of [undefined, false, 1, 'true']) no(J({ junbi: v }), 'saveTsuri', { tsuri: 5 }, /^開店の準備は終わっています。$/);
+  no(J(), 'owaruJunbi', {}, /^まだ決めていない準備があります。$/); { const s = J({ tsuri: 0 }); s.staff.forEach((p) => { p.del = true; }); no(s, 'owaruJunbi', {}, /^まだ決めていない準備があります。$/); }
+  const z = run(J({ tsuri: 0 }), 'owaruJunbi', {}); assert.ok(!('junbi' in z.shop)); assert.equal(z.shop.tsuri, 0); assert.deepEqual(run(z, 'owaruJunbi', {}), z); assert.deepEqual(run(base(), 'owaruJunbi', {}), base());
+  const h = run(J({ tsuri: 700 }), 'saveShop', { ...base().shop, name: 'y', today: T }); assert.deepEqual([h.shop.name, h.shop.junbi, h.shop.tsuri], ['y', true, 700]);
+});
+if (n < 21) process.exitCode = 1;
+console.log(`予約の決まり ${n}/21`);

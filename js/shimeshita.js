@@ -1,6 +1,6 @@
 // 日締めを打つ画面の、画面の無い決め（定め＝docs/regi-4c2a.md 行き先・docs/regi-4c2h.md 下書き）。中身も下書きも書き換えない
 // ★下書き H は1つだけで、1つの日 H.hi の物。打った数は別の日へ移らない★
-import { addDays, isDate, kaneji, num, raku } from './ops.js';
+import { addDays, isDate, kaneji, num, raku, tsuriOf } from './ops.js';
 import { YOMENAI_S, kaiOf, shimeKazu, shimeYomu, tsukihi, ugoki } from './shime.js';
 const ikiru = (r) => r.torikeshi === undefined, hayai = (a, b) => (a < b ? a : b);
 // 触った欄の字と釦。kata＝もう動かしたお金の［出した］［足した］［まだ］・Fu＝［−］の印
@@ -68,10 +68,12 @@ export function ran(st, H, hi, today) {
   if (!m.ok) return m;
   const ji = H?.ji ?? {}, kara = m.mae ? null : ji.kara ?? (H ? H.kara : m.kara);
   // お釣りは数え始めた日の朝の額＝取り消した締めの物は、数え始める日が同じ時だけ使う（違う日の物を使うと、現金を2重に数える）
-  const tsuri = m.mae ? null : ji.moto ?? (m.M && kara === m.M.kara ? String(m.M.moto) : '');
+  const nuke = isDate(kara) ? m.his.findLast((d) => d < kara) : undefined;
+  // 初めての日締め（取り消した締めも無い）で、数え始めた日より前にお金が動いていない時だけ、開店の準備で決めた額を使う（定め＝docs/kaiten-b.md）
+  const saisho = !m.l.length && !m.mae && isDate(kara) && !nuke ? tsuriOf(st.shop) : null;
+  const tsuri = m.mae ? null : ji.moto ?? (m.M && kara === m.M.kara ? String(m.M.moto) : String(saisho ?? ''));
   // ひとこと＝今の回に、この日で締めて取り消した物の一番後。明日のお釣りは、日を問わず一番後の取り消した締め C と違ったら空（黙って替えず、打ってもらう）。端末は数えた額と同じ「今を測る物」＝入れない
   const C = m.l.at(-1), hajime = m.mae ? String(m.mae.asu) : tsuri;
-  const nuke = isDate(kara) ? m.his.findLast((d) => d < kara) : undefined;
   return { ok: true, bun: nuke ? `${tsukihi(nuke)}までの分は数えていません。入れる時は、数え始めた日を変えてください。` : '',
     ran: { kazoe: '', sumi: '', kata: '', card: '', cardFu: false, qr: '', qrFu: false, hito: '', hitoko: m.l.findLast((r) => r.date === hi)?.hitoko ?? '', asu: C && C.asu !== suji(hajime) ? '' : hajime, ...ji, kara, moto: tsuri } };
 }
