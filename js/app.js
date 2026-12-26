@@ -281,6 +281,7 @@ async function save(osita) { // osita＝「それでも入れる」を押した�
 }
 function after(r, msg, to, undo) {
   if (r.busy) return;
+  if (r.yomenai && !kasu.yominaosu()) return; // 読めない画面を出した。古い数の窓を残さない（定め＝docs/yomenai-hozon.md）
   if (!r.ok) { if (!P) { draw(); return toast(r.msg); } P.err = r.msg; P.force = r.canForce; P.sameId = r.sameId; P.ask2 = false; return draw(true); }
   if (to && '#' + to !== location.hash) { soko(); go(to); } else if (P) shut(); else draw();
   toast(msg, undo);

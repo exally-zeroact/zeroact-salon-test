@@ -458,6 +458,7 @@ ${suru}<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao &&
       if (K?.id === kid && (c || x.P())) A.kerabu({ v: d.id }); // 消されていたら、ここで断る
       return c ? x.toast(`${c.name} 様を足しました`) : undefined;
     }
+    if (r.yomenai && !x.yominaosu()) return; // 読めない画面を出した（定め＝docs/yomenai-hozon.md）
     if (!x.P()) return x.toast(r.msg); // 保存の間に戻る釦で閉じた
     p.err = r.msg; p.sameId = r.sameId || null; p.leave = false;
     if (!p.sameId) { x.tomeru(0); return x.draw(true); }

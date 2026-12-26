@@ -21,7 +21,7 @@ export const store = {
   // 毎回その時の中身を読み直してから当てる（別の窓で入れた予約を消さない）。書けなければ「できた」と言わない
   async run(op, args, today, now) {
     let s;
-    try { s = store.load(today, now); } catch { return { ok: false, msg: '中身を読めませんでした。何も変えていません。' }; }
+    try { s = store.load(today, now); } catch { return { ok: false, yomenai: true, msg: '中身を読めませんでした。何も変えていません。' }; }
     let r;
     try { r = apply(s, op, { ...args, ...clock() }); } catch { return { ok: false, msg: '保存できませんでした。何も変えていません。' }; } // 日にちと時刻は保存の時の物
     if (!r.ok) return r;
