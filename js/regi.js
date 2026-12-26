@@ -954,7 +954,7 @@ export function tsukiMatome(st, a, z) {
   return out;
 }
 // 直した所を字にする（定め＝docs/regi-3b1k.md）。a＝前・b＝後の会計。null＝担当の売上を数えられない
-const kaku = (n) => (n < 0 ? '−' : '') + '¥' + Math.abs(n).toLocaleString('ja-JP'), KNAME = { sejutsu: '施術', shohin: '商品' };
+export const kaku = (n) => (n < 0 ? '−' : '') + '¥' + Math.abs(n).toLocaleString('ja-JP'), KNAME = { sejutsu: '施術', shohin: '商品' };
 const gyoJi = (l, s, itsumo) => l.name + (l.src === 'fee' || l.src === 'disc' || l.kbn === 'shohin' ? `（${KNAME[l.kbn]}）` : '') + (l.qty > 1 ? '×' + l.qty : '') + ' ' + kaku(l.price * l.qty) + (l.src !== 'disc' && (itsumo || l.staffId !== s.staffId) ? `（担当 ${l.staffName}）` : '');
 const haraiJi = (p) => { const l = PAYS.filter((k) => p[k]); return !l.length ? 'なし' : l.length === 1 ? PNAME[l[0]] : l.map((k) => PNAME[k] + ' ' + kaku(p[k])).join('＋'); };
 export function kawari(a, b) {

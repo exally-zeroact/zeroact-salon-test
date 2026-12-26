@@ -2,6 +2,7 @@
 // 倉庫につなぐ時（作る順番の3）は、この ops を倉庫の関数に置き換える＝画面は変えない。
 import { DARE, dashinaosu, finishSale, hazusu, henkinErabi, henkinSuru, henkinYame, HI, kbnOf, modosu, naosu, paid, RYOGAKU, ryoshuDasu, WARI } from './regi.js';
 import { kaiUtsusu, shimeru, shimeYame, tsukaiIre, tsukaiNaosu, tsukaiYame } from './shime.js';
+import { nyukinIre, nyukinNaosu, nyukinYame } from './nyukin.js';
 export const STEP = 30;
 export const LIVE = ['yoyaku', 'kita']; // 時間を使う予約（取り消し・来なかった は使わない）
 const DAY = 86400000;
@@ -123,6 +124,9 @@ export const OPS = {
   tsukaiIre: (st, a) => tsukaiIre(st, a),
   tsukaiNaosu: (st, a) => tsukaiNaosu(st, a),
   tsukaiYame: (st, a) => tsukaiYame(st, a),
+  nyukinIre: (st, a) => nyukinIre(st, a), // カード・QRの入金（js/nyukin.js）
+  nyukinNaosu: (st, a) => nyukinNaosu(st, a),
+  nyukinYame: (st, a) => nyukinYame(st, a),
   shimeru: (st, a) => shimeru(st, a),
   shimeYame: (st, a) => shimeYame(st, a),
   kaiUtsusu: (st, a) => kaiUtsusu(st, a),

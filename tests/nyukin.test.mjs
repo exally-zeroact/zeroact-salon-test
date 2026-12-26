@@ -1,0 +1,133 @@
+// カード・QRの入金の記録と口（定め＝docs/gekkei-d1a.md）。期待値は手で計算した数を置く（作りの関数で作らない）
+import assert from 'node:assert/strict';
+import { apply } from '../js/ops.js';
+import { henkinKazu } from '../js/regi.js';
+import { nyukinIre, nyukinNokori, nyukinUri, nyukinYomu } from '../js/nyukin.js';
+let n = 0, all = 0; const t = (name, f) => { all++; try { f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
+const KYOU = '2027-04-10', Z = { genkin: 0, card: 0, qr: 0, point: 0 };
+const base = (hi) => ({ v: 1, shop: { name: 'x', open: 600, close: 1200, closedDow: [2], waitDouble: true, waribiki: 'wakeru', ...(hi && { henkinHi: hi }) }, staff: [{ id: 'a', name: '青木', start: 600, end: 1200, offDow: [] }],
+  menus: [{ id: 'cut', name: 'カット', price: 5500, min: 60, kbn: 'sejutsu' }], customers: [], bookings: [], shifts: {}, sales: [], shime: [], tsukai: [] });
+const run = (st, op, a) => { const r = apply(st, op, { today: KYOU, now: 900, ...a }); assert.ok(r.ok, op + '：' + r.msg); return r.state; };
+const uru = (st, id, today, pays) => { const shown = Object.values(pays).reduce((x, v) => x + v, 0);
+  return run(st, 'finishSale', { id, bookingId: null, custId: null, staffId: 'a', lines: [{ src: 'fee', name: '施術', price: shown, qty: 1, kbn: 'sejutsu', staffId: 'a' }], pays, azukari: pays.genkin || null, shown, today }); };
+// 2/28 カード10,000／3/2 カード20,000＋QR5,000／3/4 QR3,000／3/5 カード40,000
+const mise = (hi) => [['u1', '2027-02-28', { card: 10000 }], ['u2', '2027-03-02', { card: 20000, qr: 5000 }], ['u3', '2027-03-04', { qr: 3000 }], ['u4', '2027-03-05', { card: 40000 }]].reduce((s, a) => uru(s, ...a), base(hi));
+const uriNo = (st, id) => st.sales.find((s) => s.id === id);
+const kaesu = (st, id, today, yen, kata = 'card') => run(st, 'henkinSuru', { id, kazu: henkinKazu(uriNo(st, id)), nao: 0, hitoId: 'a', wake: 'henpin', gyo: [{ ban: 0, yen }], kata, tanmatsu: kata !== 'genkin', shown: yen, today });
+const yameru = (st, id, today, itsu) => run(st, 'henkinYame', { id, kazu: henkinKazu(uriNo(st, id)), nao: 0, hitoId: 'a', tanmatsu: true, itsu, today });
+const genkinNi = (st, id, pays) => { const s = uriNo(st, id); return run(st, 'naosu', { id, kazu: 0, mai: 0, hitoId: 'a', wake: 'oshi', staffId: 'a', pays: { ...Z, ...pays }, azukari: pays.genkin, shown: s.total, lines: s.lines.map((l, ban) => ({ ban, qty: l.qty, price: l.price, staffId: l.staffId })) }); };
+const U = (st) => { const r = nyukinUri(st); assert.ok(r.ok, r.msg); return Object.fromEntries([...r.uri].filter(([, v]) => v).sort()); };
+// 升のまだ。試験の側で「売上−取った額」を引き直す
+const M = (st) => { const o = U(st); for (const r of st.nyukin ?? []) if (!r.torikeshi) for (const [d, k, y] of r.wake) o[d + '|' + k] = (o[d + '|' + k] ?? 0) - y; return Object.fromEntries(Object.entries(o).filter(([, v]) => v).sort()); };
+const N = (st, kata, kara, made, moto) => { const r = nyukinNokori(st, { kata, kara, made, moto }); assert.ok(r.ok, r.msg); return r.nokori; };
+const H = (kata, kara, made, uri, yen, o) => ({ id: 'n1', kata, kara, made, uri, yen, date: '2027-04-09', mita: uri, ...o });
+const osu = (st, a, op = 'nyukinIre') => { const mae = JSON.stringify(st), r = apply(st, op, { today: KYOU, now: 900, ...a }); assert.equal(JSON.stringify(st), mae); return r; };
+// 断り＝文が合い、中身を返さない（口に直に渡しても1字も変わらない事は最後の試験）
+const dame = (st, a, msg, op) => { const r = osu(st, a, op); assert.deepEqual([r.ok, r.msg, r.state], [false, msg, undefined]); return r; };
+const ireru = (st, a, op) => { const r = osu(st, a, op); assert.ok(r.ok, r.msg); assert.ok(nyukinYomu(r.state), '書いた記録が読めない'); const { nyukin: x, ...p } = st, { nyukin: y, ...q } = r.state; assert.deepEqual(q, p); return r.state; };
+const mitomeru = (st, a, bun, op) => { assert.deepEqual(dame(st, a, bun.join(''), op).kiku, bun); return ireru(st, { ...a, mitometa: bun }, op); };
+const YORI = (a, b) => `売上 ${a} は、この期間のまだの売上 ${b} より多いです。`, TSU = (a, b) => `通帳に入った額 ${a} は、売上 ${b} より多いです。`;
+const F = '2027-02-28', T2 = '2027-03-02', T4 = '2027-03-04', T5 = '2027-03-05';
+const hajime = () => ireru(mise(), H('cardqr', F, T4, 38000, 36765));
+
+t('1 月をまたぐ1本：まだ・手数料・取った升', () => {
+  const st = mise(); assert.deepEqual([N(st, 'cardqr', F, T4), N(st, 'card', F, T4), N(st, 'qr', F, T4)], [38000, 30000, 8000]);
+  const k = hajime(), r = k.nyukin[0]; assert.equal(r.uri - r.yen, 1235);
+  assert.deepEqual(r, { id: 'n1', kata: 'cardqr', kara: F, made: T4, uri: 38000, yen: 36765, wake: [[F, 'card', 10000], [T2, 'card', 20000], [T2, 'qr', 5000], [T4, 'qr', 3000]], date: '2027-04-09', iretaDate: KYOU, iretaTime: 900 });
+  assert.deepEqual(M(k), { [T5 + '|card']: 40000 });
+});
+t('2 返金：返した日に引く。店の設定は見ない。現金で返せば変わらない', () => {
+  const ato = { '2027-02-28|card': 10000, '2027-03-02|card': 20000, '2027-03-02|qr': 5000, '2027-03-04|qr': 3000, '2027-03-05|card': 40000 };
+  for (const hi of [undefined, 'kaeshita', 'moto']) assert.deepEqual(U(kaesu(mise(hi), 'u4', '2027-03-20', 10000)), { ...ato, '2027-03-20|card': -10000 });
+  assert.deepEqual(U(kaesu(mise(), 'u4', '2027-03-20', 10000, 'genkin')), ato);
+  // 3 返金の取り消し
+  const k = kaesu(mise(), 'u4', '2027-03-20', 10000);
+  assert.deepEqual(U(yameru(k, 'u4', '2027-04-02', 'ima')), { ...ato, '2027-03-20|card': -10000, '2027-04-02|card': 10000 });
+  assert.deepEqual(U(yameru(k, 'u4', '2027-04-02', 'mae')), ato);
+  assert.deepEqual(U(yameru(k, 'u4', '2027-03-20')), ato); // その日のうちの取り消し
+});
+t('4 負の升：負のままの期間と、まとめて取って0', () => {
+  const st = kaesu(mise(), 'u4', '2027-03-20', 10000); assert.deepEqual([N(st, 'card', '2027-03-20', '2027-03-31'), N(st, 'card', T5, '2027-03-31')], [-10000, 30000]);
+  assert.deepEqual(M(ireru(st, H('card', T5, '2027-03-31', 30000, 29000))), { [F + '|card']: 10000, [T2 + '|card']: 20000, [T2 + '|qr']: 5000, [T4 + '|qr']: 3000 });
+  const m = mitomeru(st, H('card', '2027-03-20', '2027-03-31', 1000, 900, { mita: -10000 }), [YORI('¥1,000', '−¥10,000')]);
+  assert.deepEqual(m.nyukin[0].wake, [['2027-03-20', 'card', -10000], ['2027-03-31', 'card', 11000]]);
+});
+t('5 締めの違う2社：残した升だけが次に出る。取り終えた期間は文で止まる', () => {
+  let st = ireru(mise(), H('cardqr', F, T4, 35000, 33900, { mita: 38000 })); assert.equal(st.nyukin[0].uri - st.nyukin[0].yen, 1100); assert.deepEqual(M(st), { [T4 + '|qr']: 3000, [T5 + '|card']: 40000 });
+  assert.equal(N(st, 'qr', '2027-03-01', '2027-03-31'), 3000); st = ireru(st, H('qr', '2027-03-01', '2027-03-31', 3000, 2950, { id: 'n2' })); assert.equal(st.nyukin[1].uri - st.nyukin[1].yen, 50);
+  assert.equal(N(st, 'qr', '2027-03-01', '2027-03-31'), 0); dame(st, H('qr', '2027-03-01', '2027-03-31', 4000, 3900, { id: 'n3', mita: 0 }), YORI('¥4,000', '¥0'));
+});
+const nisha = (st) => uru(st, 'u5', F, { qr: 4000 }), QF = ['qr', '2027-02-01', F];
+t('5b 月の境の2社：隣の会社に取られた升を入れ替える。逆の順でも同じ', () => {
+  const st = nisha(mise()); assert.equal(N(st, 'cardqr', F, T4), 42000);
+  const a = ireru(st, H('cardqr', F, T4, 38000, 37000, { mita: 42000 })); assert.deepEqual(M(a), { [T2 + '|qr']: 1000, [T4 + '|qr']: 3000, [T5 + '|card']: 40000 }); assert.equal(N(a, ...QF), 0);
+  const b = mitomeru(a, H(...QF, 4000, 3900, { id: 'n2', mita: 0 }), [YORI('¥4,000', '¥0')]); assert.deepEqual(b.nyukin[1].wake, [[T2, 'qr', 1000], [T4, 'qr', 3000]]); assert.deepEqual(M(b), { [T5 + '|card']: 40000 });
+  const g = ireru(st, H(...QF, 4000, 3900)); assert.equal(N(g, 'cardqr', F, T4), 38000); assert.deepEqual(M(ireru(g, H('cardqr', F, T4, 38000, 37000, { id: 'n2' }))), { [T5 + '|card']: 40000 });
+});
+t('5c 前の月にほかの売上も在る時', () => {
+  const a = ireru(uru(nisha(mise()), 'u6', '2027-02-10', { qr: 50000 }), H('cardqr', F, T4, 38000, 37000, { mita: 42000 })); assert.equal(N(a, ...QF), 50000);
+  assert.deepEqual(M(mitomeru(a, H(...QF, 54000, 53000, { id: 'n2', mita: 50000 }), [YORI('¥54,000', '¥50,000')])), { [T5 + '|card']: 40000 });
+});
+t('5d 1社で多く打つ：最後の日が負になるだけ。③はほかの記録の期間の外を取らない', () => {
+  const st = mitomeru(mise(), H('card', T5, T5, 45000, 44000, { mita: 40000 }), [YORI('¥45,000', '¥40,000')]);
+  assert.deepEqual(st.nyukin[0].wake, [[T5, 'card', 45000]]); assert.deepEqual(M(st), { [F + '|card']: 10000, [T2 + '|card']: 20000, [T2 + '|qr']: 5000, [T4 + '|qr']: 3000, [T5 + '|card']: -5000 }); assert.notEqual(nyukinYomu(st), null);
+});
+t('5e 取り方の細かい決め：範囲に近い日から・範囲の升は2度取らない・払い方の違う記録の期間は見ない・0の升は書かない', () => {
+  const W = (st, a, y, z) => mitomeru(st, a, [YORI(y, z)]).nyukin.at(-1).wake;
+  const a = ireru(nisha(mise()), H('cardqr', F, T4, 38000, 37000, { mita: 42000 })); assert.deepEqual(W(a, H('qr', '2027-03-10', '2027-03-20', 3000, 2900, { id: 'n2', mita: 0 }), '¥3,000', '¥0'), [[T4, 'qr', 3000]]);
+  const b = ireru(mise(), H('cardqr', F, T4, 35000, 33900, { mita: 38000 })); assert.deepEqual(W(b, H('qr', '2027-03-01', '2027-03-31', 4000, 3900, { id: 'n2', mita: 3000 }), '¥4,000', '¥3,000'), [[T4, 'qr', 3000], ['2027-03-31', 'qr', 1000]]);
+  const c = ireru(mise(), H('card', F, T4, 30000, 29000)); assert.deepEqual(W(c, H('qr', '2027-02-01', '2027-02-27', 1000, 900, { id: 'n2', mita: 0 }), '¥1,000', '¥0'), [['2027-02-27', 'qr', 1000]]);
+  const d = kaesu(mise(), 'u4', '2027-03-20', 10000); assert.deepEqual(W(d, H('card', T5, '2027-03-20', 40000, 39000, { mita: 30000 }), '¥40,000', '¥30,000'), [[T5, 'card', 40000]]);
+  const e = ireru(ireru(hajime(), { id: 'n1' }, 'nyukinYame'), H('cardqr', F, T4, 38000, 36765, { id: 'n2', date: KYOU })); assert.deepEqual(M(e), { [T5 + '|card']: 40000 }); // 取り消して打ち直す・入金日が今日
+});
+t('6 入金の後に会計を直す：手数料は動かず、次の入金で0に戻る', () => {
+  const st = genkinNi(hajime(), 'u2', { genkin: 20000, qr: 5000 }); assert.equal(st.nyukin[0].uri - st.nyukin[0].yen, 1235); assert.deepEqual(M(st), { [T2 + '|card']: -20000, [T5 + '|card']: 40000 });
+  assert.deepEqual([N(st, 'cardqr', F, '2027-03-09'), N(st, 'cardqr', F, T4, 'n1')], [20000, 18000]); assert.deepEqual(M(ireru(st, H('cardqr', F, '2027-03-09', 20000, 19000, { id: 'n2' }))), {});
+  const k = ireru(st, H('cardqr', F, T4, 18000, 17400, { id: 'n2', moto: 'n1', now: 950 }), 'nyukinNaosu');
+  assert.deepEqual([k.nyukin[0].torikeshi, k.nyukin[1].moto, k.nyukin[1].iretaTime], [{ date: KYOU, time: 950 }, 'n1', 950]); assert.deepEqual(M(k), { [T5 + '|card']: 40000 });
+});
+t('6b QRを現金に直した後の、直しと取り消し', () => {
+  const Q = ['qr', '2027-03-01', T4], a = genkinNi(ireru(mise(), H(...Q, 8000, 7800)), 'u3', { genkin: 3000 }); assert.deepEqual([N(a, ...Q), N(a, ...Q, 'n1')], [-3000, 5000]);
+  const b = genkinNi(a, 'u2', { genkin: 25000 }); assert.equal(N(b, ...Q, 'n1'), 0);
+  const c = ireru(b, { id: 'n1' }, 'nyukinYame'); assert.equal(N(c, ...Q), 0); assert.deepEqual([c.nyukin.length, c.nyukin[0].torikeshi, M(c)], [1, { date: KYOU, time: 900 }, { [F + '|card']: 10000, [T5 + '|card']: 40000 }]);
+});
+t('7 通帳の額が売上より多い：認めた文と額が違えばまた止まる。2つ当たれば2つとも出す', () => {
+  const a = H('cardqr', F, T4, 38000, 60000), b = TSU('¥60,000', '¥38,000'); mitomeru(mise(), a, [b]);
+  dame(mise(), { ...a, yen: 600000, mitometa: [b] }, TSU('¥600,000', '¥38,000'));
+  const c = { ...a, uri: 39000, mita: 38000 }, l = [YORI('¥39,000', '¥38,000'), TSU('¥60,000', '¥39,000')]; mitomeru(mise(), c, l); for (const v of l) dame(mise(), { ...c, mitometa: [v] }, l.join(''));
+});
+t('8 日付と額の断り', () => {
+  const st = mise(), a = H('cardqr', F, T4, 38000, 36765), owari = '期間の終わりは、昨日までにしてください。', nagai = '期間は93日までです。', kikan = '売上の期間を入れてください。';
+  for (const [o, msg] of [[{ kata: '' }, 'カードかQRかを選んでください。'], [{ kata: 'genkin' }, 'カードかQRかを選んでください。'], [{ kata: 'toString' }, 'カードかQRかを選んでください。'], [{ kara: '' }, kikan], [{ made: '2027-02-30' }, kikan], [{ date: '' }, '入金日を入れてください。'],
+    [{ kara: '1999-12-31' }, '日付の年を確かめてください。'], [{ kara: '2027-03-05' }, '期間の初めと終わりが逆です。'], [{ made: KYOU, date: KYOU }, owari], [{ date: '2027-03-03' }, '入金日は、期間の終わりの日からにしてください。'], [{ date: '2027-04-11' }, '入金日は、今日までにしてください。'],
+    ...[null, 0, -1, 1.5, '38000', 100000000].flatMap((v) => [[{ uri: v }, '売上は1円から99,999,999円までで入れてください。'], [{ yen: v }, '通帳に入った額は1円から99,999,999円までで入れてください。']]),
+    [{ mita: 37999 }, '開いている間に、売上が変わりました。'], [{ mita: undefined }, '開いている間に、売上が変わりました。'], [{ today: '' }, 'この端末の時計を確かめてください。'], [{ now: 1440 }, 'この端末の時計を確かめてください。'], [{ id: '' }, '開き直して確かめてください。']]) dame(st, { ...a, ...o }, msg);
+  ireru(st, { ...a, date: T4 }); // 当日の入金
+  ireru(st, { ...a, kara: '2027-01-01', made: '2027-04-03', uri: 78000, yen: 77000, mita: 78000 }); dame(st, { ...a, kara: '2027-01-01', made: '2027-04-04' }, nagai);
+  const uruu = { today: '2028-04-10', kara: '2028-02-01', date: '2028-04-01', mita: 0, uri: 1, yen: 1, mitometa: [YORI('¥1', '¥0')] }; ireru(st, { ...a, ...uruu, made: '2028-02-29' }); dame(st, { ...a, ...uruu, made: '2028-02-30' }, kikan);
+  ireru(st, { ...a, uri: 99999999, yen: 99999999, mita: 38000, mitometa: [YORI('¥99,999,999', '¥38,000')] });
+});
+t('9 2度押しは1本・相手の無い直しと取り消し', () => {
+  const st = hajime(), a = H('cardqr', F, T4, 38000, 36765), r = osu(st, a); assert.deepEqual([r.ok, r.state], [true, st]);
+  const nai = 'その入金がありません。', mou = 'この入金は、もう取り消されています。', nao = { ...a, id: 'n2', moto: 'n1', yen: 36000 };
+  dame(st, { ...a, moto: 'n1' }, '開き直して確かめてください。', 'nyukinNaosu'); dame(st, { ...nao, moto: 'x' }, nai, 'nyukinNaosu'); dame(st, { ...nao, moto: undefined }, nai, 'nyukinNaosu'); dame(st, { id: 'x' }, nai, 'nyukinYame'); dame(st, { id: 'n1', now: -1 }, 'この端末の時計を確かめてください。', 'nyukinYame');
+  const k = ireru(st, nao, 'nyukinNaosu'); assert.deepEqual([k.nyukin.length, k.nyukin[1].uri - k.nyukin[1].yen], [2, 2000]); assert.deepEqual(osu(k, nao, 'nyukinNaosu').state, k);
+  dame(k, { ...nao, id: 'n3' }, mou, 'nyukinNaosu'); dame(k, { id: 'n1' }, mou, 'nyukinYame');
+});
+t('9b 読めない会計・返金・記録なら断る。取り消しは会計が読めなくても出来る', () => {
+  const a = H('cardqr', F, T4, 38000, 36765), x = mise(), y = kaesu(mise(), 'u4', '2027-03-20', 10000); x.sales[3].total = 1; y.sales[3].henkin = 5; dame(x, a, '読めない会計があります。'); dame(y, a, '読めない返金があります。');
+  const z = hajime(); z.sales[3].total = 1; assert.ok(osu(z, { id: 'n1' }, 'nyukinYame').ok);
+  const w = hajime().nyukin[0], toru = { date: KYOU, time: 1 }; assert.deepEqual([nyukinYomu({}), nyukinYomu({ nyukin: [] })], [[], []]);
+  const kowa = [null, {}, [null], [{ ...w, kata: 'x' }], [{ ...w, uri: 38001 }], [{ ...w, yen: 0 }], [{ ...w, made: F, kara: T4 }], [{ ...w, date: 'x' }], [{ ...w, wake: null }], [{ ...w, torikeshi: null }], [{ ...w, iretaTime: 1440 }],
+    [{ ...w, wake: [['x', 'card', 38000]] }], [{ ...w, kata: 'card' }], [{ ...w, wake: [[F, 'card', 30000], [F, 'card', 8000]] }], [w, w], [{ ...w, moto: 'n0' }], [w, { ...w, id: 'n2', moto: 'n1' }], [{ ...w, id: 'n2', moto: 'n1' }, { ...w, torikeshi: toru }], [{ ...w, torikeshi: toru }, { ...w, id: 'n2', moto: 'n1' }, { ...w, id: 'n3', moto: 'n1' }]];
+  for (const l of kowa) { assert.equal(nyukinYomu({ nyukin: l }), null, JSON.stringify(l)); for (const op of ['nyukinIre', 'nyukinNaosu', 'nyukinYame']) dame({ ...mise(), nyukin: l }, a, '入金の記録を読めません。', op); }
+});
+t('10 会計3,300件・記録150本で200ms以内', () => {
+  const moto = uru(base(), 'u', '2027-01-01', { card: 1000 }).sales[0], hi = (i) => new Date(Date.UTC(2024, 0, 1 + i)).toISOString().slice(0, 10), st = base();
+  st.sales = Array.from({ length: 3300 }, (_, i) => ({ ...structuredClone(moto), id: 'u' + i, date: hi(Math.floor(i / 3)) })); // 1日3件＝1,100日
+  st.nyukin = Array.from({ length: 150 }, (_, i) => ({ id: 'k' + i, kata: 'card', kara: hi(i * 7), made: hi(i * 7 + 6), uri: 21000, yen: 20000, wake: Array.from({ length: 7 }, (_, j) => [hi(i * 7 + j), 'card', 3000]), date: hi(i * 7 + 8), iretaDate: hi(i * 7 + 8), iretaTime: 1 }));
+  const a = { ...H('card', hi(1050), hi(1099), 150000, 149000), today: hi(1110), date: hi(1105), now: 1 }; let hayai = Infinity, r, kon;
+  for (let i = 0; i < 5; i++) { const k = structuredClone(st), s = performance.now(); assert.ok(nyukinUri(k).ok); r = nyukinIre(k, a); kon = k; hayai = Math.min(hayai, performance.now() - s); }
+  assert.ok(r.ok, r.msg); assert.equal(kon.nyukin.length, 151); console.log('入金の計算 ' + hayai.toFixed(1) + 'ms'); assert.ok(hayai <= 200, hayai + 'ms');
+});
+console.log(`入金 ${n}/${all}`); if (n !== 15 || all !== 15) process.exitCode = 1;
