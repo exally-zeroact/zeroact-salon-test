@@ -2,7 +2,7 @@
 // 倉庫につなぐ時（作る順番の3）は、この ops を倉庫の関数に置き換える＝画面は変えない。
 import { DARE, dashinaosu, finishSale, hazusu, henkinErabi, henkinSuru, henkinYame, HI, kbnOf, modosu, naosu, paid, RYOGAKU, ryoshuDasu, WARI } from './regi.js';
 import { kaiUtsusu, shimeru, shimeYame, tsukaiIre, tsukaiNaosu, tsukaiYame } from './shime.js';
-import { nyukinIre, nyukinNaosu, nyukinYame } from './nyukin.js';
+import { nyukinIre, nyukinNaosu, nyukinSettei, nyukinYame } from './nyukin.js';
 export const STEP = 30;
 export const LIVE = ['yoyaku', 'kita']; // 時間を使う予約（取り消し・来なかった は使わない）
 const DAY = 86400000;
@@ -257,7 +257,7 @@ export const OPS = {
   },
   saveShop(st, a) {
     const s = { name: text(a.name, 30), open: a.open, close: a.close, closedDow: [...new Set(a.closedDow)].sort(), waitDouble: !!a.waitDouble, waribiki: a.waribiki ?? st.shop.waribiki ?? 'wakeru' };
-    for (const k of [...RESI, 'ryogaku', 'junbi', 'tsuri']) if (k in st.shop) s[k] = st.shop[k]; // レシートの4つと領収書の額は saveResi だけ・開店の準備の2つは下の2つだけが変える
+    for (const k of [...RESI, 'ryogaku', 'junbi', 'tsuri', 'nyukin']) if (k in st.shop) s[k] = st.shop[k]; // レシートの4つと領収書の額は saveResi だけ・開店の準備の2つは下の2つだけが変える
     for (const k of ['henkinDare', 'henkinHi']) { const v = a[k] === undefined ? st.shop[k] : a[k]; if (v !== undefined) s[k] = v; } // 返金の設定。欄の来ない古い画面では、前の値を残す
     if (!s.name) return ng('お店の名前を入れてください。');
     if (s.henkinDare !== undefined && !DARE.includes(s.henkinDare)) return ng('返金した分を、だれの売上から引くか選んでください。');
@@ -273,6 +273,11 @@ export const OPS = {
     }
     st.shop = s;
     return { ok: true };
+  },
+  saveNyukin(st, a) { // カード・QRの入金の期間（定め＝docs/gekkei-d1b1.md）。変えるのはここだけ＝saveShop は前の値を残す
+    const nyukin = nyukinSettei({ nyukin: { matome: a.matome, card: a.card, qr: a.qr } });
+    if (!nyukin) return ng('入金の期間を選んでください。');
+    st.shop = { ...st.shop, nyukin }; return { ok: true };
   },
   saveTsuri(st, a) { // 最初のお釣り（定め＝docs/kaiten-b.md）
     if (st.shop.junbi !== true) return ng('開店の準備は終わっています。');

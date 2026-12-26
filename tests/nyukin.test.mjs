@@ -1,8 +1,8 @@
 // カード・QRの入金の記録と口（定め＝docs/gekkei-d1a.md）。期待値は手で計算した数を置く（作りの関数で作らない）
 import assert from 'node:assert/strict';
-import { apply } from '../js/ops.js';
+import { addDays, apply } from '../js/ops.js';
 import { henkinKazu } from '../js/regi.js';
-import { nyukinIre, nyukinNokori, nyukinUri, nyukinYomu } from '../js/nyukin.js';
+import { KIME, nyukinIre, nyukinKikan, nyukinNokori, nyukinSettei, nyukinUri, nyukinYomu } from '../js/nyukin.js';
 let n = 0, all = 0; const t = (name, f) => { all++; try { f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const KYOU = '2027-04-10', Z = { genkin: 0, card: 0, qr: 0, point: 0 };
 const base = (hi) => ({ v: 1, shop: { name: 'x', open: 600, close: 1200, closedDow: [2], waitDouble: true, waribiki: 'wakeru', ...(hi && { henkinHi: hi }) }, staff: [{ id: 'a', name: '青木', start: 600, end: 1200, offDow: [] }],
@@ -130,4 +130,30 @@ t('10 会計3,300件・記録150本で200ms以内', () => {
   for (let i = 0; i < 5; i++) { const k = structuredClone(st), s = performance.now(); assert.ok(nyukinUri(k).ok); r = nyukinIre(k, a); kon = k; hayai = Math.min(hayai, performance.now() - s); }
   assert.ok(r.ok, r.msg); assert.equal(kon.nyukin.length, 151); console.log('入金の計算 ' + hayai.toFixed(1) + 'ms'); assert.ok(hayai <= 200, hayai + 'ms');
 });
-console.log(`入金 ${n}/${all}`); if (n !== 15 || all !== 15) process.exitCode = 1;
+// 期間の設定と日の区切り（定め＝docs/gekkei-d1b1.md）。日付は暦から手で書いた物
+const K = (s, m) => nyukinKikan(s, m).map(([a, z]) => a.slice(5) + '〜' + z.slice(5)).join(' ');
+t('区1 2027年3月', () => {
+  for (const [s, j] of [['1', '03-01〜03-31'], ['2', '03-01〜03-15 03-16〜03-31'], ['3', '03-01〜03-10 03-11〜03-20 03-21〜03-31'], ['a3', '02-28〜03-09 03-10〜03-19 03-20〜03-30'], ['a6', '02-28〜03-04 03-05〜03-09 03-10〜03-14 03-15〜03-19 03-20〜03-24 03-25〜03-30'],
+    ['w3', '02-25〜03-03 03-04〜03-10 03-11〜03-17 03-18〜03-24 03-25〜03-31'], ['w1', '02-23〜03-01 03-02〜03-08 03-09〜03-15 03-16〜03-22 03-23〜03-29']]) assert.equal(K(s, '2027-03'), j, s);
+});
+t('区2 月末の前の日・閏・年またぎ・週', () => {
+  assert.deepEqual(['2027-02', '2028-02', '2027-04'].map((m) => nyukinKikan('a6', m).at(-1)[1]), ['2027-02-27', '2028-02-28', '2027-04-29']);
+  assert.deepEqual([nyukinKikan('a6', '2028-03')[0], nyukinKikan('a6', '2027-04')[0], nyukinKikan('a3', '2027-01')[0]], [['2028-02-29', '2028-03-04'], ['2027-03-31', '2027-04-04'], ['2026-12-31', '2027-01-09']]);
+  assert.equal(K('w5', '2027-01'), '12-26〜01-01 01-02〜01-08 01-09〜01-15 01-16〜01-22 01-23〜01-29'); assert.equal(K('w0', '2027-02'), '02-01〜02-07 02-08〜02-14 02-15〜02-21 02-22〜02-28');
+});
+t('区3 12通りとも、2年の731日がちょうど1つの期間に入る・31日以内', () => {
+  assert.deepEqual([...KIME].sort(), ['1', '2', '3', 'a3', 'a6', 'w0', 'w1', 'w2', 'w3', 'w4', 'w5', 'w6']);
+  for (const s of KIME) {
+    const kazu = {}; for (let i = 0; i < 25; i++) for (const [a, z] of nyukinKikan(s, 2027 + Math.floor(i / 12) + '-' + String((i % 12) + 1).padStart(2, '0'))) { let nagasa = 0; for (let d = a; d <= z; d = addDays(d, 1)) { kazu[d] = (kazu[d] ?? 0) + 1; nagasa++; } assert.ok(nagasa >= 1 && nagasa <= 31, s + a); }
+    let hi = 0; for (let d = '2027-01-01'; d <= '2028-12-31'; d = addDays(d, 1)) { hi++; assert.equal(kazu[d], 1, s + ' ' + d); } assert.equal(hi, 731);
+  }
+});
+t('設1 専用の口だけが変える。店の設定の保存は、古い値が来ても・壊れていても、前の値を残す', () => {
+  const MISE = { name: 'x', open: 600, close: 1200, closedDow: [2], waitDouble: true }, A = { matome: true, card: 'a6', qr: '1' }, KOWA = [null, 'x', { matome: 'true', card: '2', qr: '2' }];
+  assert.deepEqual(nyukinSettei({}), { matome: false, card: '2', qr: '2' }); assert.equal('nyukin' in run(base(), 'saveShop', MISE).shop, false);
+  const st = run(base(), 'saveNyukin', { ...A, amari: 1 }), { nyukin: x, ...hoka } = st.shop; assert.deepEqual([x, hoka], [A, base().shop]);
+  const k = run(st, 'saveShop', { ...MISE, name: 'y', nyukin: { matome: false, card: '2', qr: '2' } }); assert.deepEqual([k.shop.name, k.shop.nyukin], ['y', A]);
+  for (const v of KOWA) { const b = base(); b.shop.nyukin = v; assert.equal(nyukinSettei(b.shop), null); assert.deepEqual(run(b, 'saveShop', MISE).shop.nyukin, v); assert.deepEqual(run(b, 'saveNyukin', A).shop.nyukin, A); }
+  for (const o of [{ matome: undefined }, { matome: 'true' }, { card: '4' }, { card: 2 }, { card: ['2'] }, { qr: undefined }, { qr: 'w7' }, { qr: 'constructor' }]) dame(st, { ...A, ...o }, '入金の期間を選んでください。', 'saveNyukin');
+});
+console.log(`入金 ${n}/${all}`); if (n !== 19 || all !== 19) process.exitCode = 1;

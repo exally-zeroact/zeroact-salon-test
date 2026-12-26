@@ -1,6 +1,6 @@
 // カード・QRの入金の記録と口（定め＝docs/gekkei-d1a.md・絵27）。通帳の1行＝記録1本。売上・日締め・紙・集計・会計の中身は変えない
 // 升＝（日・払い方）。まだ＝升の売上 − 生きた記録がその升から取った額。手数料＝uri − yen だけ
-import { addDays, isDate, toDate } from './ops.js';
+import { addDays, dow, isDate, toDate } from './ops.js';
 import { henkinModori, henkinOf, kaku, okSale } from './regi.js';
 
 const HARAI = { card: ['card'], qr: ['qr'], cardqr: ['card', 'qr'] }, NMAX = 99999999, HABA = 92; // 両端を入れて93日
@@ -118,4 +118,22 @@ export function nyukinYame(st, a) {
   const t = tokei(a); if (t) return t;
   const m = aite(l, a.id); if (!m.ok) return m;
   m.r.torikeshi = { date: a.today, time: a.now }; return { ok: true };
+}
+
+// 期間の決め（定め＝docs/gekkei-d1b1.md）。期間の終わりの日を出す。z＝月末が何日か。w0〜w6＝毎週その曜日（0＝日）
+const OWARI = { 1: (z) => [z], 2: (z) => [15, z], 3: (z) => [10, 20, z], a3: (z) => [9, 19, z - 1], a6: (z) => [4, 9, 14, 19, 24, z - 1] };
+export const KIME = [...Object.keys(OWARI), ...[0, 1, 2, 3, 4, 5, 6].map((w) => 'w' + w)];
+// 店の設定を読む。欄が無い＝初めの形・形が外れる＝null
+export function nyukinSettei(shop) {
+  const n = shop.nyukin; if (n === undefined) return { matome: false, card: '2', qr: '2' };
+  return n && typeof n.matome === 'boolean' && KIME.includes(n.card) && KIME.includes(n.qr) ? { matome: n.matome, card: n.card, qr: n.qr } : null;
+}
+// その月に終わりの日が在る期間を全部 [[初め, 終わり]…]。初めは前の月に入ってよい。どの日も、ちょうど1つの期間に入る
+export function nyukinKikan(s, tsuki) {
+  const hi = (m) => { // その月の終わりの日の一覧
+    const z = +addDays(addDays(m + '-28', 4).slice(0, 7) + '-01', -1).slice(8), d = (i) => m + '-' + String(i).padStart(2, '0');
+    return s[0] === 'w' ? Array.from({ length: z }, (_, i) => d(i + 1)).filter((v) => dow(v) === +s[1]) : OWARI[s](z).map(d);
+  };
+  let mae = hi(addDays(tsuki + '-01', -1).slice(0, 7)).at(-1);
+  return hi(tsuki).map((made) => { const kara = addDays(mae, 1); mae = made; return [kara, made]; });
 }

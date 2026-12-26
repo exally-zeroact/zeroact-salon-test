@@ -9,7 +9,7 @@ export const kagi = (k) => (RENSHU ? k + '-renshu' : k); // 途中の会計・�
 let hanareta = false, hi = '', ji = ''; // 頁を離れた印／始めた日／練習の中身
 export const hanareru = () => { hanareta = true; };
 export const hanare = () => hanareta;
-const SETTEI = ['saveMenu', 'delMenu', 'saveStaff', 'delStaff', 'setShift', 'saveShop', 'saveResi', 'saveTsuri', 'owaruJunbi'];
+const SETTEI = ['saveMenu', 'delMenu', 'saveStaff', 'delStaff', 'setShift', 'saveShop', 'saveResi', 'saveTsuri', 'saveNyukin', 'owaruJunbi'];
 const okyaku = () => [['一子', 'いちこ'], ['二子', 'にこ'], ['三子', 'さんこ']].map(([n, y], i) => ({ id: 'ren' + i, name: '練習 ' + n, yomi: 'れんしゅう ' + y, tel: '', note: '', memo: '' }));
 // 今の時計（端末の日にちと、0時からの分）
 export const clock = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return { today: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, now: d.getHours() * 60 + d.getMinutes() }; };
