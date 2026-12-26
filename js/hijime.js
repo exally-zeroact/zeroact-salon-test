@@ -1,7 +1,7 @@
 // 日締めを打つ画面 #reji/shime（定め＝docs/regi-4c2s.md 描く・4c2r.md 欄の出し入れ・4c2t.md 締める・4c3a.md 締めた日）
 // ★数も行き先もここで決めない★ 行き先＝michi・欄の字＝ran・数＝utsuKazu・渡す物＝wataseru（js/shimeshita.js）
 import { addDays, hm, isDate, kaneji, md, raku } from './ops.js';
-import { KIND, shimeMiru, tsukihi } from './shime.js';
+import { KIND, shimeMiru, tsukihi, ugokiGyo } from './shime.js';
 import { fudaKazu, fureru, genkinGyo, hodoku, kataOsu, michi, nenHi, tanJi, tonari, utsuKazu, wataseru } from './shimeshita.js';
 const KEY = 'salon-shime', OKANE = ['moto', 'sumi', 'kazoe', 'asu', 'card', 'qr'], RAN = ['kara', ...OKANE, 'hitoko'];
 const KATA = [['dashita', 'レジから出した'], ['tashita', 'レジに足した'], ['mada', 'まだ']];
@@ -46,7 +46,7 @@ export function makeShime(x) {
   const utsuGa = (hi) => atama(hi, true) + `<div id="hj" class="hj"><div id="hj-ue"></div><div class="stack" id="hj-hidari">
 <section class="card" id="hj-uri"></section>
 <section class="card"><h3>端末の合計と合わせる<small>カードとQRの端末に出た合計を打ちます</small></h3><p class="note" id="hj-tanbun"></p>${tan('card', 'カード')}${tan('qr', 'QR決済')}</section>
-<section class="card"><h3>レジから使ったお金${btn('＋ 足す', 'dstasu', {}, 's')}</h3><div id="hj-tsu"></div><div class="fl hjh"><label for="hj-hitoko">ひとこと</label><textarea class="ip" id="hj-hitoko" data-hj="hitoko" maxlength="200"></textarea></div></section></div>
+<section class="card"><h3>レジから使ったお金${btn('＋ 足す', 'dstasu', {}, 's')}</h3><div id="hj-tsu"></div><div id="hj-ugo" class="ugb"></div><div class="fl hjh"><label for="hj-hitoko">ひとこと</label><textarea class="ip" id="hj-hitoko" data-hj="hitoko" maxlength="200"></textarea></div></section></div>
 <section class="card" id="hj-migi"><h3>レジの現金</h3><p class="err" id="hj-dame" role="alert"></p>
 <div class="kg2 kr" id="hj-karaW"><label for="hj-kara">数え始めた日</label><input type="date" class="ip" id="hj-kara" data-hj="kara"></div><div id="hj-nokori">
 <div class="kg2 kr" id="hj-motoW"><label for="hj-moto">開けた時のお釣り</label>${kane('moto', '開けた時のお釣り')}</div>
@@ -83,6 +83,8 @@ ${gyo('sa', '差額')}<div class="kg2 kr"><label for="hj-asu">明日のお釣り
     return g4('h', '買った物', '店', '税率', '金額') + l.map((g) => g4('', esc(g.na) + hiJi(g.date), g.kind === 'tsukau' ? esc(g.mise ?? '') : g.kind === 'ireru' ? 'レジに足した' : 'レジから抜いた', g.kind === 'tsukau' ? (g.ritsu ? g.ritsu + '%' : '税なし') : '', yen(g.yen), osu ? g.id : '')).join('') + g4('go', '合計', '', '', yen(k.genkin.tsu));
   }
 
+  // 「お金の動き」の窓を開く釦（定め＝docs/regi-4c4c2.md）。0件・数が出せない時は出さない
+  const ugoB = (ban, kara, na) => { const g = ugokiGyo(x.S(), ban, kara), n = g.ok ? g.gyo.length : 0; return n ? btn(`${na}（${n}件）`, 'ugaku', { ban, kara: kara ?? '', na, v: 'ug' + ban }, 's') : ''; };
   function fudaJi(k, hi) {
     const f = fudaKazu(x.S(), k, hi, oboe), b = (t, a, v, c = '') => btn(t, a, { v: a + v }, 's ' + c); fuda = f.fuda; dasu = ichi; ichi = '';
     return fuda.map((v) => `<div class="note hjf"><p><b>${esc(v.atama)}</b><br>${esc(v.bun)}</p><div>${v.kata === 'niju' ? b(dasu === v.kagi ? '本当に取り消す' : '取り消す', 'hjfyame', v.kagi, 'red') + b('このまま', 'hjfiie', v.kagi) : b('はい', 'hjfhai', v.kagi) + b('いいえ', 'hjfiie', v.kagi)}</div></div>`).join('') + (f.hoka ? `<div class="note"><p>ほかに ${f.hoka} 件あります。</p></div>` : '');
@@ -111,7 +113,7 @@ ${gyo('sa', '差額')}<div class="kg2 kr"><label for="hj-asu">明日のお釣り
     haru('uri', uriJi(k.uri, hiNa));
     bunG('tanbun', k.hoka.length ? `${k.hoka.map(tsukihi).join('・')}の分も入っています。端末も合わせた合計を打ってください。` : '');
     for (const f of ['card', 'qr']) { ji(f + 'App', yen(k.app[f])); ji(f + 'Sa', zou(k.tanSa[f])); }
-    haru('tsu', tsuJi(k, hi));
+    haru('tsu', tsuJi(k, hi)); haru('ugo', ugoB(x.S().shime.length, k.kara, 'お金の動き'));
     deru('sumiW', k.tori.length > 0); deru('sumiG', ['dashita', 'tashita'].includes(v.kata));
     haru('tori', k.tori.map((t) => `<p>${tsukihi(t.date)}に締めた時の${t.gin < 0 ? '、レジに足す額' : '額'} ${yen(Math.abs(t.gin))}</p>`).join(''));
     haru('kata', erabu(KATA, v.kata, 'hjkata'));
@@ -130,7 +132,7 @@ ${gyo('sa', '差額')}<div class="kg2 kr"><label for="hj-asu">明日のお釣り
     return atama(m.hi, 1) + `<div id="hj" class="hj"><div id="hj-ue">${M.kawariHi ? `<p class="note">${esc(M.kawariHi)}</p>` : ''}<section class="card hj1" id="hj-sumi"><p>${esc(m.msg)}</p><p class="mut">${tsukihi(t.iretaDate)} ${hm(t.iretaTime)}　${esc(t.hitoName)}</p>${modoru + yameB(m) ? `<div class="hjb">${modoru + yameB(m)}</div>` : ''}</section></div><div class="stack" id="hj-hidari">
 <section class="card" id="hj-uri">${uriJi(k.uri, tsukihi(m.hi))}</section>
 <section class="card" id="hj-tan"><h3>端末の合計</h3>${k.hoka.length ? `<p class="note" id="hj-tanbun">${k.hoka.map(tsukihi).join('・')}の分も入っています。</p>` : ''}${tan1('card', 'カード')}${tan1('qr', 'QR決済')}</section>
-<section class="card"><h3>レジから使ったお金</h3><div id="hj-tsu">${tsuJi(k, m.hi, false)}</div>${t.hitoko ? `<div class="fl hjh"><span class="l">ひとこと</span><p class="hjn" id="hj-hitoko">${esc(t.hitoko)}</p></div>` : ''}</section></div>
+<section class="card"><h3>レジから使ったお金</h3><div id="hj-tsu">${tsuJi(k, m.hi, false)}</div><div id="hj-ugo" class="ugb">${ugoB(m.shimeBan, k.kara, 'お金の動き') + (t === ikita() ? ugoB(x.S().shime.length, null, '締めた後のお金の動き') : '')}</div>${t.hitoko ? `<div class="fl hjh"><span class="l">ひとこと</span><p class="hjn" id="hj-hitoko">${esc(t.hitoko)}</p></div>` : ''}</section></div>
 <section class="card" id="hj-migi"><h3>レジの現金</h3>${karaJi}${genkinGyo(k).map((g) => krJi(g.na, yen(g.yen))).join('')}${krJi('あるはずの額', yen(k.aru), 'aru')}${krJi('数えた額', yen(k.kazoe), 'kazoe')}${krJi('差額', saJi(k), 'sa')}${krJi('明日のお釣り', yen(k.asu), 'asu')}${krJi(ginNa(k), ginJi(k), 'gin')}</section></div>`;
   }
   const katachi = (m) => (m.nani === 'utsu' ? 'utsu ' + m.hi : m.shimeBan === undefined ? ichigyo(m) : shimetaGa(m));

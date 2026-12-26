@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { apply } from '../js/ops.js';
 import { shimeKazu, shimeYomu } from '../js/shime.js';
 import { henkinKazu, yameHajime, yameOsu } from '../js/regi.js';
+import { madoHajime, makeUgoki } from '../js/ugoki.js';
 import { fudaKazu, fureru, genkinGyo, hodoku, kataOsu, michi, ran, tanJi, tonari, utsuKazu, wataseru } from '../js/shimeshita.js';
 let n = 0, all = 0; const t = (name, f) => { all++; try { f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const D0 = '2027-03-13', D = '2027-03-14', D2 = '2027-03-15', D3 = '2027-03-16', D20 = '2027-03-20';
@@ -253,5 +254,40 @@ t('札：会計（2・12・14）と枚数（7）', () => {
   const O = '2026-12-31', N = '2027-01-01', q = IRE(SM(URI(base(), 'u1', 5500, O), 's1', { date: O, kara: O, moto: 50000, kazoe: 55500, asu: 50000 }), 't2', 'tsukau', 300, O, N);
   assert.deepEqual([JI(FU(q, N)), FU(q, N).fuda[0].d], [[['使った　電球　¥300（2026年12月31日）', '2026年12月31日の日締めで数えた時に、もうレジから出ていたお金ですか。']], '2026年12月31日']);
 });
-if (n !== 31 || all !== 31) process.exitCode = 1;
-console.log(`日締めの行き先と下書き ${n}/31`);
+// 「お金の動き」の窓の写し（docs/regi-4c4c2.md・番号は docs/regi-4c4c-shiken.md）
+const TSU2 = (st, id, o) => run(st, 'tsukaiIre', { id, kind: 'tsukau', date: D, na: '洗剤', mise: '', ritsu: 10, yen: 1280, today: D2, now: 700, ...o }), URP = (st, id, pays, today) => { const yen = Object.values(pays).reduce((v, w) => v + w, 0); return run(st, 'finishSale', { id, bookingId: null, custId: null, staffId: 'a', lines: [{ src: 'fee', name: '指名料', price: yen, qty: 1, kbn: 'sejutsu', staffId: 'a' }], pays, azukari: pays.genkin || null, shown: yen, today, now: 860 }); }, GYO = (m) => m.l.map((g) => g.atama + '｜' + g.kane), SAKI = (m) => m.saki.map((v) => v.kai + v.d);
+t('窓の写し：打ち忘れた物を後の日に入れた行（1）', () => {
+  const a = TSU2(SM(URI(base(), 'u1', 44000), 's0', { kara: D, moto: 50000, kazoe: 94000, asu: 50000 }), 't'), m = madoHajime(a, 1, null, D2);
+  assert.deepEqual(m, { ok: true, l: [{ nani: 'tsu', id: 't', ban: undefined, smn: 1, atama: '3月14日（3月15日に入れた）　使った　洗剤', kane: '現金 −¥1,280', chui: '' }], saki: [{ kai: 0, d: '3月14日' }], shimeKai: [1, 1], ima: 1, shime: null });
+  const b = madoHajime(a, 0, D, D); assert.deepEqual([GYO(b), b.shime, b.ima], [['3月14日 15:00　会計｜現金 ¥44,000'], '3月14日', 1]);
+  assert.deepEqual(GYO(madoHajime(TSU2(TSU2(base(), 'x', { date: D2, kind: 'ireru', ritsu: null, na: '両替', yen: 500 }), 'y', { date: D2, mise: 'サンプル店', yen: 300 }), 0, D, D2)), ['3月15日　使った　洗剤　サンプル店｜現金 −¥300', '3月15日　足した　両替｜現金 ¥500']);
+});
+t('窓の写し：名・払い方・ポイント（3・11）', () => {
+  const a = URP(URP(base(), 'u1', { genkin: 2500, card: 3000, qr: 0, point: 500 }, D2), 'u2', { genkin: 0, card: 0, qr: 0, point: 700 }, D2); a.sales[0].custName = '田中';
+  assert.deepEqual(GYO(madoHajime(a, 0, D2, D2)), ['3月15日 14:20　会計　田中 様｜現金 ¥2,500・カード ¥3,000']);
+  a.sales[0].custName = ' '; assert.deepEqual(GYO(madoHajime(a, 0, D2, D2)), ['3月15日 14:20　会計｜現金 ¥2,500・カード ¥3,000']);
+});
+t('窓の写し：移す先は生きた締めだけ・新しい順・年またぎ（5・10）', () => {
+  let a = SM(URI(base(), 'u1', 1000), 's0', { kara: D, moto: 50000, kazoe: 51000, asu: 50000 }); a = SM(URI(a, 'u2', 1000, D2), 's1', { date: D2, kazoe: 51000, asu: 50000 });
+  const b = madoHajime(a, 2, null, D3); assert.deepEqual([SAKI(b), b.shimeKai], [['13月15日', '03月14日'], [2, 2]]);
+  const c = madoHajime(URI(YAME(a, 's1'), 'u3', 700, D2), 2, null, D2); assert.deepEqual([SAKI(c), c.shimeKai, c.l.map((g) => [g.id, g.smn])], [['03月14日'], [2, 1], [['u3', 2], ['u2', 1]]]);
+  assert.deepEqual(SAKI(madoHajime(a, 2, null, '2028-01-04')), ['12027年3月15日', '02027年3月14日']); assert.equal(madoHajime(a, 0, D, '2028-01-04').shime, '2027年3月14日');
+  assert.equal(madoHajime(a, 3, null, D3).ok, false);
+});
+t('窓の写し：返金と戻りは別の行・注意（4・12）', () => {
+  const u = SM(URI(base(), 'u2', 5500), 's0', { kara: D, moto: 50000, kazoe: 55500, asu: 50000 }), h = HEN(u, D2, 'genkin'), HC = '返金は別の行です。一緒に動いたお金なら、その行も移してください。', MC = '返金の戻りは別の行です。一緒に動いたお金なら、その行も移してください。', L = (m) => m.l.map((g) => [g.nani, g.ban, g.smn, g.kane, g.chui]);
+  assert.deepEqual([L(madoHajime(u, 0, D, D)), L(madoHajime(h, 0, D, D)), L(madoHajime(h, 1, null, D2))], [[['uri', undefined, 0, '現金 ¥5,500', '']], [['uri', undefined, 0, '現金 ¥5,500', HC]], [['hen', 0, 1, '現金 −¥5,500', '']]]);
+  const v = URP(base(), 'u2', { genkin: 2500, card: 2000, qr: 0, point: 1000 }, D), kae = (kata) => madoHajime(run(v, 'henkinSuru', { id: 'u2', kazu: henkinKazu(v.sales[0]), nao: 0, hitoId: 'a', wake: 'henpin', gyo: [{ ban: 0, yen: 500 }], kata, tanmatsu: true, shown: 500, today: D, now: 900 }), 0, D, D).l.find((g) => g.nani === 'uri').chui;
+  assert.deepEqual([kae('card'), kae('point')], [HC, '']);
+  const m = MODO(SM(h, 's1', { date: D2, kazoe: 44500, asu: 44500 })), z = madoHajime(m, 2, null, D3); assert.deepEqual([L(z), z.l[0].atama], [[['mod', 0, 2, '現金 ¥5,500', '']], '3月15日 11:00　返金の戻り']);
+  assert.deepEqual([L(madoHajime(m, 1, null, D2)), madoHajime(m, 0, D, D).l[0].chui], [[['hen', 0, 1, '現金 −¥5,500', MC]], HC]);
+});
+await (async () => { // 写しに印が無い時・回が読めない時は送らない（18）。送る値は写しだけ
+  let P = null, okuri = [], S = TSU2(SM(URI(base(), 'u1', 1000), 's0', { kara: D, moto: 50000, kazoe: 51000, asu: 50000 }), 't'); globalThis.document = { querySelector: () => ({ scrollTop: 0, focus() {} }) };
+  const x = { S: () => S, P: () => P, esc: String, btn: (j) => j, open: (p) => { P = p; }, shut: () => { P = null; }, draw() {}, toast() {}, tomeru() {}, yominaosu: () => true, hiraku: () => D2, run: async (o, a) => { okuri.push([o, a]); return { ok: true }; } }, { A } = makeUgoki(x);
+  const oku = async (f) => { okuri = []; A.ugaku({ ban: '1', kara: '', na: 'お金の動き' }); A.ugera({ i: '0' }); f(P); await A.ugosu({ kai: '0' }); return [okuri, P?.err]; }, DAME = [[], '閉じて、開き直してください。'];
+  const l = [await oku(() => {}), await oku((p) => { delete p.m.l[0].smn; }), await oku((p) => { p.m.shimeKai = 1; }), await oku(() => { S = structuredClone(S); S.tsukai[0].smn = 0; })];
+  t('窓から口へ渡す値は写しだけ・写しが欠けたら送らない（17・18）', () => { const yoi = [[['kaiUtsusu', { nani: 'tsu', id: 't', ban: undefined, kai: 0, smn: 1, shimeKai: [1, 1] }]], undefined]; assert.deepEqual(l, [yoi, DAME, DAME, yoi]); });
+})();
+if (n !== 36 || all !== 36) process.exitCode = 1;
+console.log(`日締めの行き先と下書き ${n}/36`);
