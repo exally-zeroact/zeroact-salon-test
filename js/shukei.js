@@ -6,12 +6,12 @@ import { hitoKazu, nochiNa } from './hitokazu.js';
 import { ate } from './hikami.js';
 
 const KATA = [['genkin', '現金'], ['card', 'カード'], ['qr', 'QR決済'], ['point', 'ポイント']];
-// 見る期間の字：7字＝1ヶ月・10字＝1日（定め＝docs/gekkei-c1.md）。無い・読めない・今より先は、今月に置き換える
-const ichiNichi = (m) => m.length === 10;
-export const tsukiYomu = (s, today) => ((/^20\d\d-(0[1-9]|1[0-2])$/.test(s ?? '') || (/^20/.test(s ?? '') && isDate(s))) && s <= today.slice(0, s.length) ? s : today.slice(0, 7));
-export const tsukiZure = (m, k) => (ichiNichi(m) ? addDays(m, k) : addDays(m + '-15', k * 30).slice(0, 7));
-// 月初〜「月末と今日の早い方」。1日はその日だけ
-const tsukiHani = (m) => [m + '-01', addDays(tsukiZure(m, 1) + '-01', -1)]; // 月の1日と月末
+// 見る期間の字：4字＝1年・7字＝1ヶ月・10字＝1日（定め＝docs/gekkei-c1.md・c2.md）。無い・読めない・今より先は、今月に置き換える
+const ichiNichi = (m) => m.length === 10, ichiNen = (m) => m.length === 4;
+export const tsukiYomu = (s, today) => ((/^20\d\d(-(0[1-9]|1[0-2]))?$/.test(s ?? '') || (/^20/.test(s ?? '') && isDate(s))) && s <= today.slice(0, s.length) ? s : today.slice(0, 7));
+export const tsukiZure = (m, k) => (ichiNen(m) ? String(+m + k) : ichiNichi(m) ? addDays(m, k) : addDays(m + '-15', k * 30).slice(0, 7));
+// 月初（1月1日）〜「月末（12月31日）と今日の早い方」。1日はその日だけ
+const tsukiHani = (m) => (ichiNen(m) ? [m + '-01-01', m + '-12-31'] : [m + '-01', addDays(tsukiZure(m, 1) + '-01', -1)]); // 月の1日と月末
 export const hani = (m, today) => { if (ichiNichi(m)) return [m, m]; const [a, z] = tsukiHani(m); return [a, z < today ? z : today]; };
 // 前の月から何%変わったか（定め＝docs/gekkei-b2.md）。{ ok, ji }。「—」＝月の途中・前の月が使い始めの月・前の月の売上が0以下。読めない会計が在れば、いつも断りが先
 export function maeKara(st, m, today) {
@@ -55,13 +55,13 @@ export function makeShukei(x) {
   const { esc, yen, btn, top, seg } = x;
   const gyo = (r) => `<div class="skg"><span class="skn">${esc(r.na)}</span><span class="mut">${r.count === null ? '' : r.count + '件'}</span><b>${yen(r.yen)}</b><i class="skb" aria-hidden="true">${r.bou ? `<i style="width:${r.bou}%"></i>` : ''}</i></div>`;
   return { view: (R) => {
-    const today = x.today(), m = tsukiYomu(R.m, today), hi1 = ichiNichi(m), kon = today.slice(0, m.length), r = gekkei(x.S(), m, today), saki = m === kon;
+    const today = x.today(), m = tsukiYomu(R.m, today), hi1 = ichiNichi(m), nen = ichiNen(m), tsuki = !hi1 && !nen, kon = today.slice(0, m.length), r = gekkei(x.S(), m, today), saki = m === kon;
     const mae = tsukiZure(m, -1), z = hani(m, today)[1], osenai = (j) => `<button type="button" class="b" disabled>${j}</button>`;
-    const h = top(`${m.slice(0, 4)}年${hi1 ? md(m) : +m.slice(5) + '月'}<span class="yj${hi1 ? ' skhi' : ''}">${mae < '2000' ? osenai('‹') : btn('‹', 'sktsuki', { m: mae })}${btn(hi1 ? '今日' : '今月', 'sktsuki', { m: kon })}${saki ? osenai('›') : btn('›', 'sktsuki', { m: tsukiZure(m, 1) })}</span>`,
-      (saki && !hi1 ? `<span class="mut">${+today.slice(8)}日まで</span>` : '') + `<div class="skse">${seg([[z, '1日'], [z.slice(0, 7), '1ヶ月']], m, 'skmode')}</div>` + (r.ok && !hi1 ? x.kami.botan() : ''), 'sktop' + (hi1 ? ' skh1' : r.ok ? ' skpa' : '')) + (r.ok && !hi1 ? x.kami.ran() : '');
+    const h = top(`${m.slice(0, 4)}年${nen ? '' : hi1 ? md(m) : +m.slice(5) + '月'}<span class="yj${hi1 ? ' skhi' : ''}">${mae < '2000' ? osenai('‹') : btn('‹', 'sktsuki', { m: mae })}${btn(hi1 ? '今日' : nen ? '今年' : '今月', 'sktsuki', { m: kon })}${saki ? osenai('›') : btn('›', 'sktsuki', { m: tsukiZure(m, 1) })}</span>`,
+      (saki && !hi1 ? `<span class="mut">${nen ? +today.slice(5, 7) + '月' : ''}${+today.slice(8)}日まで</span>` : '') + `<div class="skse">${seg([[z, '1日'], [z.slice(0, 7), '1ヶ月'], [z.slice(0, 4), '1年']], m, 'skmode')}</div>` + (r.ok && tsuki ? x.kami.botan() : ''), 'sktop' + (hi1 ? ' skh1' : r.ok && tsuki ? ' skpa' : '')) + (r.ok && tsuki ? x.kami.ran() : '');
     if (!r.ok) return h + `<p class="err">${esc(r.msg)}</p>`;
     return h + `<div class="stack"><section class="card sku"><div><p class="mut">売上（税込）</p><b>${yen(r.total)}</b></div>${atamaKazu(r, hitoKazu(x.S(), r.a, r.z, today, x.tsugi), saki, hi1).map(([k, v, t]) => `<div><p class="mut">${k}</p><b>${v}${t && `<small>${t}</small>`}</b></div>`).join('')}${hi1 && nochiNa(x.S(), m) ? '<p class="mut skno">後で名前を付けた会計があるので、日締めの紙の人数と違う事があります</p>' : ''}</section>
-${hi1 ? '' : hibouFuda(hibou(r.hi, r.a, r.z, x.yasumi), yen)}
+${hi1 ? '' : hibouFuda(hibou(r.hi, r.a, r.z, x.yasumi, nen), yen, nen)}
 <div class="skf">${r.fuda.map((f) => `<section class="card"><h3>${f.na}</h3>${f.gyo ? f.gyo.map(gyo).join('') + f.chu.map((c) => `<p class="mut">${c}</p>`).join('') : '<p class="err">内訳を出せませんでした</p>'}</section>`).join('')}</div></div>`;
   } };
 }
