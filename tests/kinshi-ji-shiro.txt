@@ -1,0 +1,2 @@
+lib/RkKami-Regular.ttf	未測定1	9cff399a00770fe6	紙の字体（公開の Noto Sans JP と BIZ UDPGothic から作った物・rakually-test の公開 repo と同じ中身・人の名は字体の作者だけ）
+lib/RkKami-Bold.ttf	未測定1	ac96414ba8ec1a3d	紙の字体（公開の Noto Sans JP と BIZ UDPGothic から作った物・rakually-test の公開 repo と同じ中身・人の名は字体の作者だけ）
