@@ -7,7 +7,7 @@ const fun = (v) => (Number.isInteger(v) && v >= 0 && v < 1440 ? v : -1); // 時�
 // 予約の会計か（予約の日で数えるので、会計の日では数えない）。予約がどこにも無い時は、予約なしの会計と同じに扱う
 const yoyakuNo = (ids, s) => !!s.bookingId && ids.has(s.bookingId);
 
-// お客さまの id → { kai: 来た日の数, mae: 一番新しい来店 { date, time, staffId か staffName } }
+// お客さまの id → { kai: 来た日の数, hajime: 一番早い来た日, mae: 一番新しい来店 { date, time, staffId か staffName } }
 export function raiten(st, today) {
   const m = new Map(), ids = new Set(st.bookings.map((b) => b.id));
   const kita = (custId, v) => {
@@ -18,7 +18,7 @@ export function raiten(st, today) {
   };
   for (const b of st.bookings) if (b.kind !== 'block' && b.status === 'kita') kita(b.custId, { date: b.date, time: fun(b.start), staffId: b.staffId });
   for (const s of st.sales) if (s && !yoyakuNo(ids, s)) kita(s.custId, { date: s.date, time: fun(s.time), staffName: typeof s.staffName === 'string' ? s.staffName : '' });
-  return (custId) => { const o = m.get(custId); return { kai: o?.hi.size ?? 0, mae: o?.mae ?? null }; };
+  return (custId) => { const o = m.get(custId); return { kai: o?.hi.size ?? 0, hajime: o ? [...o.hi].sort()[0] : null, mae: o?.mae ?? null }; };
 }
 
 // 会計の行の名前。割引は出さない。1つも読めなければ空

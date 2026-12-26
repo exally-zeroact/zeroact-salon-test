@@ -169,5 +169,6 @@ html.ren{scroll-padding-top:60px}@media(min-width:900px){html.ren nav{top:52px;h
 @container (min-width:1000px){.hb1000 .hbh{display:block}.hb1000 .hbt{height:330px;margin-top:26px}}
 @container (min-width:1050px){.hb1050 .hbh{display:block}.hb1050 .hbt{height:330px;margin-top:26px}}
 @container (min-width:1100px){.hb1100 .hbh{display:block}.hb1100 .hbt{height:330px;margin-top:26px}}
+@media(max-width:599px){.sku{gap:12px 16px}.sku>div{flex:0 0 calc(50% - 8px);min-width:max-content}.sku>div:first-child{flex-basis:100%}}
 @media(max-width:1099px){.skf{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:319px){nav{padding-left:0;padding-right:0}nav a{font-size:11px}.sku b{font-size:26px}}

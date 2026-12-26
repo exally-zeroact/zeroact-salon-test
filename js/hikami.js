@@ -11,7 +11,7 @@ const yen = (v) => (Number.isInteger(v) ? (v < 0 ? '−' : '') + '¥' + kazu(Mat
 // 同じお客さまは1人。名前の無い会計は、見分けられないので1件を1人と数える
 const ninzu = (l) => new Set(l.flatMap((s) => (s.custId ? [s.custId] : []))).size + l.filter((s) => !s.custId).length;
 // 0人で割った数は整数でないので「—」になる
-const ate = (total, nin) => { const v = Math.round(Math.abs(total) / nin); return yen(total < 0 ? -v : v); };
+export const ate = (total, nin) => { const v = Math.round(Math.abs(total) / nin); return yen(total < 0 ? -v : v); };
 
 // 日付で数える売上と、締めの回で数える額が違う時・端末と合わない時・ほかの日の分が入っている時だけの表
 function chigai(st, ban, k) {

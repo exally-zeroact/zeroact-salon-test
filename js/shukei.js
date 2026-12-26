@@ -2,6 +2,8 @@
 import { tsukiMatome } from './regi.js';
 import { addDays } from './ops.js';
 import { hibou, hibouFuda } from './hibou.js';
+import { hitoKazu } from './hitokazu.js';
+import { ate } from './hikami.js';
 
 const KATA = [['genkin', '現金'], ['card', 'カード'], ['qr', 'QR決済'], ['point', 'ポイント']];
 // 月の字を読む。無い・読めない・今月より先は、今月に置き換える
@@ -26,6 +28,12 @@ export function gekkei(st, m, today) {
     fuda: [['担当ごと', tan, tan && wa(t.tantou) > t.count ? [WAKE] : []], ['予約の入口ごと', iri, []], ['支払いごと', kata, chu]].map(([na, l, c]) => ({ na, gyo: l && fuda(l), chu: c })) };
 }
 
+// 上の札の数。順は絵7。次の予約は、予約に入れた日が残っていないので今月だけ（過去の月は後から動く）
+export function atamaKazu(r, h, kon) {
+  const nin = (n) => [n, '人'], na = h.nin - h.nanashi;
+  return [['お客さま', ...nin(h.nin)], ['1人あたり', ate(r.total, h.nin), ''], ['営業した日', r.hiSu, '日'], ['はじめて', ...nin(h.hajime)], ['2回目から', ...nin(h.nikai)], ...(h.nanashi ? [['名前なし', ...nin(h.nanashi)]] : []), ...(kon ? [na ? ['次の予約あり', Math.round((100 * h.tsugi) / na), '%'] : ['次の予約あり', '—', '']] : [])];
+}
+
 export function makeShukei(x) {
   const { esc, yen, btn, top } = x;
   const gyo = (r) => `<div class="skg"><span class="skn">${esc(r.na)}</span><span class="mut">${r.count === null ? '' : r.count + '件'}</span><b>${yen(r.yen)}</b><i class="skb" aria-hidden="true">${r.bou ? `<i style="width:${r.bou}%"></i>` : ''}</i></div>`;
@@ -33,7 +41,7 @@ export function makeShukei(x) {
     const today = x.today(), kon = today.slice(0, 7), m = tsukiYomu(R.m, today), r = gekkei(x.S(), m, today), saki = m === kon;
     const h = top(`${m.slice(0, 4)}年${+m.slice(5)}月<span class="yj">${btn('‹', 'sktsuki', { m: tsukiZure(m, -1) })}${btn('今月', 'sktsuki', { m: kon })}${saki ? '<button type="button" class="b" disabled>›</button>' : btn('›', 'sktsuki', { m: tsukiZure(m, 1) })}</span>`, saki ? `<span class="mut">${+today.slice(8)}日まで</span>` : '');
     if (!r.ok) return h + `<p class="err">${esc(r.msg)}</p>`;
-    return h + `<div class="stack"><section class="card sku"><div><p class="mut">売上（税込）</p><b>${yen(r.total)}</b></div><div><p class="mut">営業した日</p><b>${r.hiSu}<small>日</small></b></div></section>
+    return h + `<div class="stack"><section class="card sku"><div><p class="mut">売上（税込）</p><b>${yen(r.total)}</b></div>${atamaKazu(r, hitoKazu(x.S(), r.a, r.z, today, x.tsugi), saki).map(([k, v, t]) => `<div><p class="mut">${k}</p><b>${v}${t && `<small>${t}</small>`}</b></div>`).join('')}</section>
 ${hibouFuda(hibou(r.hi, r.a, r.z, x.yasumi), yen)}
 <div class="skf">${r.fuda.map((f) => `<section class="card"><h3>${f.na}</h3>${f.gyo ? f.gyo.map(gyo).join('') + f.chu.map((c) => `<p class="mut">${c}</p>`).join('') : '<p class="err">内訳を出せませんでした</p>'}</section>`).join('')}</div></div>`;
   } };
