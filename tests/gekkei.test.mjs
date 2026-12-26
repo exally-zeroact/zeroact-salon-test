@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { tsukiMatome, tsukiKei, hiKata, hiTantou, goukei } from '../js/regi.js';
 import { apply, addDays } from '../js/ops.js';
-import { gekkei, tsukiYomu, tsukiZure, hani } from '../js/shukei.js';
+import { gekkei, maeKara, tsukiYomu, tsukiZure, hani } from '../js/shukei.js';
 import { hibou, hibouFuda } from '../js/hibou.js';
 import { hitoKazu } from '../js/hitokazu.js';
 import { atamaKazu } from '../js/shukei.js';
@@ -65,6 +65,18 @@ t('メ6 名前は会計の写し・種類が違えば混ぜない・区分や入
 });
 t('メ7 割引した会計を3回で返し切る', () => { let k = uru(base(), 'u1', '2027-03-03', [CUT(), W(500)]); for (const y of [1, 999, 4000]) k = kaesu(k, 'u1', '2027-03-04', y); assert.deepEqual(MN(k, M3), [[...cutK, 1, 0], [...neK, 1, 0]]); });
 t('メ8 0円まで引いた行は返金に載らないので、行も割引も残る', () => { assert.deepEqual(MN(kaesu(uru(base(), 'u1', '2027-03-03', [CUT(), W(5500), HO()]), 'u1', '2027-03-04', 3300, { gyo: [{ ban: 2, yen: 3300 }] }), M3), [[...cutK, 1, 5500], [...hoK, 1, 0], [...neK, 1, -5500]]); });
+// 前の月から（定め＝docs/gekkei-b2.md）。l＝[日, 額]。負の額は、その日に返した分
+const MAE = (l, m = '2027-03', today = '2027-05-01') => {
+  let st = base(); l.forEach(([d, y], i) => { st.menus[0].price = Math.abs(y); st = y < 0 ? kaesu(uru(st, 'u' + i, '2026-10-01', [CUT('a', -y)]), 'u' + i, d, -y) : uru(st, 'u' + i, d, [CUT('a', y)]); }); return maeKara(st, m, today);
+};
+const JI = (...p) => { const r = MAE(...p); assert.equal(r.ok, true, r.msg); return r.ji; }, F = '2027-02-10', G = '2027-03-10', MUKASHI = ['2026-10-01', 1000];
+t('前1 四捨五入・符号・負・1,000%・比べられない時', () => {
+  for (const [ima, ji] of [[96600, '−3.4%'], [100050, '+0.1%'], [99950, '−0.1%'], [100049, '0.0%'], [99951, '0.0%'], [100000, '0.0%'], [-10000, '−110.0%'], [1100000, '+1,000.0%']]) assert.equal(JI([MUKASHI, [F, 100000], [G, ima]]), ji);
+  assert.equal(JI([MUKASHI, [F, 100000]]), '−100.0%'); assert.deepEqual([JI([MUKASHI, [G, 5000]]), JI([MUKASHI, [F, 1000], [F, -1000], [G, 5000]]), JI([MUKASHI, [F, -1000], [G, 5000]])], ['—', '—', '—']);
+});
+t('前2 月の途中は出さない・月末の日は出す・年の境', () => { const l = [MUKASHI, [F, 10000], ['2027-03-01', 11000]]; assert.deepEqual([JI(l, '2027-03', '2027-03-16'), JI(l, '2027-03', '2027-03-30'), JI(l, '2027-03', '2027-03-31')], ['—', '—', '+10.0%']); assert.equal(JI([['2026-11-30', 1000], ['2026-12-01', 4000], ['2026-12-31', 6000], ['2027-01-31', 9000]], '2027-01'), '−10.0%'); });
+t('前3 使い始めの月とは比べない', () => { const A = ['2027-04-10', 9000]; assert.deepEqual(['2027-03-20', '2027-03-01'].map((d) => JI([[d, 3000], A], '2027-04')), ['—', '—']); assert.equal(JI([['2027-02-28', 1000], ['2027-03-05', 3000], A], '2027-04'), '+200.0%'); });
+t('前4 読めない会計は、比べられない月でも断りが先', () => { const st = uru(base(), 'u1', '2027-03-03', [CUT()]); st.sales[0].total = 1; for (const d of ['2027-03-16', '2027-04-30']) assert.deepEqual(maeKara(st, '2027-03', d), { ok: false, msg: '読めない会計があります。' }); });
 t('設定の全部の組×2か月で、既存の関数と同じ', () => {
   let kumi = 0; for (const wari of ['wakeru', 'tantou', 'mise']) for (const dare of ['tantou', 'mise']) for (const hi of ['kaeshita', 'moto']) {
     let st = uru(base(wari), 'u1', '2027-03-03', [CUT('b'), HO('a'), W(700)], undefined, 'LINE'); st = uru(st, 'u2', '2027-03-20', [CUT('a'), CUT('b')], { genkin: 6000, qr: 5000 }); st = uru(st, 'u3', '2027-04-02', [CUT('b')], undefined, 'HPB');
@@ -125,5 +137,5 @@ t('人5 上の札の数と並び', () => { const k = [['2027-02-27'], ['2027-04-
   const h = { nin: 3, hajime: 1, nikai: 1, nanashi: 1, tsugi: 1 }; assert.deepEqual(atamaKazu({ total: 10000, hiSu: 3 }, h, true), [['お客さま', 3, '人'], ['1人あたり', '¥3,333', ''], ['営業した日', 3, '日'], ['はじめて', 1, '人'], ['2回目から', 1, '人'], ['名前なし', 1, '人'], ['次の予約あり', 50, '%']]); assert.equal(atamaKazu({ total: 10000, hiSu: 3 }, h, false).some(([x]) => x === '次の予約あり'), false); });
 t('人6 次の予約が在る人だけ数える', () => { const st = { sales: [{ date: '2027-03-02', custId: 'c1' }, { date: '2027-03-02', custId: 'c1' }, { date: '2027-03-02', custId: 'c2' }, { date: '2027-02-02', custId: 'c3' }], bookings: [] }; assert.equal(hitoKazu(st, ...M3, '2027-03-31', (id) => id !== 'c2').tsugi, 1); });
 t('人7 0人の月は「—」', () => { const h = { nin: 0, hajime: 0, nikai: 0, nanashi: 0, tsugi: 0 }; assert.deepEqual(hito([], [], ...M3), [0, 0, 0, 0]); assert.deepEqual(atamaKazu({ total: 0, hiSu: 0 }, h, true), [['お客さま', 0, '人'], ['1人あたり', '—', ''], ['営業した日', 0, '日'], ['はじめて', 0, '人'], ['2回目から', 0, '人'], ['次の予約あり', '—', '']]); });
-if (n !== 43 || all !== 43) process.exitCode = 1;
-console.log(`月次集計 ${n}/43`);
+if (n !== 47 || all !== 47) process.exitCode = 1;
+console.log(`月次集計 ${n}/47`);

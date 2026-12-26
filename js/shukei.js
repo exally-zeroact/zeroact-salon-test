@@ -10,7 +10,22 @@ const KATA = [['genkin', '現金'], ['card', 'カード'], ['qr', 'QR決済'], [
 export const tsukiYomu = (s, today) => (/^20\d\d-(0[1-9]|1[0-2])$/.test(s ?? '') && s <= today.slice(0, 7) ? s : today.slice(0, 7));
 export const tsukiZure = (m, k) => addDays(m + '-15', k * 30).slice(0, 7);
 // 月初〜「月末と今日の早い方」
-export const hani = (m, today) => { const z = addDays(tsukiZure(m, 1) + '-01', -1); return [m + '-01', z < today ? z : today]; };
+const tsukiHani = (m) => [m + '-01', addDays(tsukiZure(m, 1) + '-01', -1)]; // 月の1日と月末
+export const hani = (m, today) => { const [a, z] = tsukiHani(m); return [a, z < today ? z : today]; };
+// 前の月から何%変わったか（定め＝docs/gekkei-b2.md）。{ ok, ji }。「—」＝月の途中・前の月が使い始めの月・前の月の売上が0以下。読めない会計が在れば、いつも断りが先
+export function maeKara(st, m, today) {
+  const [a, z] = hani(m, today), t = tsukiMatome(st, a, z), dame = { ok: true, ji: '—' };
+  if (!t.ok) return t;
+  if (z !== tsukiHani(m)[1]) return dame;
+  const [ma, mz] = tsukiHani(tsukiZure(m, -1));
+  if (!st.sales.some((s) => s.date < ma)) return dame;
+  const mt = tsukiMatome(st, ma, mz);
+  if (!mt.ok) return mt;
+  const mae = mt.total, sa = Math.abs(t.total - mae);
+  if (mae <= 0) return dame;
+  const p = Math.floor((2000 * sa + mae) / (2 * mae)); // 0.1%がいくつ分か（四捨五入）
+  return { ok: true, ji: (!p ? '' : t.total > mae ? '+' : '−') + Math.floor(p / 10).toLocaleString('ja-JP') + '.' + (p % 10) + '%' };
+}
 // 1枚の札。行を出す決め（額か件数が在る・itsumo は0でも出す）と棒の長さは、ここ1か所
 const fuda = (l) => {
   const g = l.filter((r) => r.itsumo || r.yen || r.count > 0), wa = g.reduce((n, r) => n + Math.max(r.yen, 0), 0);
