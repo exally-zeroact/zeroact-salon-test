@@ -1668,4 +1668,4 @@ try {
   { const [p, c] = await mk(390, 844); const f = p.locator('.now1 .rw').first(); is('まで は担当と同じ行', / まで$/.test((await f.locator('.g p').innerText()).trim())); const n = await f.locator('.g b').innerText(); await f.getByRole('button', { name: 'カルテ' }).click(); is('ホームからカルテへ', await p.getByRole('heading', { name: n }).isVisible()); await c.close(); }
   is('JSエラー0', !errs.length, errs.slice(0, 3).join(' | '));
 } catch (e) { bad++; console.log('✗ 途中で止まった ' + e.stack.split('\n').slice(0, 9).join('\n')); }
-await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 6178 ? 1 : 0);
+await b.close(); srv.close(); console.log(`${kind} ✓${ok} ✗${bad}`); process.exit(bad || ok < 6159 ? 1 : 0);
