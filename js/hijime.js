@@ -2,7 +2,7 @@
 // ★数も行き先もここで決めない★ 行き先＝michi・欄の字＝ran・数＝utsuKazu・渡す物＝wataseru（js/shimeshita.js）
 import { addDays, hm, isDate, kaneji, md, raku } from './ops.js';
 import { KIND, shimeMiru, tsukihi, ugokiGyo } from './shime.js';
-import { fudaKazu, fureru, genkinGyo, hodoku, kataOsu, michi, nenHi, tanJi, tonari, utsuKazu, wataseru } from './shimeshita.js';
+import { fudaKazu, fureru, genkinGyo, ginNa, hodoku, kataOsu, michi, nenHi, tanJi, tonari, utsuKazu, wataseru } from './shimeshita.js';
 const KEY = 'salon-shime', OKANE = ['moto', 'sumi', 'kazoe', 'asu', 'card', 'qr'], RAN = ['kara', ...OKANE, 'hitoko'];
 const KATA = [['dashita', 'レジから出した'], ['tashita', 'レジに足した'], ['mada', 'まだ']];
 
@@ -70,7 +70,7 @@ ${gyo('sa', '差額')}<div class="kg2 kr"><label for="hj-asu">明日のお釣り
 
   // 差額と銀行の字。打つ画面と締めた画面で同じ物
   const saJi = (k) => (Number.isInteger(k.sa) ? `${zou(k.sa)}　${k.sa ? (k.sa > 0 ? '多い' : '足りない') : 'ぴったり'}` : '—');
-  const ginNa = (k) => (k.gin < 0 ? 'レジに足す額' : '銀行に入れる額'), ginJi = (k) => yen(k.gin < 0 ? -k.gin : k.gin);
+  const ginJi = (k) => yen(k.gin < 0 ? -k.gin : k.gin);
   const krJi = (na, v, id) => `<div class="kg2 kr"><span>${na}</span><b${id ? ` id="hj-${id}"` : ''}>${v}</b></div>`;
   function uriJi(u, na) {
     const g = (t, v, c = '') => `<div><span>${t}</span><b class="${c}">${yen(v)}</b></div>`, k = u?.kata ?? {};

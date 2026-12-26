@@ -113,6 +113,7 @@ export function genkinGyo(k) {
   const g = k.genkin, l = [['開けた時のお釣り', k.moto], ['現金の売上', g.iri], [g.kaeshi < 0 ? '戻ったお金' : '返したお金', fu(g.kaeshi)], ['使ったお金', fu(g.tsu)], ['足したお金', g.ire], ['抜いたお金', fu(g.dasu)], [k.sumi < 0 ? 'もうレジに足した額' : 'もうレジから出した額', fu(k.sumi ?? 0)]];
   return l.filter(([, yen], i) => i < 2 || i === 3 || yen !== 0).map(([na, yen]) => ({ na, yen }));
 }
+export const ginNa = (k) => (k.gin < 0 ? 'レジに足す額' : '銀行に入れる額'); // 画面と紙で同じ判じ
 // 開いている日と年が違えば、年も付ける
 export const nenHi = (d, hi) => (d.slice(0, 4) === hi.slice(0, 4) ? '' : +d.slice(0, 4) + '年') + tsukihi(d);
 // 前の日締めの分かもしれない行を気づかせる札（定め＝docs/regi-4c4b.md）。k＝shimeKazu の答え・oboe＝［いいえ］［このまま］の鍵
