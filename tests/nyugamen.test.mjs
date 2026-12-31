@@ -30,7 +30,7 @@ t('1 絵27の字のとおり。今日が終わりの日なら「3月31日まで�
 });
 t('2 まとめて・6回：題は嘘を言わない', () => {
   const s = settei(mise(), true, 'a6'), r = miru(s); assert.deepEqual([r.dai, r.chigau, r.gyo], [OWARU, true, ['カード・QR決済 | 2月28日〜3月4日 | ¥38,000 | まだ | まだ | まだ | ', 'カード・QR決済 | 3月5日〜9日 | ¥40,000 | まだ | まだ | まだ | ']]);
-  const f = miru(s, '2027-02'); assert.deepEqual([f.dai, f.chigau, f.gyo, f.html.includes(NASHI), f.ue], ['2月に終わる期間の分', true, [], true, ['¥0', '¥0', '¥0', '¥0']]);
+  const f = miru(s, '2027-02'); assert.deepEqual([f.dai, f.chigau, f.gyo, f.html.replace(/<[^>]*>/g, '').includes(NASHI), f.ue], ['2月に終わる期間の分', true, [], true, ['¥0', '¥0', '¥0', '¥0']]);
   const k = settei(uru([['2027-03-10', 'card', 30000], ['2027-03-31', 'card', 50000]]), true, 'a6'), a = miru(k), b = miru(k, '2027-04');
   assert.deepEqual([a.dai, a.chigau, a.gyo], [OWARU, true, ['カード・QR決済 | 3月10日〜14日 | ¥30,000 | まだ | まだ | まだ | ']]); assert.deepEqual([b.dai, b.gyo], ['4月に終わる期間の分', ['カード・QR決済 | 3月31日〜4月4日 | ¥50,000 | まだ | まだ | まだ | ']]);
 });
