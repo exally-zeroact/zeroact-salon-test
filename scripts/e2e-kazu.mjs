@@ -1,7 +1,7 @@
 // 分けて走らせた画面の通し（e2e.mjs の WAKE）の数を足して、床と比べる。1脚でも欠けたら赤
 // 使い方: node scripts/e2e-kazu.mjs <集めた物の置き場>（中に shots-<ブラウザ>-<何番目>/kazu.txt）
 import { readFileSync } from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
-export const YUKA = 10678, KIND = ['chromium', 'webkit'], WAKE = 2;
+export const YUKA = 10683, KIND = ['chromium', 'webkit'], WAKE = 2;
 export function awaseru(yomu) { // yomu(名前)＝kazu.txt の中身。無ければ投げる
   return KIND.map((kind) => {
     let ok = 0, bad = 0; const naze = [];

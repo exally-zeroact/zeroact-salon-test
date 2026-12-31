@@ -1774,7 +1774,7 @@ try {
       const naosu = async (i = 0) => { await nao(i).click(); await p.locator('#nyu').waitFor(); await ma(); }, hajime = async () => { await akeru(); await naosu(); }, ireta = async () => { await kieta(); await modoru(p); await ma(); };
       await toki(p, '2027-04-10T13:20'); await akeru(); await gyoMieru('ふつう'); await e('naosu-hyou'); await naosu();
       ko('開く', [await p.locator('#nyu-h').innerText(), await kado(), await p.evaluate(() => document.activeElement.id)], ['入金を直す', { a: C1, ran: ['¥566,500', '¥549,505', '2027-03-31'], t: '−¥16,995', bun: [], b: FUN }, 'f-yen']);
-      await mikire('直す'); await ashiMieru('直す', '[data-a=nkyame]'); await e('naosu'); await utsuru('naosumado'); await osu(torikesu()); ko('1度目は字だけ', [await jiB(), await zen()], [[HONTO, '保存する'], MOTO]); await mikire('本当に'); await ashiMieru('本当に'); await e('hontou'); await ma();
+      await mikire('直す'); if (h > 320) await ashiMieru('直す', '[data-a=nkyame]'); /* 横向きの小さいスマホはカードが画面より長い＝上から見せる */ await e('naosu'); await utsuru('naosumado'); await osu(torikesu()); ko('1度目は字だけ', [await jiB(), await zen()], [[HONTO, '保存する'], MOTO]); await mikire('本当に'); await ashiMieru('本当に'); await e('hontou'); await ma();
       // 長い字：年またぎ・8桁・カード・QR決済
       await akeru(Array.from({ length: 11 }, () => ['2027-01-02', 'card', 9090909]), [['cardqr', '2026-12-31', '2027-01-04', 99999999, 98000000]]); await p.evaluate(() => { location.hash = '#nyukin/2027-01'; }); await nao().waitFor(); await ma(300); await gyoMieru('長い'); await naosu(); await mikire('長い'); await e('naosu-nagai');
       if (![390, 1280].includes(w)) return c.close();
