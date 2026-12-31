@@ -168,7 +168,7 @@ t('表1 絵27の数・今日が終わりの日なら打てない', () => {
   const r = HY(s), SUMI = ['card 03-01〜03-15 566500 済n1 16995/549505', 'qr 03-01〜03-15 333300 済n2 6666/326634'];
   assert.deepEqual(UE(r), [1995600, 23661, 876139, 1095800, false]); assert.deepEqual(GY(r), [...SUMI, 'card 03-16〜03-31 730800 まだ打', 'qr 03-16〜03-31 365000 まだ打']);
   assert.deepEqual(GY(HY(s, '2027-03', '2027-03-31')), [...SUMI, 'card 03-16〜03-31 730800 まだ', 'qr 03-16〜03-31 365000 まだ']);
-  assert.deepEqual([r.gyo[0], r.gyo[2]], [{ id: 'n1', kata: 'card', kara: M1, made: '2027-03-15', uri: 566500, tesu: 16995, yen: 549505, date: '2027-03-31', ichibu: false, uteru: false, naze: [], aite: [] }, { id: null, kata: 'card', kara: '2027-03-16', made: '2027-03-31', uri: 730800, tesu: null, yen: null, date: null, ichibu: false, uteru: true, naze: [], aite: [], mise: { kara: '2027-03-16', made: '2027-03-31', kasanari: null } }]);
+  assert.deepEqual([r.gyo[0], r.gyo[2]], [{ id: 'n1', kata: 'card', kara: M1, made: '2027-03-15', uri: 566500, tesu: 16995, yen: 549505, date: '2027-03-31', ichibu: false, uteru: false, naze: [], aite: [], doko: [] }, { id: null, kata: 'card', kara: '2027-03-16', made: '2027-03-31', uri: 730800, tesu: null, yen: null, date: null, ichibu: false, uteru: true, naze: [], aite: [], doko: [], mise: { kara: '2027-03-16', made: '2027-03-31', kasanari: null } }]);
 });
 t('表2 まとめて・6回と3回。終わりの日の月に、期間をまるごと出す', () => {
   const s = SE(mise(), true, 'a6', '1'), r = HY(s); assert.deepEqual(GY(r), ['cardqr 02-28〜03-04 38000 まだ打', 'cardqr 03-05〜03-09 40000 まだ打']); assert.deepEqual(UE(r), [78000, 0, 0, 78000, true]);
@@ -256,6 +256,27 @@ t('表10 まだの行に見せる期間：作り物1,000通りを、1日ずつ�
   }
   assert.ok(Object.values(kazu).every((v) => v >= 20), JSON.stringify(kazu)); console.log('  ' + JSON.stringify(kazu)); // 空回りの見張り
 });
+t('表11 済みの行の doko：乱数1,500組、全部の月の表のまだの行の相手（aite）から逆に引いた物と同じ（docs/gekkei-d2b2.md の5）', () => {
+  let seed = 23; const kazu = { aru: 0, saki: 0, futatsu: 0, tooi: 0 }, rnd = (k) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor((seed / 2147483648) * k); };
+  const TS = ['2026-10', '2026-11', '2026-12', '2027-01', '2027-02', '2027-03', '2027-04', '2027-05', '2027-06'], en = (v) => (v < 0 ? '−' : '') + '¥' + Math.abs(v).toLocaleString('ja-JP'), nan = (m) => +m.slice(0, 4) * 12 + +m.slice(5);
+  for (let i = 0; i < 1500; i++) {
+    const TODAY = ['2027-03-30', '2027-04-10'][rnd(2)], sue = !rnd(3), hi = () => (sue ? addDays('2027-03-26', rnd(4)) : addDays('2026-12-01', rnd(120)));
+    let q = SE(base(), !!rnd(2), KIME[rnd(KIME.length)], KIME[rnd(KIME.length)]);
+    Array.from({ length: 4 }, hi).sort().forEach((d, j) => { q = uru(q, 's' + j, d, [{ card: 1000 * (1 + rnd(9)) }, { qr: 1000 * (1 + rnd(9)) }, { card: 3000, qr: 2000 }][rnd(3)]); });
+    for (let j = 0; j < 2; j++) {
+      const kata = ['card', 'qr', 'cardqr'][rnd(3)], kara = sue ? addDays('2027-03-25', rnd(5)) : addDays('2026-11-25', rnd(100)), nagasa = addDays(kara, sue ? rnd(6) : rnd(93)), made = nagasa > '2027-03-29' ? '2027-03-29' : nagasa, nk = N(q, kata, kara, made), uri = Math.max(1, nk + [0, 0, 3000, -1000][rnd(4)]);
+      const r = apply(q, 'nyukinIre', { now: 900, ...H(kata, kara, made, uri, uri), id: 'r' + j, date: TODAY, mita: nk, today: TODAY, mitometa: [YORI(en(uri), en(nk))] }); assert.ok(r.ok, r.msg); q = r.state;
+    }
+    for (let j = 0; j < 4; j++) { const x = uriNo(q, 's' + j); if (rnd(2)) q = genkinNi(q, x.id, { genkin: x.total }); }
+    if (!rnd(4)) q = SE(q, !!rnd(2), KIME[rnd(KIME.length)], KIME[rnd(KIME.length)]); // 打った後に設定を変えた店
+    const hyou = TS.map((m) => [m, HY(q, m, TODAY).gyo]), saki = new Map();
+    for (const [m, l] of hyou) for (const g of l) if (!g.id) { assert.deepEqual(g.doko, []); for (const a of g.aite) saki.set(a.id, [...new Set([...(saki.get(a.id) ?? []), m])]); }
+    for (const [m, l] of hyou) for (const g of l) if (g.id) {
+      assert.deepEqual(g.doko, saki.get(g.id) ?? [], '組' + i + ' ' + m); if (g.doko.length) kazu.aru++; if (g.doko.length > 1) kazu.futatsu++; if (g.doko.some((v) => v > TODAY.slice(0, 7))) kazu.saki++; if (g.doko.some((v) => Math.abs(nan(v) - nan(m)) >= 2)) kazu.tooi++;
+    }
+  }
+  assert.ok(Object.values(kazu).every((v) => v >= 20), JSON.stringify(kazu)); console.log('  ' + JSON.stringify(kazu)); // 空回りの見張り
+});
 t('表9 速さ：会計3,300件・記録150本で200ms以内（3回の一番速い時）', () => {
   const s0 = uru(base(), 'u0', M1, { card: 3000, qr: 2000 }).sales[0], st = base(), A = '2026-04-01';
   st.sales = Array.from({ length: 3300 }, (_, i) => ({ ...structuredClone(s0), id: 'v' + i, date: addDays(A, i % 365) }));
@@ -297,4 +318,4 @@ t('印4 打った後の返金は、次の期間と合わせて打つと消える
   q = kaesu(uru(base(), 'u6', T5, { card: 40000 }), 'u6', '2027-03-10', 10000); assert.deepEqual([AN(HY(q)), GY(HY(q))], [[], ['card 03-01〜03-15 30000 まだ打']]); // 和が正の返金は普通の差し引き
   assert.deepEqual(NAZE, { naoshi: '済みの入金と売上が合いません。その入金の期間か売上を直す・取り消す、または次の期間と合わせて打ってください。', henkin: '次の期間と合わせて打ってください。' });
 });
-console.log(`入金 ${n}/${all}`); if (n !== 35 || all !== 35) process.exitCode = 1;
+console.log(`入金 ${n}/${all}`); if (n !== 36 || all !== 36) process.exitCode = 1;
