@@ -52,9 +52,9 @@ t('4 負の額・入った額が多い・手数料0・1日だけ・年が違う�
   const d = run(uru([['2027-12-20', 'card', 5000]]), 'nyukinIre', { id: 'n1', kata: 'card', kara: '2027-12-16', made: '2027-12-31', uri: 5000, yen: 4900, date: '2028-01-05', mita: 5000, today: '2028-01-06' });
   assert.equal(miru(d, '2027-12', '2028-01-06').gyo[0], 'カード | 12月16日〜31日 | ¥5,000 | −¥100 | ¥4,900 | 2028年1月5日 | ✓ 済み');
 });
-t('5 読めない時は文だけ。月は送れる', () => {
-  for (const [f, j] of [[(s) => { s.nyukin = null; }, '入金の記録を読めません。'], [(s) => { s.shop.nyukin = null; }, '入金の期間の設定を読めません。選び直してください。'], [(s) => { s.sales[0].pays = null; }, '読めない会計があります。']]) {
-    const s = mise(); f(s); const r = miru(s); assert.deepEqual([r.err, r.ue, r.dai, r.gyo, r.btn], [j, [], undefined, [], ['‹→2027-02', '2027年3月→2027-04', '›→2027-04']]);
+t('5 読めない時は文と「もう一度読む」だけ。月は送れる', () => {
+  for (const [f, j] of [[(s) => { s.nyukin = null; }, '入金の記録を読めません。'], [(s) => { s.shop.nyukin = null; }, '入金の期間の設定を読めません。選び直してください。'], [(s) => { s.sales[0].pays = null; }, '読めない会計があります。'], [(s) => { s.sales[3].henkin = 5; }, '読めない返金があります。']]) {
+    const s = mise(); f(s); const r = miru(s); assert.deepEqual([r.err, r.ue, r.dai, r.gyo, r.btn], [j, [], undefined, [], ['‹→2027-02', '2027年3月→2027-04', '›→2027-04', 'もう一度読む→2027-03']]); assert.ok(!r.html.includes('¥'));
   }
 });
 // ここから d2b1（合わない行の案内・定め＝docs/gekkei-d2b1.md）。文は字で持つ
@@ -125,6 +125,10 @@ t('v2a-14 一部だけ入った相手の日は外さない', () => {
   assert.deepEqual(mada(iremita(iremita(uru([C(1, 100), C(3, 1000), C(6, 2000), C(12, 50)]), 'n1', 'card', 3, 6, 2000, 3000), 'n2', 'card', 1, 4, 100)), ['カード 残り 済みの期間の分も | 3月3日〜15日 | ¥1,050']);
 });
 t('d2b1-8 合っている表には段を出さない', () => { for (const s of [e27(), mise(), settei(mise(), true, 'a6')]) assert.ok(!miru(s).html.includes('nkan')); });
+t('v2b-1〜4 上の手数料：まだの行だけの月は「まだ」。済みが1本でも在る・行が無い月は額', () => {
+  const ue = (s) => miru(s).ue; assert.deepEqual(ue(uru([['2027-03-20', 'card', 5000]])), ['¥5,000', 'まだ', '¥0', '¥5,000']);
+  assert.equal(ue(e27())[1], '−¥23,661'); assert.equal(ue(iremita(uru([['2027-03-02', 'card', 700]]), 'n1', 'card', 1, 15, 700))[1], '¥0'); assert.equal(ue(base())[1], '¥0');
+});
 t('6 月の送りの端と、月の字の読み方', () => {
   assert.deepEqual(miru(base(), '2027-04').btn, ['‹→2027-03', '2027年4月×', '›×']); assert.deepEqual(miru(base(), '2000-01').btn, ['‹×', '2000年1月→2027-04', '›→2000-02']);
   for (const v of [undefined, '', '2027', '2027-03-05', '2027-05', '2027-13', '1999-12', '<b>']) assert.equal(nyukinTsuki(v, KYOU), '2027-04', String(v)); assert.equal(nyukinTsuki('2027-03', KYOU), '2027-03');
