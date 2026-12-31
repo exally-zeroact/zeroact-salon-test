@@ -265,7 +265,7 @@ let sute = false, suteT; const tomeru = (ms) => { clearTimeout(suteT); sute = ms
 // 窓を閉じた押しと同じ所（24px 以内）の2打目は、窓の下にあった物（カレンダーの空きなど）を押させない。別の所はすぐ押せる
 let oshi = null, ato = null, atoT; const soko = () => { ato = oshi; clearTimeout(atoT); atoT = setTimeout(() => { ato = null; }, 800); };
 // 集計の見出しの釦を押した後、同じ所の2打目が別の物に当たったら捨てる。字が同じ釦（‹ を続けて押す）は通す（定め＝docs/gekkei-c1m.md）
-let mida = null; const midaJi = (e) => e.target.closest?.('.sktop button')?.textContent ?? '';
+let mida = null; const midaJi = (e) => e.target.closest?.('.sktop button,.nkan button')?.textContent ?? '';
 const midaChigau = (e) => !!mida && e.detail > 0 && e.timeStamp - mida.t < 800 && Math.hypot(e.clientX - mida.x, e.clientY - mida.y) <= 24 && midaJi(e) !== mida.ji;
 addEventListener('click', (e) => {
   if (midaChigau(e) || sute || (ato && e.detail && Math.hypot(e.clientX - ato.x, e.clientY - ato.y) <= 24)) { e.preventDefault(); e.stopPropagation(); return; }
