@@ -285,7 +285,7 @@ addEventListener('keydown', (e) => {
 }, true);
 document.addEventListener('visibilitychange', () => { if (document.hidden) kakusu(); });
 // 「まだ保存していません。」を出す。締めを取り消す窓は1打目に戻す（［続きを打つ］の2打目で取り消さない）
-const leave = () => { P.leave = true; if (P.k === 'hjyame') P.ask2 = false; draw(true); if (P.k === 'nyuuchi') { tomeru(800); nk.miseru(); } };
+const leave = () => { P.leave = true; if (['hjyame', 'nyuuchi'].includes(P.k)) P.ask2 = false; draw(true); if (P.k === 'nyuuchi') { tomeru(800); nk.miseru(); } };
 addEventListener('popstate', () => { const id = kaiId(), hiroi = P?.hiroi; if (P && !history.state?.p) { if (dirty()) { history.pushState({ p: 1 }, ''); rireki(); return leave(); } P = null; } else if (!P && history.state?.p) history.replaceState(null, ''); const { v, n, s } = R; R = parse(); if (s && R.s?.ban === s.ban) R.s.furui = s.furui; rireki(); if (id && n === R.n) utsuru(id, hiroi); else draw(); if (v !== R.v || (R.n && n !== R.n)) scrollTo(0, 0); });
 addEventListener('beforeunload', (e) => { if (!hanare() && dirty()) e.preventDefault(); });
 
