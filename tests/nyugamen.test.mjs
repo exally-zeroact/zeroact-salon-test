@@ -15,7 +15,7 @@ const miru = (st, m = '2027-03', today = KYOU) => {
   const mae = JSON.stringify(st), esc = (s) => String(s), html = makeNyugamen({ S: () => st, today: () => today, esc, yen: (v) => (v < 0 ? '−' : '') + '¥' + Math.abs(v).toLocaleString('ja-JP'), btn: (j, a, o) => `<button data-a="${a}" ${Object.entries(o).map(([k, v]) => `data-${k}="${v}"`).join(' ')}>${j}</button>`, top: (a, b, c) => `<div class="${c}"><h2>${a}</h2>${b}</div>` }).view({ m });
   assert.equal(JSON.stringify(st), mae); assert.ok(!/undefined|null|NaN/.test(html), html);
   const ji = (s) => s.replace(/<small>/g, ' ').replace(/<[^>]*>/g, ''), l = (re, s = html) => [...s.matchAll(re)].map((x) => x[1]);
-  return { html, btn: [...html.matchAll(/<button([^>]*)>([^<]*)/g)].filter(([, a]) => !/nkutsu|nknao/.test(a)).map(([, a, j]) => j + (/disabled/.test(a) ? '×' : '→' + a.match(/data-m="([^"]*)/)[1])), ue: l(/<div><p class="mut">[^<]*<\/p><b>([^<]*)/g), chigau: ji(html).includes('集計の売上とは、期間と返金の日の数え方が違います。'), dai: l(/<h3>([^<]*)/g)[0],
+  return { html, btn: [...html.matchAll(/<button([^>]*)>([^<]*)/g)].filter(([, a]) => !/nkutsu|nknao/.test(a)).map(([, a, j]) => j + (/disabled/.test(a) ? '×' : '→' + a.match(/data-[mv]="([^"]*)/)[1])), ue: l(/<div><p class="mut">[^<]*<\/p><b>([^<]*)/g), chigau: ji(html).includes('集計の売上とは、期間と返金の日の数え方が違います。'), dai: l(/<h3>([^<]*)/g)[0],
     gyo: l(/<tr role="row">(.*?)<\/tr>/g).slice(1).map((r) => l(/<t[hd][^>]*>(.*?)<\/t[hd]>/g, r).map(ji).join(' | ')), err: l(/<p class="err">([^<]*)/g)[0] };
 };
 const e27 = () => ire(ire(uru([['2027-03-10', 'card', 566500], ['2027-03-11', 'qr', 333300], ['2027-03-20', 'card', 730800], ['2027-03-21', 'qr', 365000]]), 'n1', 'card', '2027-03-01', '2027-03-15', 566500, 549505, '2027-03-31'), 'n2', 'qr', '2027-03-01', '2027-03-15', 333300, 326634, '2027-03-31');
@@ -52,10 +52,23 @@ t('4 負の額・入った額が多い・手数料0・1日だけ・年が違う�
   const d = run(uru([['2027-12-20', 'card', 5000]]), 'nyukinIre', { id: 'n1', kata: 'card', kara: '2027-12-16', made: '2027-12-31', uri: 5000, yen: 4900, date: '2028-01-05', mita: 5000, today: '2028-01-06' });
   assert.equal(miru(d, '2027-12', '2028-01-06').gyo[0], 'カード | 12月16日〜31日 | ¥5,000 | −¥100 | ¥4,900 | 2028年1月5日 | ✓ 済み直す');
 });
-t('5 読めない時は文と「もう一度読む」だけ。月は送れる', () => {
-  for (const [f, j] of [[(s) => { s.nyukin = null; }, '入金の記録を読めません。'], [(s) => { s.shop.nyukin = null; }, '入金の期間の設定を読めません。選び直してください。'], [(s) => { s.sales[0].pays = null; }, '読めない会計があります。'], [(s) => { s.sales[3].henkin = 5; }, '読めない返金があります。']]) {
-    const s = mise(); f(s); const r = miru(s); assert.deepEqual([r.err, r.ue, r.dai, r.gyo, r.btn], [j, [], undefined, [], ['‹→2027-02', '2027年3月→2027-04', '›→2027-04', 'もう一度読む→2027-03']]); assert.ok(!r.html.includes('¥'));
+t('5 読めない時は文と釦1つだけ。訳が設定の時だけ「設定を開く」。月は送れる', () => {
+  const KI = '入金の記録を読めません。', SE = '入金の期間の設定を読めません。選び直してください。', kowasu = (...k) => (s) => { if (k.includes('ki')) s.nyukin = null; if (k.includes('se')) s.shop.nyukin = null; if (k.includes('kai')) s.sales[0].pays = null; };
+  for (const [f, j, b = 'もう一度読む→2027-03'] of [[kowasu('ki', 'se'), KI], [kowasu('se', 'kai'), SE, '設定を開く→set/shop'], [kowasu('ki', 'se', 'kai'), KI], [(s) => { s.nyukin = null; }, '入金の記録を読めません。'], [kowasu('se'), SE, '設定を開く→set/shop'], [(s) => { s.sales[0].pays = null; }, '読めない会計があります。'], [(s) => { s.sales[3].henkin = 5; }, '読めない返金があります。']]) {
+    const s = mise(); f(s); const r = miru(s); assert.deepEqual([r.err, r.ue, r.dai, r.gyo, r.btn], [j, [], undefined, [], ['‹→2027-02', '2027年3月→2027-04', '›→2027-04', b]]); assert.ok(!r.html.includes('¥'));
   }
+});
+t('6 締め日を変えた後の表（定め＝docs/gekkei-d2e.md 1〜6）', () => {
+  const YON = ['¥1,995,600', '−¥23,661', '¥876,139', '¥1,095,800'], sumi = (k) => (k ? 'QR決済 | 3月1日〜15日 | ¥333,300 | −¥6,666 | ¥326,634 | 3月31日 | ✓ 済み直す' : 'カード | 3月1日〜15日 | ¥566,500 | −¥16,995 | ¥549,505 | 3月31日 | ✓ 済み直す'), mada = (k, y) => `${k} | 3月16日〜31日 | ${y} | まだ | まだ | まだ | 入金を打つ`;
+  const HAJIME = [sumi(0), sumi(1), mada('カード', '¥730,800'), mada('QR決済', '¥365,000')], m = settei(e27(), true, '2');
+  assert.deepEqual([miru(e27()).ue, miru(e27()).gyo], [YON, HAJIME]);
+  const r = miru(settei(e27(), false, '1')); assert.deepEqual([r.ue, r.gyo], [YON, [sumi(0), mada('カード 残り', '¥730,800'), sumi(1), mada('QR決済 残り', '¥365,000')]]);
+  assert.deepEqual([miru(m).ue, miru(m).gyo], [YON, [sumi(0), sumi(1), mada('カード・QR決済', '¥1,095,800')]]);
+  assert.deepEqual(miru(settei(m, false, '2')).gyo, HAJIME);
+  const a = settei(uru([['2027-03-31', 'card', 10000]]), false, 'a3'); assert.deepEqual([miru(a).gyo, miru(a).ue[0], miru(a, '2027-04').gyo], [[], '¥0', ['カード | 3月31日〜4月9日 | ¥10,000 | まだ | まだ | まだ | 入金を打つ']]);
+  const D31 = '2027-03-31', w = settei(uru([['2027-03-29', 'card', 80000], ['2027-03-30', 'card', 100000]]), false, 'w6'), q = miru(w, '2027-03', D31);
+  assert.deepEqual([q.gyo, q.ue.map((x) => x === '¥0' || x === '−¥0'), q.html.replace(/<[^>]*>/g, '').includes(NASHI)], [[], [true, true, true, true], true]);
+  const s = miru(w, '2027-04', '2027-04-01'); assert.deepEqual([s.gyo.length, s.gyo[0].split(' | ').slice(0, 3), s.ue[0]], [1, ['カード', '3月28日〜4月3日', '¥180,000'], '¥180,000']);
 });
 // ここから d2b1（合わない行の案内・定め＝docs/gekkei-d2b1.md）。文は字で持つ
 const NAO = '済みの入金と売上が合いません。その入金の期間か売上を直す・取り消す、または次の期間と合わせて打ってください。', HEN = '次の期間と合わせて打ってください。';

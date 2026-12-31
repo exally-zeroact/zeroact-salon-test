@@ -1,5 +1,5 @@
 // カード・QRの入金の画面（定め＝docs/gekkei-d2a.md・合わない行の案内＝d2b1.md・絵27）。見るだけ＝何も保存しない。数は js/nyukin.js の nyukinHyou が出した物だけで、ここでは足し引きしない
-import { NAZE, nyukinHyou, nyukinNokori, nyukinTesu } from './nyukin.js';
+import { NAZE, nyukinHyou, nyukinNokori, nyukinSettei, nyukinTesu } from './nyukin.js';
 import { hanji, hiraku, hirakuTochuu, kaeta, naosu, onaji, utenai, zairyou } from './nyuuchi.js';
 import { tsukiYomu, tsukiZure } from './shukei.js';
 
@@ -35,7 +35,9 @@ export function makeNyugamen(x) {
     const today = x.today(), m = nyukinTsuki(R.m, today), kon = today.slice(0, 7), mae = tsukiZure(m, -1), r = nyukinHyou(x.S(), m, today);
     const osenai = (j) => `<button type="button" class="b" disabled>${j}</button>`, na = `${m.slice(0, 4)}年${+m.slice(5)}月`;
     const h = top('カード・QRの入金', `<span class="yj">${mae < '2000' ? osenai('‹') : btn('‹', 'nktsuki', { m: mae })}${m === kon ? osenai(na) : btn(na, 'nktsuki', { m: kon })}${m === kon ? osenai('›') : btn('›', 'nktsuki', { m: tsukiZure(m, 1) })}</span>`, 'sktop nkt');
-    if (!r.ok) return h + `<p class="err">${esc(r.msg)}</p><p class="nkyo">${btn('もう一度読む', 'nkyomu', { m })}</p>`;
+    if (!r.ok) { // 設定を初めの形に替えると断りが変わる＝訳は設定（定め＝docs/gekkei-d2ey.md）
+      const st = x.S(), settei = nyukinSettei(st.shop) === null && nyukinHyou({ ...st, shop: { ...st.shop, nyukin: undefined } }, m, today).msg !== r.msg;
+      return h + `<p class="err">${esc(r.msg)}</p><p class="nkyo">${settei ? btn('設定を開く', 'nav', { v: 'set/shop' }) : btn('もう一度読む', 'nkyomu', { m })}</p>`; }
     return h + `<div class="stack"><section class="card sku nku">${[['売上', yen(r.uri)], ['手数料', r.gyo.length && r.gyo.every((g) => g.id === null) ? 'まだ' : hiku(r.tesu)], ['入金された額', yen(r.haitta)], ['まだの額', yen(r.mada)]].map(([k, v]) => `<div><p class="mut">${k}</p><b>${v}</b></div>`).join('')}${r.chigau ? '<p class="mut skno"><span>集計の売上とは、</span><span>期間と返金の日の</span><span>数え方が違います。</span></p>' : ''}</section>
 <section class="card nkh"><h3>${nyukinDai(r, m)}</h3>${r.gyo.length ? `<table role="table"><thead role="rowgroup"><tr role="row">${['支払い', '期間', '売上', '手数料', '入金された額', '入金日'].map((n) => `<th role="columnheader" scope="col">${n}</th>`).join('')}<td role="cell"></td></tr></thead><tbody role="rowgroup">${r.gyo.map((g) => gyo(g, m, today) + annai(g, m, kon) + dokoDan(g, m, kon)).join('')}</tbody></table>` : '<p class="mut"><span>この月に終わる期間に、</span><span>カードとQRの</span><span>売上はありません。</span></p>'}</section></div>`;
   };
