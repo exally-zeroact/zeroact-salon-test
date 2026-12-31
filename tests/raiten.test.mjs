@@ -1,6 +1,6 @@
 // 来店の数え方に、手で書いた期待値を当てる（定め＝docs/regi-2a4.md・regi-2a4b.md）
 import assert from 'node:assert/strict';
-import { raiten, kiroku } from '../js/raiten.js';
+import { raiten, kiroku, nankaime } from '../js/raiten.js';
 import { okSale } from '../js/regi.js';
 let n = 0, all = 0; const t = (name, f) => { all++; try { f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const D0 = '2027-03-16', D = '2027-03-17', D2 = '2027-03-18'; // D＝今日
@@ -49,4 +49,15 @@ t('返金した会計＝額も合計も返した後・読めない返金は —�
   const K = (l) => [ki([], [a(l)]), ki([kb()], [{ ...a(l), bookingId: 'k1' }])].map(([g, r]) => [g, r[0][2], r.length]); assert.deepEqual(K([h]), [[3000, 3000, 1], [3000, 3000, 1]]); assert.deepEqual(K([{ ...h, nao: 5 }]), [[null, null, 1], [null, null, 1]]);
 });
 
-console.log(`${n === all && all === 30 ? '✓' : '✗'} raiten ${n}/${all}`); if (all !== 30) process.exitCode = 1;
+// ○回目（定め＝docs/nankaime.md）
+const nn = (bookings, sales, d, c = 'c1') => { const r = nankaime({ bookings, sales }, D)(c, d); return r && [r.kai, r.aru]; }, A = '2027-02-03', B = '2027-02-24', Y = { status: 'yoyaku' };
+t('○回目 絵5＝2月3日・2月24日に来て今日が予約＝3回目', () => assert.deepEqual(nn([bk({ id: '1', date: A }), bk({ id: '2', date: B }), bk({ id: '3', ...Y })], [], D), [3, true]));
+t('○回目 初めての予約＝1', () => { assert.deepEqual(nn([bk(Y)], [], D), [1, true]); assert.deepEqual(nn([], [], D), [1, false]); });
+t('○回目 先の予約が2つ＝順に2と3・今日の分も数える', () => { const l = [bk({ id: '1', ...Y }), bk({ id: '2', date: D2, ...Y }), bk({ id: '3', date: '2027-03-30', ...Y })]; assert.deepEqual([D, D2, '2027-03-30'].map((d) => nn(l, [], d)[0]), [1, 2, 3]); });
+t('○回目 昔の予約は、後の来店で増えない', () => assert.deepEqual(nn([bk({ id: '1', date: A }), bk({ id: '2', date: B }), bk({ id: '3' })], [], B), [2, true]));
+t('○回目 過ぎた「まだ」・来なかった・取り消し・休憩・ほかの人は数えない', () => assert.deepEqual(nn([bk({ id: '1', date: A, ...Y }), bk({ id: '2', date: A, status: 'konai' }), bk({ id: '3', date: A, status: 'torikeshi' }), bk({ id: '4', date: A, kind: 'block' }), bk({ id: '5', date: A, custId: 'c2' })], [], D), [1, false]));
+t('○回目 予約なしの会計は数える・同じ日は1回・予約の会計は予約の日だけ', () => { assert.deepEqual(nn([], [sl({ date: A }), sl({ id: 's2', date: A })], D), [2, false]); assert.deepEqual(nn([bk({ date: A })], [sl({ bookingId: 'k1', date: B })], D), [2, false]); });
+t('○回目 名前なし・日が読めない＝出さない', () => { for (const c of [null, '']) assert.equal(nn([], [], D, c), null); for (const d of ['', null, '2027-02-30']) assert.equal(nn([], [], d), null); });
+t('○回目 読めない日の行・空の行が在っても落ちない', () => assert.deepEqual(nn([bk({ date: null }), bk({ date: '2027-02-30' })], [null, sl({ date: undefined })], D), [1, false]));
+
+console.log(`${n === all && all === 38 ? '✓' : '✗'} raiten ${n}/${all}`); if (all !== 38) process.exitCode = 1;

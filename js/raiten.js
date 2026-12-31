@@ -21,6 +21,14 @@ export function raiten(st, today) {
   return (custId) => { const o = m.get(custId); return { kai: o?.hi.size ?? 0, hajime: o ? [...o.hi].sort()[0] : null, mae: o?.mae ?? null }; };
 }
 
+// (お客さまの id, 日) → その日の来店が何回目か。来た日と、今日から先の「まだ」の予約の日を数える（定め＝docs/nankaime.md）。分からなければ null
+export function nankaime(st, today) {
+  const m = new Map(), ids = new Set(st.bookings.map((b) => b.id)), add = (c, d) => { if (c && isDate(d)) m.set(c, (m.get(c) ?? new Set()).add(d)); };
+  for (const b of st.bookings) if (b.kind !== 'block' && (b.status === 'kita' ? b.date <= today : b.status === 'yoyaku' && b.date >= today)) add(b.custId, b.date);
+  for (const s of st.sales) if (s && !yoyakuNo(ids, s) && s.date <= today) add(s.custId, s.date);
+  return (custId, d) => (custId && isDate(d) ? { kai: [...(m.get(custId) ?? [])].filter((x) => x < d).length + 1, aru: !!m.get(custId)?.has(d) } : null);
+}
+
 // 会計の行の名前。割引は出さない。1つも読めなければ空
 export const namae = (s) => (Array.isArray(s.lines) ? s.lines : []).filter((l) => l && l.src !== 'disc' && typeof l.name === 'string' && l.name).map((l) => l.name + (l.qty > 1 ? `×${l.qty}` : '')).join('、');
 

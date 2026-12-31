@@ -376,7 +376,7 @@ try {
     await p.locator('[data-a=kpay][data-v=card]').click(); await p.locator('#kj-fin').click(); await p.locator('.rz').waitFor(); const id = (await st(p)).customers.at(-1).id, r = p.locator(`.lr[data-id="${id}"]`); await matsu();
     await p.goto(url + '#kar'); await r.waitFor(); { const v = await ji(r); is(N + '一覧に今日・1回・担当', w < 900 ? v.includes('前 今日') : /今日 1回 青木/.test(v), v); } await hami('一覧');
     if (w >= 1100) { await p.getByRole('button', { name: 'しばらく来ていない' }).click(); await r.waitFor(); is(N + 'しばらく来ていないに出る', (await p.locator('.lr').evaluateAll((l) => l.map((e) => e.dataset.id))).includes(id)); }
-    await r.click(); const k = p.locator('.card .row', { has: p.getByText('来店', { exact: true }) }).first(); await k.waitFor(); { const v = await ji(k); is(N + 'カルテも1回', v === '来店 1回', v); } await hami('カルテ');
+    await r.click(); const k = p.locator('.card .row', { has: p.getByText('来店', { exact: true }) }).first(); await k.waitFor(); { const v = await ji(k); is(N + 'カルテも1回', v === '来店 1回目（今日）', v); } await hami('カルテ');
     // 行と合計（定め＝docs/regi-2a4b.md）
     const kf = p.locator('.card', { hasText: '来店の記録' }), gy = kf.locator('.kre'); { const v = await ji(kf); is(N + '行と合計', v === '来店の記録 合計 ¥3,300 3月17日（水） 13:20 ヘアオイル 予約なし・担当 青木 ¥3,300', v); }
     await gy.click(); await p.locator('.rz').waitFor(); is(N + '行を押すと会計の画面', /^#reji\/z\//.test(await p.evaluate(() => location.hash)) && (await ji(p.locator('.rz'))).includes('¥3,300')); await p.goBack(); await gy.waitFor(); is(N + '戻るとカルテ', await p.evaluate(() => location.hash) === '#kar/' + id);
@@ -866,6 +866,20 @@ try {
     // 8 長い名前・返金6件（1件は取り消し済み）
     await oku([[[0, 100]], [[1, 200]], 'x', [[1, 300]], [[2, 400]], [[0, 500]], [[0, 5], [1, 6], [2, 7]]], { na: '長い名前のお客さま'.repeat(3) + '三文字', hito: '長い名前の担当者さん'.repeat(2), hinmoku: 'トリートメント付き長い名前' }); await naoru(); is(N + '6件とも出る', await p.locator('#kn-hen-ato .hen').count() === 6); is(N + '額は1行のまま', await p.locator('#kn-hen-ato .hen b').evaluateAll((l) => l.length === 6 && l.every((b) => b.children.length && b.textContent.trim() === [...b.children].map((s) => s.textContent).join(' ') && [...b.children].every((s) => s.getBoundingClientRect().height < 30)))); await hami('長い入口'); await p.locator(KESU).click(); await mado(); await hami('長い');
     await c.close();
+  };
+  const nankai = async (w, h) => { // 予約の窓の○回目・料金・電話する と、カルテの担当・予約の入口（定め＝docs/nankaime.md・絵 5・15・30・31）
+    const [p, c] = await mk(w, h), N = '何回目 ' + w + ' ', K = 'salon-touch-1', D = '2027-03-17';
+    const oku = (o = {}) => p.evaluate(([K, D, o]) => { const s = JSON.parse(localStorage.getItem(K)), q = s.customers.find((x) => !x.del), m = s.menus.filter((x) => !x.del && x.min); q.tel = o.tel ?? '090-0000-2154'; const b = (id, date, x) => ({ id, kind: 'cust', src: 'TEL', date, start: 600, len: 60, staffId: 'b', custId: q.id, menuId: m[0].id, menuName: m[0].name, price: 4321, waitAt: null, waitLen: null, shimei: false, memo: '', status: 'kita', ...x }); s.sales = []; s.bookings = [...(o.hatsu ? [] : [b('n1', '2027-02-03'), b('n2', '2027-02-24')]), b('n3', D, { src: 'LINE', staffId: 'a', start: 840, status: 'yoyaku' }), b('n4', '2027-03-20', { src: 'HPB', status: 'yoyaku', staffId: 'a', custId: o.nashi ? null : q.id })]; localStorage.setItem(K, JSON.stringify(s)); return { id: q.id, m1: m[1].id, y1: m[1].price }; }, [K, D, o]);
+    const aku = async (id, d) => { await p.goto(url + '#cal/day/' + d); await p.reload(); await evOsu(p, `.ev[data-id="${id}"]`); await p.locator('.pn').waitFor(); }, ue = async () => ((await p.locator('.nks0 .mut').count()) ? p.locator('.nks0 .mut').innerText() : ''), den = () => p.locator('.nks0 a').evaluateAll((l) => l.map((a) => a.getAttribute('href') + a.textContent).join());
+    const hami = async (n) => { const o = await p.evaluate(look); is(N + n + '・はみ出し', !o.length, o.join(' ／ ')); if (shots) await p.screenshot({ path: `${shots}/nankai-${w}-${n}.png` }); }, ko = (n, a, b) => is(N + n, a === b, a + ' ／ ' + b);
+    const q = await oku(); await aku('n3', D); ko('今日の予約は3回目', await ue(), '3回目・090-0000-2154'); ko('電話する', await den(), 'tel:09000002154電話する'); ko('受けた時の料金', await p.locator('#ryokin').innerText(), '料金 ¥4,321'); await hami('窓');
+    await p.locator(`.pn [data-f=menuId][data-v="${q.m1}"]`).click(); ko('メニューを変えたら今の額', await p.locator('#ryokin').innerText(), '料金 ¥' + q.y1.toLocaleString('ja-JP')); await tap(p, 'この内容に変える'); await p.locator('.pn').waitFor({ state: 'detached' }); ko('出した額が入る', (await st(p)).bookings.find((b) => b.id === 'n3').price, q.y1);
+    await oku(); await aku('n4', '2027-03-20'); ko('先の予約は4回目', await ue(), '4回目・090-0000-2154');
+    await p.goto(url + '#kar/' + q.id); await p.reload(); const g = p.locator('.card').first(); await g.waitFor(); const gy = async () => (await g.locator('.row').evaluateAll((l) => l.map((e) => [...e.children].map((x) => x.textContent).join('=')))).slice(-4).join('｜'), na = (await st(p)).staff.reduce((o, x) => ({ ...o, [x.id]: x.name }), {});
+    ko('カルテ', await gy(), `来店=3回目（今日）｜来なかった=0回｜担当=${na.b}｜予約の入口=ホットペッパー`); await hami('カルテ');
+    await oku({ hatsu: 1, tel: '' }); await aku('n3', D); ko('はじめて・電話なし', await ue(), 'はじめて'); ko('電話の釦は出さない', await den(), ''); await hami('はじめて');
+    await p.goto(url + '#kar/' + q.id); await p.reload(); await g.waitFor(); ko('来店の無いカルテ', await gy(), `来店=1回目（今日）｜来なかった=0回｜担当=${na.a}｜予約の入口=ホットペッパー`);
+    await oku({ nashi: 1 }); await aku('n4', '2027-03-20'); ko('名前なしには出さない', await p.locator('.nks0').count(), 0); await c.close();
   };
   const hitori = async (w, h) => { // スマホ（599まで）の1日の表は、担当を切り替えて1人ずつ見せる（絵22）
     const [p, c] = await mk(w, h), N = '1人ずつ ' + w + ' ', HI = '2027-03-20', SP = w <= 599, H = '#cal/day/' + HI;
@@ -2125,6 +2139,7 @@ try {
     ...kumi('dashi2', ...habaE([[280, 653], [320, 568], [390, 844], [440, 956], [568, 320], [820, 1180], [1100, 820], [1366, 1000]], dsE), ...habaE(FU2, dsA), ...habaE(FU2, dsB)),
     ...kumi('wake', ...[[280, 653], [375, 667], [390, 844], [820, 1180], [1366, 1000]].map((v) => () => wake(...v))),
     ...kumi('nashi', ...[[280, 653], [375, 667], [1366, 1000]].map((v) => () => nashi(...v))),
+    ...kumi('nankai', ...habaE([[280, 653], [390, 844], [568, 320], [1366, 1000]], nankai)),
     ...kumi('hitori', ...habaE([[280, 653], [390, 844], [568, 320], [599, 900], [600, 900], [1366, 1000]], hitori)),
     ...kumi('hyoiro', ...[[280, 653], [390, 844], [568, 320], [900, 1000], [1024, 768], [1366, 1000]].filter(([w]) => !process.env.HABA || process.env.HABA === String(w)).map((v) => () => hyoiro(...v))),
     ...kumi('zumi', ...[[280, 653], [390, 844], [568, 320], [1366, 1000]].filter(([w]) => !process.env.HABA || process.env.HABA === String(w)).map((v) => () => zumi(...v))),
