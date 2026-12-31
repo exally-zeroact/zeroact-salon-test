@@ -2,6 +2,10 @@
 export const KAWATTA = { uri: '開いている間に、売上が変わりました。', utsu: '開いている間に、期間が変わりました。', hozon: 'この入金は保存してあります。表を確かめてください。', nai: 'この期間の入金は、もう打てません。表を確かめてください。', moto: 'この入金は、別の所で直したか取り消してあります。表を確かめてください。' };
 // g＝表のまだの行。kara・made は行を探す鍵（行の期間）、utsu は行が渡す期間、mita は見た額。d の kata・kara・made が保存へ渡す支払いと期間
 export const hiraku = (g, id) => ({ k: 'nyuuchi', d: { uri: String(g.uri), yen: '', date: '', kata: g.kata, kara: g.utsu.kara, made: g.utsu.made }, m: { id, kata: g.kata, kara: g.kara, made: g.made, utsu: { ...g.utsu }, mita: g.uri } });
+// 期間の途中の行から開く（定め＝docs/gekkei-d2f.md）。終わりと売上は空＝打つ人が明細の期間を選ぶと、売上が入る
+export const hirakuTochuu = (g, id) => { const P = hiraku(g, id); Object.assign(P.d, { uri: '', made: '' }); Object.assign(P.m, { mita: null, tochuu: true }); P.hiraki = true; return P; };
+// 売上の欄を打てなくする間＝途中の行から開いて、終わりを選ぶ前（先に打った額が残って、違う額が保存されるのを防ぐ）
+export const utenai = ({ d, m }) => !!m.tochuu && d.uri === '' && !(m.mita >= 1);
 // 済みの行を直す。g＝表の済みの行（id＝直す元の記録）、n＝自分の分を戻した、まだの和（nyukinNokori に moto を渡した nokori）
 // jido＝開いた時の売上が n と同じ。違う時はわざと分けて入れた額なので、その後ずっと売上の欄に触らない
 export const naosu = (g, id, n) => { const { kata, kara, made } = g, uri = String(g.uri);
@@ -26,7 +30,7 @@ export function hanji(P, r, l, n) {
     mitaKae(P, n); P.mitome = []; P.err = KAWATTA.uri; return true;
   }
   const g = r.gyo.find((v) => v.id === null && v.kata === m.kata && v.kara === m.kara && v.made === m.made);
-  if (!g?.uteru) return oshimai(P, KAWATTA.nai);
+  if (!g?.uteru && !g?.tochuu) return oshimai(P, KAWATTA.nai);
   const kae = kaeteru(P), ima = kae ? n : g.uri, uri = ima !== null && ima !== m.mita, utsu = g.utsu.kara !== m.utsu.kara || g.utsu.made !== m.utsu.made; // kae は m.utsu を替える前に決める
   if (uri) mitaKae(P, ima);
   if (utsu) { m.utsu = { ...g.utsu }; if (!kae) { Object.assign(d, g.utsu); P.snap = JSON.stringify({ ...JSON.parse(P.snap), ...g.utsu }); } } // 変えた期間は残す

@@ -1,8 +1,9 @@
 // 入金を打つカードの計算（定め＝docs/gekkei-d2c1k.md）。期待値は手で計算した数と文を置く
 import assert from 'node:assert/strict';
 import { apply } from '../js/ops.js';
+import { henkinKazu } from '../js/regi.js';
 import { nyukinHyou, nyukinIre, nyukinNaosu, nyukinNokori, nyukinYame } from '../js/nyukin.js';
-import { hanji, hiraku, kaeta, kaeteru, naosu, onaji, zairyou } from '../js/nyuuchi.js';
+import { hanji, hiraku, hirakuTochuu, kaeta, kaeteru, naosu, onaji, utenai, zairyou } from '../js/nyuuchi.js';
 let n = 0, all = 0; const t = (name, f) => { all++; try { f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const KYOU = '2027-04-10', URI = '開いている間に、売上が変わりました。', KIKAN = '開いている間に、期間が変わりました。', HOZON = 'この入金は保存してあります。表を確かめてください。', NAI = 'この期間の入金は、もう打てません。表を確かめてください。';
 const gyo = (o) => ({ id: null, kata: 'card', kara: '2027-03-16', made: '2027-03-31', uri: 730800, uteru: true, utsu: { kara: '2027-03-16', made: '2027-03-31' }, ...o });
@@ -192,4 +193,44 @@ t('直11 記録・会計・期間の決めが読めない：文を出すだけ�
     assert.equal(hiM(st, P), true); assert.deepEqual([P.d, P.err, P.owari], [d, h.msg, undefined]);
   }
 });
-console.log(`入金を打つ ${n}/${all}`); if (n !== 32 || all !== 32) process.exitCode = 1;
+// 期間の途中の行から打つ（docs/gekkei-d2f.md の期待値の番号）。月末締めだけの店・今日 4/10
+const D = (n) => '2027-04-' + String(n).padStart(2, '0');
+const tsukiMise = (l = [[D(3), 'card', 10000], [D(9), 'card', 20000], [D(10), 'card', 5000]], ny = {}) => { let st = mise27(); st.sales = []; delete st.nyukin; st.shop.nyukin = { matome: false, card: '1', qr: '1', ...ny }; return l.reduce((s, v) => uruD(s, ...v), st); };
+const uruD = (st, today, k, yen) => { const r = apply(st, 'finishSale', { id: 't' + st.sales.length, bookingId: null, custId: null, staffId: 'a', lines: [{ src: 'fee', name: '施術', price: yen, qty: 1, kbn: 'sejutsu', staffId: 'a' }], pays: { ...Z0, [k]: yen }, azukari: null, shown: yen, today, now: 900 }); assert.ok(r.ok, r.msg); return structuredClone(r.state); };
+const kaesu = (st, i, yen) => { const r = apply(st, 'henkinSuru', { id: st.sales[i].id, kazu: henkinKazu(st.sales[i]), nao: 0, hitoId: 'a', wake: 'henpin', gyo: [{ ban: 0, yen }], kata: 'card', tanmatsu: true, shown: yen, today: D(10), now: 900 }); assert.ok(r.ok, r.msg); return structuredClone(r.state); };
+const hyo4 = (st, today = D(10)) => { const r = nyukinHyou(st, '2027-04', today); assert.ok(r.ok, r.msg); return r; };
+const gyo4 = (st, today) => hyo4(st, today).gyo.map((g) => [g.id, g.kara.slice(5), g.made.slice(5), g.uri, g.uteru, g.tochuu]);
+const aku4 = (st) => { const P = hirakuTochuu(hyo4(st).gyo.find((g) => g.tochuu), 'n1'); P.snap = JSON.stringify(P.d); return P; };
+const hi4 = (st, P) => hanji(P, hyo4(st), st.nyukin ?? [], nokori(st, P)), owari = (st, P, made) => { P.d.made = made; kaeta(P, nokori(st, P)); };
+const ireru = (st, P) => { const s = structuredClone(st), r = nyukinIre(s, { ...zairyou(P), today: D(10), now: 900 }); return { r, s }; };
+t('途1〜4 途中の行を開く→終わり 4/9 で 30,000→保存→残りの行は翌日まで釦なし', () => {
+  const st = tsukiMise(); assert.deepEqual(gyo4(st), [[null, '04-01', '04-30', 35000, false, true]]);
+  const P = aku4(st); assert.deepEqual([P.d, P.m.mita, P.hiraki, utenai(P), dirty(P), kaeteru(P)], [{ uri: '', yen: '', date: '', kata: 'card', kara: D(1), made: '' }, null, true, true, false, true]);
+  owari(st, P, D(9)); assert.deepEqual([P.d.uri, P.m.mita, utenai(P)], ['30000', 30000, false]);
+  P.d.yen = '29000'; P.d.date = D(10); assert.equal(hi4(st, P), false); const { r, s } = ireru(st, P); assert.ok(r.ok, r.msg);
+  assert.deepEqual(gyo4(s), [['n1', '04-01', '04-09', 30000, false, false], [null, '04-01', '04-30', 5000, false, false]]);
+  const h = hyo4(s); assert.deepEqual([h.uri, h.tesu, h.haitta, h.mada, h.gyo[1].mise.kara], [35000, 1000, 29000, 5000, D(10)]);
+  assert.deepEqual(gyo4(s, D(11))[1], [null, '04-01', '04-30', 5000, false, true]);
+});
+t('途5・6 終わりが空・今日・売上の無い期間は口が断る。4/9 に直すと 30,000', () => {
+  const st = tsukiMise(), P = aku4(st); P.d.date = D(10); assert.equal(hi4(st, P), false);
+  let q = ireru(st, P); assert.deepEqual([q.r.ok, q.r.f, q.s.nyukin], [false, 'made', undefined]);
+  owari(st, P, D(10)); q = ireru(st, P); assert.deepEqual([q.r.ok, q.r.f, q.s.nyukin], [false, 'made', undefined]);
+  const Q = aku4(st); Q.d.date = D(10); Q.d.yen = '1'; owari(st, Q, D(2)); assert.deepEqual([Q.d.uri, Q.m.mita, utenai(Q)], ['', 0, true]); q = ireru(st, Q); assert.deepEqual([q.r.ok, q.r.f], [false, 'uri']);
+  owari(st, Q, D(9)); assert.deepEqual([Q.d.uri, utenai(Q)], ['30000', false]);
+});
+t('途7・8 開いている間：売れたら1度止まる（終わりが空なら止めない）。別の所で済みなら終わり', () => {
+  const st = tsukiMise(), s2 = uruD(st, D(5), 'card', 1000), P = aku4(st); owari(st, P, D(9)); P.d.yen = '29000';
+  assert.equal(hi4(s2, P), true); assert.deepEqual([P.d.uri, P.d.yen, P.err], ['31000', '29000', URI]); assert.equal(hi4(s2, P), false);
+  const Q = aku4(st); assert.equal(hi4(s2, Q), false); owari(s2, Q, D(9)); assert.equal(Q.d.uri, '31000');
+  const s3 = structuredClone(st), r = nyukinIre(s3, { id: 'b', kata: 'card', kara: D(1), made: D(9), uri: 30000, yen: 29000, date: D(10), mita: 30000, mitometa: [], today: D(10), now: 800 }); assert.ok(r.ok, r.msg);
+  const R = aku4(st); assert.equal(hi4(s3, R), true); assert.equal(R.owari, NAI);
+});
+t('途9 直した売上は残る。今日の返金で行が負でも打てる。今日の分だけなら釦なし', () => {
+  const st = tsukiMise(), P = aku4(st); owari(st, P, D(9)); P.d.uri = '29500'; owari(st, P, ''); assert.deepEqual([P.d.uri, utenai(P)], ['29500', false]); owari(st, P, D(9)); assert.deepEqual([P.d.uri, P.m.mita], ['29500', 30000]);
+  const mae = tsukiMise([['2027-03-20', 'card', 40000], [D(3), 'card', 30000]]), ato = kaesu(mae, 0, 40000), g = hyo4(ato).gyo[0]; assert.deepEqual([g.uri, g.uteru, g.tochuu, g.naze], [-10000, false, true, []]);
+  const Q = aku4(mae); owari(mae, Q, D(9)); Object.assign(Q.d, { yen: '29000', date: D(10) }); assert.equal(hi4(ato, Q), false); assert.equal(Q.d.uri, '30000'); const { r } = ireru(ato, Q); assert.ok(r.ok, r.msg);
+  assert.deepEqual(gyo4(tsukiMise([[D(10), 'card', 5000]])), [[null, '04-01', '04-30', 5000, false, false]]);
+});
+t('途10 ふつうに開いた時は、売上の欄はいつも打てる', () => { const P = aku(); assert.equal(utenai(P), false); P.d.uri = ''; P.m.mita = null; assert.equal(utenai(P), false); });
+console.log(`入金を打つ ${n}/${all}`); if (n !== 37 || all !== 37) process.exitCode = 1;
