@@ -170,6 +170,8 @@ html.ren{scroll-padding-top:60px}@media(min-width:900px){html.ren nav{top:52px;h
 @container (min-width:1050px){.hb1050 .hbh{display:block}.hb1050 .hbt{height:330px;margin-top:26px}}
 @container (min-width:1100px){.hb1100 .hbh{display:block}.hb1100 .hbt{height:330px;margin-top:26px}}
 @media(max-width:599px){.sku{gap:12px 16px}.sku>div{flex:0 0 calc(50% - 8px);min-width:max-content}.sku>div:first-child{flex-basis:100%}}
+/* 横に並びきらない幅は、1つだけ次の段に落ちないように3列で揃える。7つ（今月）は売上だけで1段、8つ（名前なしも在る月）は売上を2つ分 */
+@media(min-width:600px) and (max-width:1279px){.sku{display:grid;grid-template-columns:repeat(3,minmax(max-content,1fr));gap:12px 24px}.sku .skno,.k7>div:first-child{grid-column:1/-1}.k8>div:first-child{grid-column:span 2}}
 @media(max-width:1099px){.skf{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:319px){nav{padding-left:0;padding-right:0}nav a{font-size:11px}.sku b{font-size:26px}}
 /* 集計の切り替え（定め＝docs/gekkei-c1m.md）。段は幅だけで決める＝日を送っても、PDF を作る間も動かない */
