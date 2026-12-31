@@ -16,7 +16,7 @@ export const kikai = (n) => { const u = String(n.userAgent ?? ''); return /iPhon
 const KAWATTA = '月次集計が変わったので、この紙は出していません。もう一度「PDFで出す」を押してください。';
 const KAWATTA_PC = '月次集計が変わりました。保存したPDFは古い物です。もう一度「PDFで出す」を押してください。';
 
-// x＝{ S, today, renshu, ikiru, draw, esc, btn }
+// x＝{ S, today, renshu, ikiru, draw, hanashite, esc, btn }。hanashite＝押している指が離れるまで待つ（定め＝docs/gekkei-oshikie.md）
 export function makeOkuru(x) {
   let K = null, okuri = null;
   const { esc, btn } = x;
@@ -45,12 +45,12 @@ export function makeOkuru(x) {
       const k = K = { m, j: 'tsukuru' }; x.draw();
       try {
         const a = await buhinYomu(susumu); if (!tsuzuku(k)) return;
-        const today = x.today(), mise = x.S().shop?.name, r = kami(a, m); if (!r.ok) return owaru(k, { j: 'dame', ji: r.msg });
-        const { bytes, nai } = await egaku(a, r.mai); if (!tsuzuku(k)) return;
+        const today = x.today(), mise = x.S().shop?.name, r = kami(a, m); if (!r.ok) { await x.hanashite(); return owaru(k, { j: 'dame', ji: r.msg }); }
+        const { bytes, nai } = await egaku(a, r.mai); await x.hanashite(); if (!tsuzuku(k)) return;
         const na = namae(mise, m, today, x.renshu), f = typeof File === 'function' ? new File([bytes], na, { type: 'application/pdf' }) : new Blob([bytes], { type: 'application/pdf' });
         const share = kyouyuu(f); owaru(k, { j: 'dekita', a, f, na, share, hozon: !share, pc: kikai(navigator) === 'pc', nai: naiBun(nai), moto: JSON.stringify(r.mai), bun: bun(mise, m, x.renshu) });
         const d = K; if (!share) try { hozonSuru(d); } catch { owaru(d, { j: 'dame', ji: 'PDFを保存できませんでした。もう一度押してください。' }); }
-      } catch (e) { owaru(k, { j: 'dame', ji: e?.yomenai ? '紙の部品を読み込めませんでした。電波の良い所で、もう一度押してください。' : 'PDFを作れませんでした。もう一度押してください。' }); }
+      } catch (e) { await x.hanashite(); owaru(k, { j: 'dame', ji: e?.yomenai ? '紙の部品を読み込めませんでした。電波の良い所で、もう一度押してください。' : 'PDFを作れませんでした。もう一度押してください。' }); }
     },
     okuru() {
       const k = K; if ((okuri && okuri === k) || !hiraku(k)) return;
@@ -60,7 +60,7 @@ export function makeOkuru(x) {
       }
       okuri = k; const t = setTimeout(() => { if (okuri === k) okuri = null; }, 5000); // 返事をしない端末でも、また押せる
       (async () => navigator.share({ files: [k.f], text: k.bun }))().then(() => '', (e) => (e?.name === 'AbortError' ? '' : '送れませんでした。もう一度押すか、「保存する」を押してください。'))
-        .then((ng) => { clearTimeout(t); if (okuri === k) okuri = null; if (tsuzuku(k) && (k.ng ?? '') !== ng) { k.ng = ng; x.draw(); } });
+        .then(async (ng) => { clearTimeout(t); if (okuri === k) okuri = null; await x.hanashite(); if (tsuzuku(k) && (k.ng ?? '') !== ng) { k.ng = ng; x.draw(); } });
     },
     hozon() { const k = K; if (!hiraku(k)) return; hozonSuru(k); k.hozon = true; k.ng = ''; x.draw(); },
     tojiru() { K = null; x.draw(); },

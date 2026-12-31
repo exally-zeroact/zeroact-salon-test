@@ -212,7 +212,7 @@ PN.jowari = () => ['開店の準備を終わる', '<p>この札はもう出ま�
 
 const kasu = { S: () => S, P: () => P, today: () => today, now: () => now, yoko: () => yoko(), esc, btn, seg, sg, fl, inp, kane, tag, top_, uid, yen, who, stName, menus, custs, resHtml, toast: (t, ms) => toast(t, undefined, ms), dirty: () => dirty(), go: (h, rep) => go(h, rep), open: (p) => open(p), shut: () => shut(), draw: (k) => draw(k), run: (o, a) => run(o, a), tomeru: (ms) => tomeru(ms), kamiA4: (h) => kami(h, true), yominaosu: () => { try { S = store.load(today, now); return true; } catch { broken(); return false; } }, tokei: () => { ({ today, now } = clock()); return today; }, kaeji: (t, v) => kaeji(t, v) };
 const reji = makeReji(kasu), hj = makeShime(kasu), ds = makeDashiire({ ...kasu, hiraku: () => hj.hiraku() }), ug = makeUgoki({ ...kasu, hiraku: () => hj.hiraku() });
-const kamiDasu = makeOkuru({ S: () => S, today: () => clock().today, renshu: RENSHU, ikiru: () => !kowareta && !hanare(), draw: () => { const y = scrollY; draw(true); scrollTo(0, y); }, esc, btn }); // 月次集計の紙を作って渡す（定め＝docs/gekkei-b3c.md）
+const kamiDasu = makeOkuru({ S: () => S, today: () => clock().today, renshu: RENSHU, ikiru: () => !kowareta && !hanare(), draw: () => { const y = scrollY; draw(true); scrollTo(0, y); }, hanashite: () => new Promise((r) => { hanashitara(r); }), esc, btn }); // 月次集計の紙を作って渡す（定め＝docs/gekkei-b3c.md）
 const sk = makeShukei({ kami: kamiDasu, iri: (m) => (RENSHU ? '' : btn('カード・QRの入金', 'skiri', { m }, 'skiri')), S: () => S, today: () => today, esc, yen, btn, seg, top: top_, yasumi: closed, tsugi: (id) => !!nextOf({ id }) }); V.shukei = () => sk.view(R);
 const nk = makeNyugamen({ ...kasu, top: top_, R: () => R, kaneji, ashi: (h) => ashi(h) }); V.nyukin = () => nk.view(R);
 V.reji = () => (R.s ? hj.view(R.s) : reji.view(R)); Object.assign(PN, reji.PN, ds.PN, hj.PN, ug.PN);
@@ -279,6 +279,12 @@ addEventListener('click', (e) => {
   ato = null; // 別の所を押したら、もう2打目ではない
   oshi = e.detail ? { x: e.clientX, y: e.clientY } : null; // 0＝キーボードや読み上げの押し（場所が無い）
 }, true);
+// 押している間は、後から来る描き直し（PDF が出来た・1分ごと）を待たせる。描き直すと押した釦が入れ替わり、click が消える（定め＝docs/gekkei-oshikie.md）
+let osae = 0, machi = []; // osae＝押している間の時計。離した後の click が済んでから解く。離した知らせが来ない時は5秒で解く
+const toku = () => { osae = 0; for (const f of machi.splice(0)) f(); }, osaeru = (ms) => { clearTimeout(osae); osae = setTimeout(toku, ms); };
+const hanashitara = (f) => { if (osae) machi.push(f); else f(); };
+addEventListener('pointerdown', (e) => { if (e.isPrimary) osaeru(5000); }, true);
+for (const k of ['pointerup', 'pointercancel', 'blur']) addEventListener(k, (e) => { if (osae && (k === 'blur' ? e.target === window : e.isPrimary)) osaeru(100); }, true);
 // 額の釦の上は click だけで決める（A.miru）。それ以外の所は触り始めで隠す
 const gakuNo = (e) => !!e.target.closest?.('.gkm');
 addEventListener('pointerdown', (e) => { if (e.isPrimary && !gakuNo(e)) kakusu(); }, true);
@@ -396,7 +402,7 @@ app.addEventListener('change', (e) => { const t = e.target; if (P && t.tagName =
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && P && !e.isComposing) A.close(); });
 store.onOther(() => { if (hanare()) return; try { S = store.load(today, now); } catch { return broken(); } if (kowareta) { app.replaceChildren(); return location.reload(); } if (P?.k === 'knao') reji.nao(); if (P?.k === 'nyuuchi') return nk.koushin(); if (!P && !reji.hoka() && !hj.kaeru()) draw(); else if (yoko() && P.k !== 'khen') ugokasazu(P.m.moto.id, () => reji.hidari(R.n)); });
 hiro.addEventListener('change', () => { if (!kaiId()) return; draw(true); document.querySelector('#kn-hi .ake')?.scrollIntoView({ block: 'nearest' }); });
-setInterval(() => { if (!P && document.activeElement?.id !== 'q' && !reji.chu(R) && !hj.kaeru()) { const y = scrollY; draw(); scrollTo(0, y); } }, 60000);
+setInterval(() => hanashitara(() => { if (!P && document.activeElement?.id !== 'q' && !reji.chu(R) && !hj.kaeru()) { const y = scrollY; draw(); scrollTo(0, y); } }), 60000);
 
 // 練習と本物は、同じタブで同時に使わせない。閉じられない全面の画面（定め＝docs/kaiten-c.md）。下書きは消さない・読まない
 function zenmen(k) {
