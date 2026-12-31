@@ -40,12 +40,12 @@ t('2b 額が集計と同じでも、前の月から始まる行が在れば「�
 });
 t('3 一部だけ済み：残り', () => {
   const r = miru(ire(uru([['2027-03-02', 'card', 20000], ['2027-03-04', 'qr', 8000], ['2027-03-05', 'card', 40000]]), 'n1', 'card', '2027-03-01', '2027-03-04', 20000, 19000, '2027-04-09'));
-  assert.deepEqual(r.gyo, ['カード | 3月1日〜4日 | ¥20,000 | −¥1,000 | ¥19,000 | 4月9日 | ✓ 済み', 'カード 残り | 3月1日〜15日 | ¥40,000 | まだ | まだ | まだ | ', 'QR決済 | 3月1日〜15日 | ¥8,000 | まだ | まだ | まだ | ']);
+  assert.deepEqual(r.gyo, ['カード | 3月1日〜4日 | ¥20,000 | −¥1,000 | ¥19,000 | 4月9日 | ✓ 済み', 'カード 残り | 3月5日〜15日 | ¥40,000 | まだ | まだ | まだ | ', 'QR決済 | 3月1日〜15日 | ¥8,000 | まだ | まだ | まだ | ']);
 });
 t('4 負の額・入った額が多い・手数料0・1日だけ・年が違う入金日', () => {
   const s = ire(uru([['2027-03-05', 'card', 40000]]), 'n1', 'card', '2027-03-01', '2027-03-07', 40000, 39000, '2027-04-09'), u = s.sales[0];
   const r = miru(run(s, 'henkinSuru', { id: u.id, kazu: henkinKazu(u), nao: 0, hitoId: 'a', wake: 'henpin', gyo: [{ ban: 0, yen: 10000 }], kata: 'card', tanmatsu: true, shown: 10000, today: '2027-03-10' }));
-  assert.deepEqual([r.ue[3], r.gyo[1]], ['−¥10,000', 'カード 残り | 3月1日〜15日 | −¥10,000 | まだ | まだ | まだ | ']);
+  assert.deepEqual([r.ue[3], r.gyo[1]], ['−¥10,000', 'カード 残り | 3月8日〜15日 | −¥10,000 | まだ | まだ | まだ | ']);
   const v = uru([['2027-03-05', 'card', 40000]]), a = ['n1', 'card', '2027-03-05', '2027-03-05', 40000];
   const o = miru(ire(v, ...a, 40500, '2027-04-09', { mitometa: ['通帳に入った額 ¥40,500 は、売上 ¥40,000 より多いです。'] })); assert.deepEqual([o.ue[1], o.gyo], ['+¥500', ['カード | 3月5日 | ¥40,000 | +¥500 | ¥40,500 | 4月9日 | ✓ 済み']]);
   assert.deepEqual(miru(ire(v, ...a, 40000, '2027-04-09')).ue, ['¥40,000', '¥0', '¥40,000', '¥0']);
@@ -65,33 +65,64 @@ const annai = (st, m, today = KYOU) => { const h = miru(st, m, today).html, ji =
 const D = '2027-04-09', F27 = '2027-02-27', F28 = '2027-02-28';
 t('d2b1-1 月をまたぐ相手：2月の行の下に案内と3月への釦。戻すと消える', () => {
   const a = ire(uru([[F28, 'card', 38000]]), 'n1', 'cardqr', F28, '2027-03-04', 38000, 37000, D), b = naosu(a, 0, { genkin: 10000, card: 28000 });
-  assert.deepEqual(annai(a, '2027-02'), []); assert.deepEqual(annai(b, '2027-02'), [['カード残り 2月16日〜28日 −¥10,000', NAO, '済みの入金：カード・QR決済 2月28日〜3月4日', '3月の表を見る→2027-03']]);
+  assert.deepEqual(annai(a, '2027-02'), []); assert.deepEqual(annai(b, '2027-02'), [['カード残り済みの期間の分も 2月16日〜28日 −¥10,000', NAO, '済みの入金：カード・QR決済 2月28日〜3月4日', '3月の表を見る→2027-03']]);
 });
 t('d2b1-2 同じ月の相手は釦なし。合っている行に案内なし', () => {
   const s = ire(uru([['2027-03-10', 'card', 50000], ['2027-03-16', 'card', 8000]]), 'n1', 'card', '2027-03-01', '2027-03-15', 58000, 57000, D, { mita: 50000, mitometa: ['売上 ¥58,000 は、この期間のまだの売上 ¥50,000 より多いです。'] });
-  assert.deepEqual(annai(s, '2027-03'), [['カード残り 3月1日〜15日 −¥8,000', NAO, '済みの入金：カード 3月1日〜15日']]); assert.equal(miru(s).html.match(/data-m/g).length, 3);
+  assert.deepEqual(annai(s, '2027-03'), [['カード残り済みの期間の分も 3月1日〜15日 −¥8,000', NAO, '済みの入金：カード 3月1日〜15日']]); assert.equal(miru(s).html.match(/data-m/g).length, 3);
 });
 const kaeshi = (l) => { const s = uru(l), v = ire(s, 'n1', 'card', '2027-03-01', '2027-03-15', 20000, 19000, D), u = v.sales[0]; return run(v, 'henkinSuru', { id: u.id, kazu: henkinKazu(u), nao: 0, hitoId: 'a', wake: 'henpin', gyo: [{ ban: 0, yen: 5000 }], kata: 'card', tanmatsu: true, shown: 5000, today: '2027-03-20' }); };
 t('d2b1-3・5 返金だけ＝henkin の文だけ。両方の訳＝2段落と相手', () => {
   assert.deepEqual(annai(kaeshi([['2027-03-02', 'card', 20000]]), '2027-03'), [['カード 3月16日〜31日 −¥5,000', HEN]]);
   const s = naosu(ire(kaeshi([['2027-03-02', 'card', 20000], ['2027-03-16', 'card', 1000]]), 'n2', 'card', '2027-03-16', '2027-03-16', 1000, 900, D), 1, { genkin: 1000 });
-  assert.deepEqual(annai(s, '2027-03'), [['カード残り 3月16日〜31日 −¥6,000', NAO, HEN, '済みの入金：カード 3月16日']]);
+  assert.deepEqual(annai(s, '2027-03'), [['カード残り済みの期間の分も 3月16日〜31日 −¥6,000', NAO, HEN, '済みの入金：カード 3月16日']]);
 });
 t('d2b1-4 和が正でも案内', () => {
   const s = naosu(ire(uru([['2027-03-02', 'card', 20000], ['2027-03-10', 'card', 40000]]), 'n1', 'card', '2027-03-01', '2027-03-09', 20000, 19000, D), 0, { genkin: 20000 });
-  assert.deepEqual(annai(s, '2027-03'), [['カード残り 3月1日〜15日 ¥20,000', NAO, '済みの入金：カード 3月1日〜9日']]);
+  assert.deepEqual(annai(s, '2027-03'), [['カード残り済みの期間の分も 3月1日〜15日 ¥20,000', NAO, '済みの入金：カード 3月1日〜9日']]);
 });
 const nen = () => naosu(ire(uru([['2026-12-31', 'card', 9000]]), 'n1', 'cardqr', '2026-12-31', '2027-01-04', 9000, 8900, '2027-01-05'), 0, { genkin: 5000, card: 4000 });
 t('d2b1-6 年またぎは年を付ける。今月より先の月へは釦を出さない', () => {
-  assert.deepEqual(annai(nen(), '2026-12'), [['カード残り 12月16日〜31日 −¥5,000', NAO, '済みの入金：カード・QR決済 2026年12月31日〜2027年1月4日', '2027年1月の表を見る→2027-01']]);
+  assert.deepEqual(annai(nen(), '2026-12'), [['カード残り済みの期間の分も 12月16日〜31日 −¥5,000', NAO, '済みの入金：カード・QR決済 2026年12月31日〜2027年1月4日', '2027年1月の表を見る→2027-01']]);
   assert.equal(annai(nen(), '2026-12', '2026-12-31')[0].length, 3);
 });
 t('d2b1-7 相手が複数', () => {
   const s = [[2, 'n1', 'card', F28], [1, 'n2', 'qr', F28], [0, 'n3', 'card', F27]].reduce((v, [i, id, k, d]) => ire(v, id, k, d, d, v.sales[i].total, 900, D), uru([[F27, 'card', 5000], [F28, 'qr', 7000], [F28, 'card', 6000]]));
   const g = [[0, 5000], [1, 7000], [2, 6000]].reduce((v, [i, y]) => naosu(v, i, { genkin: y }), s);
-  assert.deepEqual(annai(g, '2027-02'), [['カード残り 2月16日〜28日 −¥11,000', NAO, '済みの入金：カード 2月28日', '済みの入金：カード 2月27日'], ['QR決済残り 2月16日〜28日 −¥7,000', NAO, '済みの入金：QR決済 2月28日']]);
+  assert.deepEqual(annai(g, '2027-02'), [['カード残り済みの期間の分も 2月16日〜28日 −¥11,000', NAO, '済みの入金：カード 2月28日', '済みの入金：カード 2月27日'], ['QR決済残り済みの期間の分も 2月16日〜28日 −¥7,000', NAO, '済みの入金：QR決済 2月28日']]);
   const w = ire(ire(uru([[F27, 'card', 5000], [F28, 'card', 6000]]), 'n1', 'cardqr', F27, '2027-03-04', 5000, 4900, D, { mita: 11000 }), 'n2', 'cardqr', F28, '2027-03-05', 6000, 5900, D);
-  assert.deepEqual(annai(naosu(naosu(w, 0, { genkin: 5000 }), 1, { genkin: 6000 }), '2027-02'), [['カード残り 2月16日〜28日 −¥11,000', NAO, '済みの入金：カード・QR決済 2月27日〜3月4日', '済みの入金：カード・QR決済 2月28日〜3月5日', '3月の表を見る→2027-03', '3月の表を見る→2027-03']]);
+  assert.deepEqual(annai(naosu(naosu(w, 0, { genkin: 5000 }), 1, { genkin: 6000 }), '2027-02'), [['カード残り済みの期間の分も 2月16日〜28日 −¥11,000', NAO, '済みの入金：カード・QR決済 2月27日〜3月4日', '済みの入金：カード・QR決済 2月28日〜3月5日', '3月の表を見る→2027-03', '3月の表を見る→2027-03']]);
+});
+// ここから v2a（まだの行に見せる期間・定め＝docs/gekkei-d2v2a.md の期待値の番号）
+const M = (d) => '2027-03-' + String(d).padStart(2, '0'), iremita = (st, id, kata, a, b, uri, mita = uri) => ire(st, id, kata, M(a), M(b), uri, uri, D, { mita });
+const mada = (st) => miru(st).gyo.filter((g) => !g.endsWith('✓ 済み')).map((g) => g.split(' | ').slice(0, 3).join(' | ')), an = (st) => annai(st, '2027-03').map((v) => v.slice(1, 2));
+const C = (d, y) => [M(d), 'card', y], Q = (d, y) => [M(d), 'qr', y], kae = (st, i, yen, d) => { const u = st.sales.find((v) => v.id === 'u' + i); return run(st, 'henkinSuru', { id: u.id, kazu: henkinKazu(u), nao: 0, hitoId: 'a', wake: 'henpin', gyo: [{ ban: 0, yen }], kata: 'card', tanmatsu: true, shown: yen, today: M(d) }); };
+const tasu = (st, d, k, y, id) => run(st, 'finishSale', { id, bookingId: null, custId: null, staffId: 'a', lines: [{ src: 'fee', name: '施術', price: y, qty: 1, kbn: 'sejutsu', staffId: 'a' }], pays: { [k]: y }, azukari: null, shown: y, today: M(d) });
+const v1 = () => iremita(uru([C(2, 20000), C(10, 5000)]), 'n1', 'card', 1, 4, 20000);
+t('v2a-1・7・8 済んだ日を外す。取り消すと戻る。後から売上が入ると外さない', () => {
+  assert.deepEqual(mada(v1()), ['カード 残り | 3月5日〜15日 | ¥5,000']);
+  assert.deepEqual(mada(run(v1(), 'nyukinYame', { id: 'n1' })), ['カード | 3月1日〜15日 | ¥25,000']);
+  assert.deepEqual(mada(tasu(v1(), 3, 'card', 400, 'a')), ['カード 残り 済みの期間の分も | 3月1日〜15日 | ¥5,400']);
+});
+t('v2a-2〜4 一部だけ・真ん中・終わりの側', () => {
+  assert.deepEqual(mada(iremita(uru([C(2, 20000), C(10, 5000)]), 'n1', 'card', 1, 15, 20000, 25000)), ['カード 残り 済みの期間の分も | 3月1日〜15日 | ¥5,000']);
+  assert.deepEqual(mada(iremita(uru([C(2, 1000), C(6, 2000), C(12, 3000)]), 'n1', 'card', 5, 8, 2000)), ['カード 残り 済みの期間を除く | 3月1日〜15日 | ¥4,000']);
+  assert.deepEqual(mada(iremita(uru([C(2, 1000), C(14, 2000)]), 'n1', 'card', 14, 20, 2000)), ['カード 残り | 3月1日〜13日 | ¥1,000']);
+});
+t('v2a-5・6 相手が2本・まとめて打つ店でQRが残る', () => {
+  assert.deepEqual(mada(iremita(iremita(uru([C(2, 1000), C(14, 2000), C(18, 500)]), 'n1', 'card', 1, 4, 1000), 'n2', 'card', 16, 20, 500)), ['カード 残り | 3月5日〜15日 | ¥2,000']);
+  assert.deepEqual(mada(iremita(settei(uru([C(2, 1000), Q(2, 700), C(10, 300)]), true, '2'), 'n1', 'card', 1, 4, 1000)), ['カード・QR決済 残り 済みの期間の分も | 3月1日〜15日 | ¥1,000']);
+});
+t('v2a-10・11 負の行でも同じ決まり。案内は変わらない', () => {
+  const a = kae(iremita(uru([C(5, 40000)]), 'n1', 'card', 1, 7, 40000), 0, 10000, 10), b = kae(iremita(uru([C(2, 1000), C(6, 5000)]), 'n1', 'card', 5, 8, 5000), 1, 4000, 12);
+  assert.deepEqual([mada(a), an(a)], [['カード 残り | 3月8日〜15日 | −¥10,000'], [[HEN]]]); assert.deepEqual([mada(b), an(b)], [['カード 残り 済みの期間を除く | 3月1日〜15日 | −¥3,000'], [[HEN]]]);
+});
+t('v2a-12・13 「残り」が無くても、済みと重なれば字を出す', () => {
+  assert.deepEqual(mada(iremita(uru([C(2, 1000), C(12, 3000), Q(6, 500)]), 'n1', 'cardqr', 5, 8, 500)), ['カード 済みの期間を除く | 3月1日〜15日 | ¥4,000']);
+  assert.deepEqual(mada(tasu(iremita(uru([C(2, 1000), C(18, 500)]), 'n1', 'card', 14, 20, 500), 14, 'card', 300, 'a')), ['カード 済みの期間の分も | 3月1日〜15日 | ¥1,300']);
+});
+t('v2a-14 一部だけ入った相手の日は外さない', () => {
+  assert.deepEqual(mada(iremita(iremita(uru([C(1, 100), C(3, 1000), C(6, 2000), C(12, 50)]), 'n1', 'card', 3, 6, 2000, 3000), 'n2', 'card', 1, 4, 100)), ['カード 残り 済みの期間の分も | 3月3日〜15日 | ¥1,050']);
 });
 t('d2b1-8 合っている表には段を出さない', () => { for (const s of [e27(), mise(), settei(mise(), true, 'a6')]) assert.ok(!miru(s).html.includes('nkan')); });
 t('6 月の送りの端と、月の字の読み方', () => {

@@ -6,6 +6,7 @@ import { tsukiYomu, tsukiZure } from './shukei.js';
 export const nyukinTsuki = (s, today) => { const m = tsukiYomu(s, today); return m.length === 7 ? m : today.slice(0, 7); };
 const md = (d) => +d.slice(5, 7) + '月' + +d.slice(8) + '日';
 const NA = { card: 'カード', qr: 'QR決済', cardqr: 'カード・QR決済' };
+const KASANARI = { mo: '済みの期間の分も', nozoku: '済みの期間を除く' };
 const kikan = ({ kara, made }) => md(kara) + (kara === made ? '' : '〜' + (kara.slice(0, 7) === made.slice(0, 7) ? +made.slice(8) + '日' : md(made)));
 // 案内の中の期間。初めか終わりの年が、見ている月と違う時だけ年を付ける
 const nenKikan = (r, m) => { const [a, b] = [r.kara, r.made].map((d) => d.slice(0, 4)), y = m.slice(0, 4); return a !== b ? `${a}年${md(r.kara)}〜${b}年${md(r.made)}` : (a === y ? '' : a + '年') + kikan(r); };
@@ -18,7 +19,7 @@ export function makeNyugamen(x) {
   const gyo = (g, m, today) => {
     const mada = g.id === null, nani = (v) => (mada ? '<span class="mut">まだ</span>' : v);
     const shirushi = !mada ? '<b class="nksu">✓ 済み</b>' : g.made >= today ? `<span class="mut">${md(g.made)}まで</span>` : '';
-    return `<tr role="row"><th role="rowheader" scope="row">${NA[g.kata]}${g.ichibu ? '<small>残り</small>' : ''}</th><td role="cell" class="nkk">${kikan(g)}</td><td role="cell" data-n="売上">${yen(g.uri)}</td><td role="cell" data-n="手数料">${nani(hiku(g.tesu))}</td><td role="cell" data-n="入金された額">${nani(`<b>${yen(g.yen)}</b>`)}</td><td role="cell" data-n="入金日">${nani((g.date?.slice(0, 4) === m.slice(0, 4) ? '' : g.date?.slice(0, 4) + '年') + (g.date ? md(g.date) : ''))}</td><td role="cell" class="nks">${shirushi}</td></tr>`;
+    return `<tr role="row"><th role="rowheader" scope="row">${NA[g.kata]}${g.ichibu ? '<small>残り</small>' : ''}${g.mise?.kasanari ? `<small>${KASANARI[g.mise.kasanari]}</small>` : ''}</th><td role="cell" class="nkk">${kikan(g.mise ?? g)}</td><td role="cell" data-n="売上">${yen(g.uri)}</td><td role="cell" data-n="手数料">${nani(hiku(g.tesu))}</td><td role="cell" data-n="入金された額">${nani(`<b>${yen(g.yen)}</b>`)}</td><td role="cell" data-n="入金日">${nani((g.date?.slice(0, 4) === m.slice(0, 4) ? '' : g.date?.slice(0, 4) + '年') + (g.date ? md(g.date) : ''))}</td><td role="cell" class="nks">${shirushi}</td></tr>`;
   };
   // 合わない行の下の案内。相手の記録が別の月に在る時は、その月の表へ行く釦（今月より先は開けないので出さない）
   const annai = (g, m, kon) => { if (!g.naze.length) return '';

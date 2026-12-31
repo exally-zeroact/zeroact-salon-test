@@ -146,6 +146,17 @@ function annai(iki, nokori, uri) {
   const henkin = uri <= 0 && fu.some(([d, k]) => !iki.some((r) => totta(r, d, k)));
   return { naze: [...(aite.length ? ['naoshi'] : []), ...(henkin ? ['henkin'] : [])], aite };
 }
+// まだの行に見せる期間（定め＝docs/gekkei-d2v2a.md）。済みの入金で片付いた日を、初めと終わりの端からだけ外す。一部だけ入った入金の日は外さない。
+// kasanari＝外した後もまだ済みの入金と重なる時だけ：重なる日にまだが在る 'mo'／無い 'nozoku'
+function miseru(iki, nokori, { kata, kara, made }) {
+  const aru = (r, k) => HARAI[r.kata].includes(k), ks = HARAI[kata], kasanaru = (r) => r.kara <= made && r.made >= kara;
+  const aite = iki.filter((r) => ks.some((k) => aru(r, k)) && kasanaru(r)), zumi = new Set(aite.filter((r) => !nokori.some(([d, k]) => aru(r, k) && naka(r, d))));
+  const hazusu = (d) => { const l = aite.filter((r) => naka(r, d)); return l.every((r) => zumi.has(r)) && ks.every((k) => l.some((r) => aru(r, k))); };
+  while (kara < made && hazusu(kara)) kara = addDays(kara, 1);
+  while (kara < made && hazusu(made)) made = addDays(made, -1);
+  const l = aite.filter(kasanaru);
+  return { kara, made, kasanari: !l.length ? null : nokori.some(([d]) => l.some((r) => naka(r, d))) ? 'mo' : 'nozoku' };
+}
 // 入金の表（定め＝docs/gekkei-d1b2a.md）。読むだけ。済み＝終わりの日がその月の生きた記録、まだ＝今の設定の期間ごとの升のまだの和
 export function nyukinHyou(st, tsuki, today) {
   if (typeof tsuki !== 'string' || !/^\d{4}-\d\d$/.test(tsuki) || !isDate(tsuki + '-01') || !isDate(today)) return ng(TOKEI);
@@ -157,7 +168,7 @@ export function nyukinHyou(st, tsuki, today) {
   const mada = (s.matome ? [['cardqr', s.card]] : [['card', s.card], ['qr', s.qr]]).flatMap(([kata, kime]) => nyukinKikan(kime, tsuki).flatMap(([kara, made]) => {
     const han = { kata, kara, made }, nokori = hanni(masu, han); if (!nokori.length) return []; // ＋と−で和が0の行は出す
     const uri = wa(nokori.map((v) => v[2])), ichibu = iki.some((r) => r.wake.some(([d, k]) => HARAI[kata].includes(k) && naka(han, d)));
-    return [{ id: null, ...han, uri, tesu: null, yen: null, date: null, ichibu, uteru: made < today && uri >= 1, ...annai(iki, nokori, uri) }];
+    return [{ id: null, ...han, uri, tesu: null, yen: null, date: null, ichibu, uteru: made < today && uri >= 1, ...annai(iki, nokori, uri), mise: miseru(iki, nokori, han) }];
   }));
   const jun = Object.keys(HARAI), gyo = [...sumi, ...mada].sort((a, b) => (a.kara < b.kara ? -1 : a.kara > b.kara ? 1 : jun.indexOf(a.kata) - jun.indexOf(b.kata)));
   const haitta = wa(sumi.map((r) => r.yen)), tesu = wa(sumi.map((r) => r.tesu)), nokori = wa(mada.map((r) => r.uri)), uri = haitta + tesu + nokori;
