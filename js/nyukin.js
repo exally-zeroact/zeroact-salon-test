@@ -157,6 +157,10 @@ function miseru(iki, nokori, { kata, kara, made }) {
   const l = aite.filter(kasanaru);
   return { kara, made, kasanari: !l.length ? null : nokori.some(([d]) => l.some((r) => naka(r, d))) ? 'mo' : 'nozoku' };
 }
+// 入金を打つ時に渡す期間（定め＝docs/gekkei-d2c0.md）。見せる期間と同じ。ただし終わりが見ている月から外れる時は元の終わり＝打った行が隣の月の表へ移らない
+const utsuKikan = (mise, made, tsuki) => ({ kara: mise.kara, made: mise.made.slice(0, 7) === tsuki ? mise.made : made });
+// 手数料の引き算。両方が1〜99,999,999の整数の時だけ（負＝入った額の方が多い）。ほかは null
+export const nyukinTesu = (uri, yen) => (int(uri, 1, NMAX) && int(yen, 1, NMAX) ? uri - yen : null);
 // 入金の表（定め＝docs/gekkei-d1b2a.md）。読むだけ。済み＝終わりの日がその月の生きた記録、まだ＝今の設定の期間ごとの升のまだの和
 export function nyukinHyou(st, tsuki, today) {
   if (typeof tsuki !== 'string' || !/^\d{4}-\d\d$/.test(tsuki) || !isDate(tsuki + '-01') || !isDate(today)) return ng(TOKEI);
@@ -167,11 +171,11 @@ export function nyukinHyou(st, tsuki, today) {
   // 済みの行の、合わない分（負の升）が出ている月（定め＝docs/gekkei-d2b2.md）
   const deru = (d, k) => { const m = d.slice(0, 7); return nyukinKikan(s.matome ? s.card : s[k], m).at(-1)[1] >= d ? m : addDays(tsukiZ(m), 1).slice(0, 7); };
   const doko = (wake) => [...new Set(wake.filter(([d, k]) => masu.get(kagi(d, k)) < 0).map(([d, k]) => deru(d, k)))].sort();
-  const sumi = iki.filter((r) => r.made.slice(0, 7) === tsuki).map(({ id, kata, kara, made, uri, yen, date, wake }) => ({ id, kata, kara, made, uri, tesu: uri - yen, yen, date, ichibu: false, uteru: false, naze: [], aite: [], doko: doko(wake) }));
+  const sumi = iki.filter((r) => r.made.slice(0, 7) === tsuki).map(({ id, kata, kara, made, uri, yen, date, wake }) => ({ id, kata, kara, made, uri, tesu: uri - yen, yen, date, ichibu: false, uteru: false, naze: [], aite: [], doko: doko(wake), utsu: null }));
   const mada = (s.matome ? [['cardqr', s.card]] : [['card', s.card], ['qr', s.qr]]).flatMap(([kata, kime]) => nyukinKikan(kime, tsuki).flatMap(([kara, made]) => {
     const han = { kata, kara, made }, nokori = hanni(masu, han); if (!nokori.length) return []; // ＋と−で和が0の行は出す
-    const uri = wa(nokori.map((v) => v[2])), ichibu = iki.some((r) => r.wake.some(([d, k]) => HARAI[kata].includes(k) && naka(han, d)));
-    return [{ id: null, ...han, uri, tesu: null, yen: null, date: null, ichibu, uteru: made < today && uri >= 1, ...annai(iki, nokori, uri), mise: miseru(iki, nokori, han), doko: [] }];
+    const uri = wa(nokori.map((v) => v[2])), ichibu = iki.some((r) => r.wake.some(([d, k]) => HARAI[kata].includes(k) && naka(han, d))), mise = miseru(iki, nokori, han);
+    return [{ id: null, ...han, uri, tesu: null, yen: null, date: null, ichibu, uteru: made < today && uri >= 1, ...annai(iki, nokori, uri), mise, doko: [], utsu: utsuKikan(mise, made, tsuki) }];
   }));
   const jun = Object.keys(HARAI), gyo = [...sumi, ...mada].sort((a, b) => (a.kara < b.kara ? -1 : a.kara > b.kara ? 1 : jun.indexOf(a.kata) - jun.indexOf(b.kata)));
   const haitta = wa(sumi.map((r) => r.yen)), tesu = wa(sumi.map((r) => r.tesu)), nokori = wa(mada.map((r) => r.uri)), uri = haitta + tesu + nokori;
