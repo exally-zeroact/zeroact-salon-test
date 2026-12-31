@@ -111,6 +111,15 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: 箱と道具の版が同じか
         run: node -e "const v=require('playwright/package.json').version;if(v!=='1.62.1'){console.error('箱は 1.62.1・道具は '+v);process.exit(1)}"
+      # css の1番目の書体。箱に無いと数字が別の書体になり、絵も幅も本物と違う（12-31 司さん「数字だけフォントおかしくない？」）。版と指紋を決め打ち
+      - name: 画面の書体 Noto Sans JP を入れる
+        shell: bash
+        run: |
+          d=/usr/share/fonts/truetype/noto-sans-jp; mkdir -p $d
+          curl -sSfL --retry 5 --retry-all-errors --max-time 60 -o $d/NotoSansJP.ttf 'https://raw.githubusercontent.com/google/fonts/66a36c8c94b1a5d992ee4e7f392fccfe4945767c/ofl/notosansjp/NotoSansJP%5Bwght%5D.ttf'
+          echo "c2f3b4d463500a2ddcd3849cded1fceeb9fd6d1c32e6cbecd568453ba50fc68f  $d/NotoSansJP.ttf" | sha256sum -c -
+          fc-cache -f
+          for w in 400 700; do m=$(fc-match -f '%{file}' "Noto Sans JP:weight=$([ $w = 400 ] && echo 80 || echo 200)"); echo "$w $m"; [ "$m" = "$d/NotoSansJP.ttf" ]; done
       - name: 画面の通し
         run: node scripts/e2e.mjs ${{ matrix.kind }} shots
         env:
