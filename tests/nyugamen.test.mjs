@@ -15,7 +15,7 @@ const miru = (st, m = '2027-03', today = KYOU) => {
   const mae = JSON.stringify(st), esc = (s) => String(s), html = makeNyugamen({ S: () => st, today: () => today, esc, yen: (v) => (v < 0 ? '−' : '') + '¥' + Math.abs(v).toLocaleString('ja-JP'), btn: (j, a, o) => `<button data-a="${a}" data-m="${o.m}">${j}</button>`, top: (a, b, c) => `<div class="${c}"><h2>${a}</h2>${b}</div>` }).view({ m });
   assert.equal(JSON.stringify(st), mae); assert.ok(!/undefined|null|NaN/.test(html), html);
   const ji = (s) => s.replace(/<small>/g, ' ').replace(/<[^>]*>/g, ''), l = (re, s = html) => [...s.matchAll(re)].map((x) => x[1]);
-  return { html, btn: [...html.matchAll(/<button([^>]*)>([^<]*)/g)].map(([, a, j]) => j + (/disabled/.test(a) ? '×' : '→' + a.match(/data-m="([^"]*)/)[1])), ue: l(/<div><p class="mut">[^<]*<\/p><b>([^<]*)/g), chigau: html.includes('集計の売上とは、期間と返金の日の数え方が違います。'), dai: l(/<h3>([^<]*)/g)[0],
+  return { html, btn: [...html.matchAll(/<button([^>]*)>([^<]*)/g)].map(([, a, j]) => j + (/disabled/.test(a) ? '×' : '→' + a.match(/data-m="([^"]*)/)[1])), ue: l(/<div><p class="mut">[^<]*<\/p><b>([^<]*)/g), chigau: ji(html).includes('集計の売上とは、期間と返金の日の数え方が違います。'), dai: l(/<h3>([^<]*)/g)[0],
     gyo: l(/<tr role="row">(.*?)<\/tr>/g).slice(1).map((r) => l(/<t[hd][^>]*>(.*?)<\/t[hd]>/g, r).map(ji).join(' | ')), err: l(/<p class="err">([^<]*)/g)[0] };
 };
 const e27 = () => ire(ire(uru([['2027-03-10', 'card', 566500], ['2027-03-11', 'qr', 333300], ['2027-03-20', 'card', 730800], ['2027-03-21', 'qr', 365000]]), 'n1', 'card', '2027-03-01', '2027-03-15', 566500, 549505, '2027-03-31'), 'n2', 'qr', '2027-03-01', '2027-03-15', 333300, 326634, '2027-03-31');
