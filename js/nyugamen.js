@@ -61,7 +61,7 @@ export function makeNyugamen(x) {
     document.getElementById('nkhyou').innerHTML = hyou(x.R());
     let atari = true;
     if (!P.owari) {
-      const mae = P.d.uri; atari = hanji(P, ima(), (Array.isArray(x.S().nyukin) ? x.S().nyukin : []).map((r) => r.id), nokori(P));
+      const mae = P.d.uri; atari = hanji(P, ima(), Array.isArray(x.S().nyukin) ? x.S().nyukin : [], nokori(P));
       if (P.owari) c.outerHTML = kado();
       else { awaseru(P, mae); utta(); }
       if (atari) x.tomeru(MACHI);
