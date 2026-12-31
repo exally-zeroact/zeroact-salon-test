@@ -373,4 +373,30 @@ t('打5 乱数300組：打てる行の額＝渡す期間のまだの和。打つ
   }
   console.log('  打つ ' + JSON.stringify({ uteta, hazure, tsukigoe })); assert.ok(uteta > 400 && hazure > 50, '通っていない場合が在る');
 });
-console.log(`入金 ${n}/${all}`); if (n !== 42 || all !== 42) process.exitCode = 1;
+// 後の月の表に出る分（定め＝docs/gekkei-d2g.md の期待値1〜10）。A＝[下の行, 表の売上]
+const AT = (l) => l.reduce((s, [d, k, yen], i) => uru(s, 'g' + i, d, { [k]: yen }), base()), A = (st, m, today = '2027-05-20') => { const r = HY(st, m, today); return [r.ato, r.uri]; };
+const DO = () => SE(AT([['2027-03-29', 'card', 80000], ['2027-03-30', 'card', 100000]]), false, 'w6', '1'), UTSU = (st, id, kara, made, uri, o) => run(st, 'nyukinIre', { id, kata: 'card', kara, made, uri, yen: uri, date: '2027-04-05', mita: uri, today: '2027-04-05', ...o });
+const S4 = [['2027-04', 180000]], M3 = '2027-03', M4 = '2027-04';
+t('後の月に出る分 1〜4・10 毎週土曜の月またぎ', () => {
+  const st = DO(); assert.deepEqual(A(st, M3, '2027-03-31'), [S4, 0]); assert.deepEqual([A(st, M3, '2027-04-05'), A(st, M4, '2027-04-05')], [[S4, 0], [[], 180000]]); assert.deepEqual(GY(HY(st, M4, '2027-04-05')), ['card 03-28〜04-03 180000 まだ打']);
+  const s2 = uru(st, 'x', '2027-04-02', { card: 5000 }); assert.deepEqual([A(s2, M3), A(s2, M4)], [[S4, 0], [[], 185000]]);
+  const s3 = UTSU(st, 'n1', '2027-03-28', '2027-04-03', 180000); assert.deepEqual([A(s3, M3), A(s3, M4)], [[S4, 0], [[], 180000]]); const y = run(s3, 'nyukinYame', { id: 'n1' }); assert.deepEqual([A(y, M3), A(y, M4)], [[S4, 0], [[], 180000]]);
+  const s4 = UTSU(st, 'n1', '2027-03-28', '2027-03-31', 180000); assert.deepEqual([A(s4, M3), A(s4, M4)], [[[], 180000], [[], 0]]);
+  const s10 = UTSU(st, 'n1', '2027-03-28', '2027-03-31', 190000, { mita: 180000, mitometa: [YORI('¥190,000', '¥180,000')] }); assert.deepEqual([A(s10, M3), A(s10, M4)], [[[], 190000], [[], -10000]]);
+});
+t('後の月に出る分 5〜8 締め日・年またぎ・返金・長い期間', () => {
+  const l = [['2027-03-29', 'card', 80000], ['2027-03-30', 'card', 100000], ['2027-03-29', 'qr', 7000]], G = (...s) => A(SE(AT(l), ...s), M3)[0], H4 = [['2027-04', 100000]];
+  assert.deepEqual([A(AT(l), M3)[0], G(false, '1'), G(false, '2'), G(false, 'w6', '1'), G(true, 'w6')], [[], [], [], S4, [['2027-04', 187000]]]);
+  assert.deepEqual(A(SE(AT([['2027-03-31', 'card', 10000]]), false, 'a3'), M3), [[['2027-04', 10000]], 0]); assert.deepEqual(A(SE(AT([['2027-12-31', 'card', 10000]]), false, 'a3'), '2027-12', '2027-12-31'), [[['2028-01', 10000]], 0]);
+  const st = SE(AT([['2027-03-30', 'card', 100000]]), false, 'w6'); assert.deepEqual(A(kaesu(st, 'g0', '2027-03-30', 100000), M3), [[], 0]); const h = kaesu(st, 'g0', '2027-04-01', 100000); assert.deepEqual([A(h, M3), A(h, M4)], [[H4, 0], [[], 0]]);
+  const n = run(SE(AT([['2027-03-20', 'card', 50000], ['2027-04-10', 'card', 7000]]), false, '1'), 'nyukinIre', { id: 'n1', kata: 'card', kara: '2027-03-16', made: '2027-04-15', uri: 57000, yen: 57000, date: '2027-04-20', mita: 57000, today: '2027-04-20' }); assert.deepEqual([A(n, M3), A(n, M4)], [[[['2027-04', 50000]], 0], [[], 57000]]);
+  // カードとQRを足してから1円以上かを見る
+  const f = UTSU(SE(AT([['2027-03-29', 'card', 80000], ['2027-03-30', 'qr', 10000]]), false, 'w6'), 'n1', '2027-03-28', '2027-03-31', 90000, { mita: 80000, mitometa: [YORI('¥90,000', '¥80,000')] }); assert.deepEqual([A(f, M3)[0], A(f, M4)[1]], [[], 0]);
+});
+t('後の月に出る分 9 会計から直に数えた額と合う（12通り×12通り×2）', () => {
+  const hi = Array.from({ length: 61 }, (_, i) => addDays('2027-03-01', i)), st = AT(hi.flatMap((d, i) => [[d, 'card', 1000 + i * 7], [d, 'qr', 500 + i * 3]])), wa = (f) => st.sales.filter((s) => s.date.startsWith(f)).reduce((x, s) => x + s.pays.card + s.pays.qr, 0); let deta = 0;
+  for (const matome of [false, true]) for (const c of KIME) for (const q of KIME) { const s = { ...st, shop: { ...st.shop, nyukin: { matome, card: c, qr: q } } }, [a3, u3] = A(s, M3), [a4, u4] = A(s, M4), W = (l) => l.reduce((x, v) => x + v[1], 0);
+    assert.equal(u3 + W(a3), wa(M3), `${matome} ${c} ${q} 3月`); assert.equal(u3 + u4 + W(a4), wa('2027'), `${matome} ${c} ${q} 全部`); if (a3.length) deta++; }
+  assert.ok(deta > 150, 'deta ' + deta);
+});
+console.log(`入金 ${n}/${all}`); if (n !== 45 || all !== 45) process.exitCode = 1;

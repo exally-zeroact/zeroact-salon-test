@@ -163,4 +163,14 @@ t('6 月の送りの端と、月の字の読み方', () => {
   assert.deepEqual(miru(base(), '2027-04').btn, ['‹→2027-03', '2027年4月×', '›×']); assert.deepEqual(miru(base(), '2000-01').btn, ['‹×', '2000年1月→2027-04', '›→2000-02']);
   for (const v of [undefined, '', '2027', '2027-03-05', '2027-05', '2027-13', '1999-12', '<b>']) assert.equal(nyukinTsuki(v, KYOU), '2027-04', String(v)); assert.equal(nyukinTsuki('2027-03', KYOU), '2027-03');
 });
+// 表の下の「後の月の表に出る分」（定め＝docs/gekkei-d2g.md）
+const ATO = (st, m, today) => { const h = miru(st, m, today).html, i = h.indexOf('<div class="nkat">'); return i < 0 ? [] : [h.slice(0, i).endsWith('</table>') ? '表の下' : h.slice(0, i).replace(/<[^>]*>/g, '').endsWith(NASHI) ? '字の下' : '違う所', ...[...h.slice(i).matchAll(/<div><span class="mut">([^<]*)<\/span><span class="nkay">([^<]*)<\/span><\/div>/g)].map((x) => x[1] + ' ' + x[2]), (h.match(/class="nkat"/g)).length]; };
+t('d2g 後の月の表に出る分：表の下か断りの字の下に1行。0なら出ない・年が違えば年つき・月ごとに並ぶ', () => {
+  const D1 = [['2027-03-29', 'card', 80000], ['2027-03-30', 'card', 100000]], st = settei(uru(D1), false, 'w6', '1');
+  assert.deepEqual([ATO(st, '2027-03', '2027-03-31'), ATO(st, '2027-03', '2027-04-05'), ATO(st, '2027-04', '2027-04-05'), ATO(uru(D1))], [['字の下', '4月の表に出る分 ¥180,000', 1], ['字の下', '4月の表に出る分 ¥180,000', 1], [], []]);
+  assert.deepEqual(ATO(settei(uru([['2027-03-10', 'card', 5000], ...D1]), false, 'w6', '1')), ['表の下', '4月の表に出る分 ¥180,000', 1]);
+  assert.deepEqual(ATO(settei(uru([['2027-12-31', 'card', 10000]]), false, 'a3', '1'), '2027-12', '2027-12-31'), ['字の下', '2028年1月の表に出る分 ¥10,000', 1]);
+  const n = ire(settei(uru([...D1, ['2027-03-20', 'qr', 7000]]), false, 'w6', '1'), 'n1', 'qr', '2027-03-16', '2027-05-31', 7000, 6900, '2027-06-01', { today: '2027-06-01' });
+  assert.deepEqual(ATO(n, '2027-03', '2027-06-01'), ['字の下', '4月の表に出る分 ¥180,000', '5月の表に出る分 ¥7,000', 1]);
+});
 console.log(`入金の画面 ${n}/${all}`); if (n !== all || !all) process.exitCode = 1;

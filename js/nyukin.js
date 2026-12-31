@@ -181,6 +181,10 @@ export function nyukinHyou(st, tsuki, today) {
   }));
   const jun = Object.keys(HARAI), gyo = [...sumi, ...mada].sort((a, b) => (a.kara < b.kara ? -1 : a.kara > b.kara ? 1 : jun.indexOf(a.kata) - jun.indexOf(b.kata)));
   const haitta = wa(sumi.map((r) => r.yen)), tesu = wa(sumi.map((r) => r.tesu)), nokori = wa(mada.map((r) => r.uri)), uri = haitta + tesu + nokori;
+  // この月の日の額のうち、後の月の表に出る分 [[月, 円]…]（定め＝docs/gekkei-d2g.md）。まだ＝期間の終わりの月・済み＝記録の終わりの月。合計には入れない
+  const ato = new Map(), okuri = (d, m, yen) => { if (d.slice(0, 7) === tsuki && m > tsuki) tasu(ato, m, yen); };
+  for (const [g, yen] of masu) { const [d, k] = hodoku(g); okuri(d, deru(d, k), yen); }
+  for (const r of iki) for (const [d, , yen] of r.wake) okuri(d, r.made.slice(0, 7), yen);
   const t = tsukiMatome(st, tsuki + '-01', tsukiZ(tsuki));
-  return { ok: true, uri, tesu, haitta, mada: nokori, chigau: !t.ok || !t.kata || t.kata.card.yen + t.kata.qr.yen !== uri, gyo };
+  return { ok: true, uri, tesu, haitta, mada: nokori, chigau: !t.ok || !t.kata || t.kata.card.yen + t.kata.qr.yen !== uri, gyo, ato: [...ato].filter((v) => v[1] >= 1).sort() };
 }
