@@ -329,7 +329,7 @@ const A = {
   open: (x) => { const b = S.bookings.find((y) => y.id === x.id); if (!b) return toast('この予約は見つかりません。'); if (dirty()) { P.leave = true; return draw(true); } open({ k: 'bk', d: { ...b, kind: b.kind, title: b.title ?? '', q: '', mode: 'find' } }); },
   stat: (x) => stat(x.id, x.v, x.v === 'kita' ? '来店にしました' : '来なかったにしました'),
   close: () => { if (dirty() && P.k !== 'reset') leave(); else shut(); }, drop: () => shut(), stay: () => { P.leave = false; if (['hjyame', 'nyuuchi'].includes(P.k)) tomeru(800); draw(true); },
-  set: (x) => { const d = P.d; let v = x.v; if (x.f === 'shimei') v = !!v; d[x.f] = v; if (x.f === 'menuId') d.len = S.menus.find((m) => m.id === v)?.min || d.len; if (x.f === 'kind') d.len = v === 'block' ? 60 : S.menus.find((m) => m.id === d.menuId)?.min ?? null; if (P.k === 'shift' && x.f === 'staffId') Object.assign(d, shiftOf(d.date, v)); clr(); draw(true); },
+  set: (x) => { const d = P.d; let v = x.v; if (x.f === 'shimei') v = !!v; d[x.f] = v; if (x.f === 'menuId') d.len = S.menus.find((m) => m.id === v)?.min || d.len; if (x.f === 'kind') d.len = v === 'block' ? 60 : S.menus.find((m) => m.id === d.menuId)?.min ?? null; if (P.k === 'shift' && x.f === 'staffId') Object.assign(d, shiftOf(d.date, v)); clr(); if (P.k === 'nyuuchi') nk.utta(x.f); else draw(true); },
   tog: (x) => { const a = P.d[x.f]; P.d[x.f] = a.includes(x.v) ? a.filter((y) => y !== x.v) : [...a, x.v]; clr(); draw(true); },
   flip: (x) => { P.d[x.f] = !P.d[x.f]; clr(); draw(true); }, len: (x) => { const n = (P.d.len ?? 0) + +x.v; if (n >= STEP && n <= 720) P.d.len = n; clr(); draw(true); },
   cmode: (x) => { P.d.mode = x.v; P.d.custId = null; if (x.v === 'new' && P.d.q && !P.d.nname) P.d[telKey(P.d.q).length > 5 ? 'ntel' : 'nname'] = P.d.q; clr(); draw(true); $(x.v === 'new' ? '#f-nname' : '#f-q')?.focus(); },
@@ -381,7 +381,7 @@ app.addEventListener('input', (e) => {
   if (P.k === 'kshin') return reji.utta(t.dataset.f, t.value);
   const v = t.dataset.n ? +t.value : t.dataset.kane !== undefined ? raku(t.value) : t.value; if (P.d[t.dataset.f] === v) return;
   P.d[t.dataset.f] = v; clr(); document.querySelectorAll('.pf .err, .pf [data-a=force]').forEach((e) => e.remove()); // 古い断りの釦で、知らせずに入れない（定め＝docs/soredemo.md）
-  if (P.k === 'knao') reji.nao(); else if (P.k === 'khen') reji.hen(); else if (P.k === 'tsukai') ds.utta(t.dataset.f); else if (P.k === 'bk' && t.dataset.f === 'date') bkHi(); else if (P.k === 'nyuuchi') nk.utta();
+  if (P.k === 'knao') reji.nao(); else if (P.k === 'khen') reji.hen(); else if (P.k === 'tsukai') ds.utta(t.dataset.f); else if (P.k === 'bk' && t.dataset.f === 'date') bkHi(); else if (P.k === 'nyuuchi') nk.utta(t.dataset.f);
   if (t.dataset.f === 'q') $('#res').innerHTML = resHtml(); // 打っている途中の字を消さないよう、結果だけ描き直す
 });
 app.addEventListener('change', (e) => { const t = e.target; if (P && t.tagName === 'SELECT') draw(true); });

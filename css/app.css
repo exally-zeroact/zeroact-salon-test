@@ -201,10 +201,10 @@ html.ren{scroll-padding-top:60px}@media(min-width:900px){html.ren nav{top:52px;h
 /* 1行目に「カード・QR決済」「11月30日〜12月31日」「12月31日まで」が並ぶには約410の中身が要る＝479以下は期間を下の行へ */
 @media(max-width:479px){.nkh tbody tr{grid-template-columns:minmax(0,1fr) auto}.nkh .nkk{grid-row:2;grid-column:1/-1}.nkh .nks{grid-column:2}}
 /* 入金を打つカード（絵27・定め＝docs/gekkei-d2c1a.md）。狭い画面は下に固定のナビの分も空けて送る */
-.nks .b{touch-action:manipulation}#nyu{margin-top:18px;scroll-margin:14px}#nyu button{touch-action:manipulation}.nyh{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 12px;margin-bottom:10px}.nyh h3{font-size:16px}
+.nks .b{touch-action:manipulation}#nyu{margin-top:18px;scroll-margin:14px}#nyu button{touch-action:manipulation}.nyh{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 12px;margin-bottom:10px}.nyh h3{font-size:16px}.nya{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.nyk{margin-bottom:12px}#nyu .sg{display:flex;flex-wrap:wrap}#nyu .sg .b{flex:1 1 auto;padding:0 12px;white-space:nowrap}
 .nyr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px}#nyu .kane{text-align:left}#nyu #f-uri,.nyt{background:var(--soft)}.nyt{display:flex;align-items:center}
 #nyu .pf{padding:14px 0 0;border:0;align-items:center;scroll-margin:14px}.nyas{display:grid;gap:10px}
-@media(min-width:1024px){.nyr{grid-template-columns:repeat(4,minmax(0,1fr))}}@media(max-width:439px){.nyr{grid-template-columns:minmax(0,1fr)}}
+.nyk>:first-child{grid-column:1/-1}@media(min-width:1024px){.nyr{grid-template-columns:repeat(4,minmax(0,1fr))}.nyk>:first-child{grid-column:span 2}}@media(max-width:439px){.nyr{grid-template-columns:minmax(0,1fr)}}
 @media(min-width:900px){#nyu .pf{grid-template-columns:minmax(0,1fr) auto auto}#nyu .pf>.err,#nyu .pf>.nyas{grid-column:1/-1}.nyas{grid-template-columns:minmax(0,1fr) auto;align-items:center}#nyu .b.big{width:auto;padding:0 28px}}
 @media(max-width:899px){#nyu,#nyu .pf{scroll-margin-bottom:calc(72px + env(safe-area-inset-bottom))}}
 @media(min-width:360px) and (max-width:389px),(min-width:900px) and (max-width:1023px){.nku b{font-size:20px}}/* 22px の「¥108,999,999」は約148。この幅の1つ分は約141 */
