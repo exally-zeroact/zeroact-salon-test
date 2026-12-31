@@ -865,6 +865,24 @@ try {
     await oku([[[0, 100]], [[1, 200]], 'x', [[1, 300]], [[2, 400]], [[0, 500]], [[0, 5], [1, 6], [2, 7]]], { na: '長い名前のお客さま'.repeat(3) + '三文字', hito: '長い名前の担当者さん'.repeat(2), hinmoku: 'トリートメント付き長い名前' }); await naoru(); is(N + '6件とも出る', await p.locator('#kn-hen-ato .hen').count() === 6); is(N + '額は1行のまま', await p.locator('#kn-hen-ato .hen b').evaluateAll((l) => l.length === 6 && l.every((b) => b.children.length && b.textContent.trim() === [...b.children].map((s) => s.textContent).join(' ') && [...b.children].every((s) => s.getBoundingClientRect().height < 30)))); await hami('長い入口'); await p.locator(KESU).click(); await mado(); await hami('長い');
     await c.close();
   };
+  const hyoiro = async (w, h) => { // 予約の表の字と色（灰色＝会計済み・時間が過ぎただけでは灰色にしない）
+    const [p, c] = await mk(w, h), N = '予約の表 ' + w + ' ', K = 'salon-touch-1', onaji = (n, a, b) => is(N + n, JSON.stringify(a) === JSON.stringify(b) && a.length > 0, JSON.stringify(a) + ' ／ ' + JSON.stringify(b)), HI = '2027-03-17';
+    const hyo = () => p.evaluate(() => { const l = [...document.querySelectorAll('.ev')], id = (f) => l.filter(f).map((e) => e.dataset.id).sort(), ji = (e) => [...e.querySelectorAll('b small')].map((x) => x.textContent).join(); return { hai: id((e) => e.classList.contains('done')), sumi: id((e) => ji(e) === '済'), chu: id((e) => ji(e) === '施術中'), ta: id((e) => !['', '済', '施術中'].includes(ji(e))) }; });
+    const mise = async (d) => { const s = await st(p), l = s.bookings.filter((b) => b.date === d && b.kind === 'cust' && ['yoyaku', 'kita'].includes(b.status)), pd = (b) => s.sales.some((x) => x.bookingId === b.id); return { s, sumi: l.filter(pd).map((b) => b.id).sort(), chu: l.filter((b) => b.status === 'kita' && !pd(b)).map((b) => b.id).sort() }; };
+    const iku = async (h2, q) => { await p.goto(url + h2); await p.locator(q).first().waitFor(); };
+    await iku('#cal/day/' + HI, '.ev'); const m0 = await mise(HI), h0 = await hyo();
+    onaji('灰色は会計済みだけ', h0.hai, m0.sumi); onaji('済の字', h0.sumi, m0.sumi); onaji('施術中の字', h0.chu, m0.chu); is(N + 'ほかの字は無い', !h0.ta.length, h0.ta.join());
+    is(N + '説明の字', new RegExp((w < 900 ? '^(?![^]*指＝)[^]*' : '指＝指名[^]*') + '薄い所＝薬を置いて待つ時間[^]*灰色＝会計済み').test(await p.locator('.leg').innerText()), await p.locator('.leg').innerText()); { const o = await p.evaluate(look); is(N + '1日・はみ出し', !o.length, o.join(' ／ ')); } if (shots) await p.screenshot({ path: shots + '/hyoiro-' + w + '-1nichi.png' });
+    // 会計だけ消す＝会計を忘れた予約。今日の分は施術中、前の日の分は色だけ残る
+    const mae = m0.s.bookings.filter((b) => b.date < HI && b.status === 'kita' && m0.s.sales.some((x) => x.bookingId === b.id)).sort((a, b) => (a.date < b.date ? 1 : -1))[0], ima = m0.sumi[0];
+    await p.evaluate(([K, l]) => { const s = JSON.parse(localStorage.getItem(K)); s.sales = s.sales.filter((x) => !l.includes(x.bookingId)); localStorage.setItem(K, JSON.stringify(s)); }, [K, [mae.id, ima]]); await p.reload(); await p.locator('.ev').first().waitFor();
+    const h1 = await hyo(); is(N + '会計を忘れた予約は灰色にしない', !h1.hai.includes(ima) && h1.chu.includes(ima) && h1.hai.length === h0.hai.length - 1, JSON.stringify(h1));
+    await iku('#cal/day/' + mae.date, '.ev[data-id="' + mae.id + '"]'); const h2 = await hyo(), m2 = await mise(mae.date); is(N + '前の日の会計を忘れた予約', !h2.hai.includes(mae.id) && !h2.sumi.includes(mae.id) && !h2.chu.length && JSON.stringify(h2.hai) === JSON.stringify(m2.sumi), JSON.stringify(h2));
+    await iku('#cal/month/' + HI, '.mon .day.cl'); const g = await p.evaluate(() => ({ e: [...document.querySelectorAll('.mon .e')].filter((e) => !/^ほか/.test(e.textContent)).map((e) => [e.classList.contains('done') ? 'done' : 'iro', e.querySelector('.mk')?.textContent ?? '無', !!e.querySelector('.mk')?.offsetParent]), cl: [...document.querySelectorAll('.mon .day.cl .n')].map((e) => e.innerText.split(/\s+/).at(-1)), leg: [...document.querySelectorAll('.leg')].filter((e) => e.offsetParent).map((e) => e.innerText.trim()).join() }));
+    is(N + '月の印', g.e.length > 20 && g.e.every(([, m, v]) => ['L', 'H', '電', '店'].includes(m) && v === (w >= 1200)) && g.e.some(([k]) => k === 'done') && g.e.some(([k]) => k === 'iro'), JSON.stringify(g.e.slice(0, 6)));
+    is(N + '月の定休日', g.cl.length > 0 && g.cl.every((x) => x === (w < 900 ? '休' : '定休日')), g.cl.join()); is(N + '月の説明', g.leg === (w < 900 ? '' : '灰色＝会計済み'), g.leg);
+    { const o = await p.evaluate(look); is(N + '月・はみ出し', !o.length, o.join(' ／ ')); } if (shots) await p.screenshot({ path: shots + '/hyoiro-' + w + '-tsuki.png' }); await c.close();
+  };
   const zumi = async (w, h) => { // 直す窓の「日締めが済んでいます」（定め＝docs/regi-4c1.md）
     const [p, c] = await mk(w, h), OKI = 'salon-touch-1', N = '日締めの知らせ ' + w + ' ', Z = p.locator('#kn-shime'), ji = async (q) => (await p.locator(q).innerText()).replace(/\s+/g, ' ').trim(), pay = (k) => p.locator('[data-a=knpay][data-v=' + k + ']').click(), matsu = () => p.waitForTimeout(850), deru = () => Z.isVisible();
     const JI = (d) => 'この会計は、' + d + '日締めが済んでいます。打ち間違いを直す時だけ、このまま進んでください。今お金を受け取った時は新しい会計で、返した時は返金で入れてください。', hami = async (n) => { const o = await p.evaluate(look); is(N + n + '・はみ出し', !o.length, o.join(' ／ ')); if (shots) await p.screenshot({ path: shots + '/zumi-' + w + '-' + n + '.png' }); };
@@ -2084,6 +2102,7 @@ try {
     ...kumi('dashi2', ...habaE([[280, 653], [320, 568], [390, 844], [440, 956], [568, 320], [820, 1180], [1100, 820], [1366, 1000]], dsE), ...habaE(FU2, dsA), ...habaE(FU2, dsB)),
     ...kumi('wake', ...[[280, 653], [375, 667], [390, 844], [820, 1180], [1366, 1000]].map((v) => () => wake(...v))),
     ...kumi('nashi', ...[[280, 653], [375, 667], [1366, 1000]].map((v) => () => nashi(...v))),
+    ...kumi('hyoiro', ...[[280, 653], [390, 844], [568, 320], [900, 1000], [1024, 768], [1366, 1000]].filter(([w]) => !process.env.HABA || process.env.HABA === String(w)).map((v) => () => hyoiro(...v))),
     ...kumi('zumi', ...[[280, 653], [390, 844], [568, 320], [1366, 1000]].filter(([w]) => !process.env.HABA || process.env.HABA === String(w)).map((v) => () => zumi(...v))),
     ...kumi('kai1', ...[[280, 653], [390, 844]].map((v) => () => kai(...v))),
     ...kumi('kai2', ...[[820, 1180], [1366, 1000]].map((v) => () => kai(...v))),
