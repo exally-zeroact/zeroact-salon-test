@@ -185,7 +185,7 @@ const yasumi = () => { const { staffId, date } = P.d; return staffId && isDate(d
 const bkHi = () => { $('#yasumi').textContent = yasumi(); const f = $('.pf'), e = document.createElement('div'); e.innerHTML = ashi(PN.bk()[2]); if (e.innerHTML !== f.innerHTML) f.innerHTML = e.innerHTML; };
 const resHtml = () => { const kai = P.k === 'kkyaku'; if (!norm(P.d.q) && !telKey(P.d.q)) return ''; const l = find(P.d.q); return l.slice(0, 6).map((c, i) => `<button type="button" class="row ${i ? '' : 'f'}" data-a="${kai ? 'kerabu' : 'cpick'}" data-v="${c.id}"><div class="g"><b>${esc(c.name)} 様</b><p>${esc(c.yomi)}　${esc(c.tel)}</p></div></button>`).join('') + (l.length > 6 ? `<p class="mut" style="padding:8px 0">ほか${l.length - 6}人。もう少し打つと絞れます。</p>` : '') || `<p class="mut" style="padding:10px 0">見つかりません。${kai ? '名前なしのまま会計できます。' : '「新しいお客さま」から足せます。'}</p>`; };
 PN.cust = () => [P.isNew ? 'お客さまを足す' : 'お客さまを直す', inp('name', 'お名前', 'maxlength="40"') + inp('yomi', 'よみ（ひらがな）', 'maxlength="40"') + inp('tel', '電話', 'type="tel" inputmode="tel" maxlength="20"') + area('note', '注意すること') + area('memo', '好み・メモ'), (P.isNew ? '' : btn(P.ask2 ? '本当に消す' : 'このお客さまを消す', 'cdel', {}, 'red')) + btn('保存する', 'save', {}, 'k big')];
-const kane = (f, l) => `<input class="ip kane" data-f="${f}" data-kane id="f-${f}" value="${esc(kaneji(P.d[f]))}" inputmode="numeric" maxlength="10" aria-label="${l}" autocomplete="off" placeholder="¥">`;
+const kane = (f, l, n = 10, ph = '¥') => `<input class="ip kane" data-f="${f}" data-kane id="f-${f}" value="${esc(kaneji(P.d[f]))}" inputmode="numeric" maxlength="${n}" aria-label="${l}" autocomplete="off" placeholder="${ph}">`;
 const nm = (f, u, l) => `<div class="un"><input class="ip" data-f="${f}" id="f-${f}" value="${esc(P.d[f])}" inputmode="numeric" maxlength="7" aria-label="${l}" autocomplete="off"><span>${u}</span></div>`;
 PN.menu = () => [P.isNew ? 'メニューを足す' : 'メニューを直す', inp('name', '名前', 'maxlength="40"') + `<div class="g2">${fl('値段（税込）', kane('price', '値段'))}${fl('かかる時間', nm('min', '分', 'かかる時間'))}</div>${fl('待ち時間（カラーなど・なければ空）', `<div class="g2">${nm('waitAt', '分後に', '待ちが始まるまで')}${nm('waitLen', '分間', '待ちの長さ')}</div>`)}${fl('種類', sg([['sejutsu', '施術'], ['shohin', '商品']], P.d.kbn, 'kbn'))}${swRow('line', 'LINEの予約に出す', '切ると、お店だけで使えます。')}${area('desc', 'LINEの「くわしく」に出す説明')}${P.isNew ? '' : '<p class="mut">値段を変えても、もう入っている予約は受けた時の値段のままです。</p>'}`, (P.isNew ? '' : btn(P.ask2 ? '本当に消す' : 'このメニューを消す', 'mdel', {}, 'red')) + btn('保存する', 'save', {}, 'k big')];
 const hrs = () => times(360, 1410), dows = [1, 2, 3, 4, 5, 6, 0].map((x) => [String(x), W[x]]);
@@ -208,7 +208,7 @@ const kasu = { S: () => S, P: () => P, today: () => today, now: () => now, yoko:
 const reji = makeReji(kasu), hj = makeShime(kasu), ds = makeDashiire({ ...kasu, hiraku: () => hj.hiraku() }), ug = makeUgoki({ ...kasu, hiraku: () => hj.hiraku() });
 const kamiDasu = makeOkuru({ S: () => S, today: () => clock().today, renshu: RENSHU, ikiru: () => !kowareta && !hanare(), draw: () => { const y = scrollY; draw(true); scrollTo(0, y); }, esc, btn }); // 月次集計の紙を作って渡す（定め＝docs/gekkei-b3c.md）
 const sk = makeShukei({ kami: kamiDasu, iri: (m) => (RENSHU ? '' : btn('カード・QRの入金', 'skiri', { m }, 'skiri')), S: () => S, today: () => today, esc, yen, btn, seg, top: top_, yasumi: closed, tsugi: (id) => !!nextOf({ id }) }); V.shukei = () => sk.view(R);
-const nk = makeNyugamen({ S: () => S, today: () => today, esc, yen, btn, top: top_ }); V.nyukin = () => nk.view(R);
+const nk = makeNyugamen({ ...kasu, top: top_, R: () => R, kaneji, ashi: (h) => ashi(h) }); V.nyukin = () => nk.view(R);
 V.reji = () => (R.s ? hj.view(R.s) : reji.view(R)); Object.assign(PN, reji.PN, ds.PN, hj.PN, ug.PN);
 
 /* 描く */
@@ -216,7 +216,7 @@ V.reji = () => (R.s ? hj.view(R.s) : reji.view(R)); Object.assign(PN, reji.PN, d
 const kami = (h, a4 = false) => { $('#kami').innerHTML = h && `<style>@page{${a4 ? 'size:A4;' : ''}margin:0}</style>` + (RENSHU ? `<div class="renk" aria-hidden="true">${'<b>練習</b>'.repeat(40)}</div>` : '') + h; document.body.classList.toggle('insatsu', !!h); document.body.classList.toggle('a4', !!h && a4); }; // a4＝日締めの紙（定め＝docs/regi-4d2.md）
 // 会計を直す窓を、広い画面では一覧の右に並べる（定め＝docs/regi-3b2n.md）。幅を見るのはここだけ
 const kaiId = () => ['knao', 'khen', 'khyame', 'khera'].includes(P?.k) && P.m.moto.id; // 1つの会計を開いている窓（直す・返金・返金の取り消し・選び直し）
-const hiro = matchMedia('(min-width:1100px)'), yoko = () => !!kaiId() && hiro.matches;
+const hiro = matchMedia('(min-width:1100px)'), yoko = () => !!kaiId() && hiro.matches, naka = () => yoko() || P?.k === 'nyuuchi'; // naka＝窓を頁の中に出す
 // 並べると左の列が細くなり行が折れるので、scrollY でなく会計の行の上端を画面の同じ所に残す。id の行が画面の外なら、見えている一番上の行
 const ugokasazu = (id, f) => {
   const l = () => [...document.querySelectorAll('#kn-hi [data-kid]')], ue = (e) => e.getBoundingClientRect().top, mie = l().filter((e) => ue(e) < innerHeight && e.getBoundingClientRect().bottom > 0);
@@ -226,7 +226,7 @@ const ugokasazu = (id, f) => {
 // 返金する窓を並べて出している間は左に一覧が無い（定め＝docs/regi-3d2h.md）。離れた後は、その会計の行が見える所まで送る。hiroi＝1度でも並べた
 const utsuru = (id, hiroi) => { if (!hiroi) return ugokasazu(id, draw); draw(); document.querySelector(`#kn-hi [data-kid="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' }); };
 // #reji/n の履歴はずっと manual。閉じた後に auto へ戻すと、WebKit は popstate の後に位置を戻すので頁が飛ぶ
-const rireki = () => { history.scrollRestoration = R.v === 'reji' && R.n ? 'manual' : 'auto'; };
+const rireki = () => { history.scrollRestoration = (R.v === 'reji' && R.n) || R.v === 'nyukin' ? 'manual' : 'auto'; };
 const ashi = (x) => P.leave ? `<p class="note" role="alert">まだ保存していません。</p>${btn('保存しないで閉じる', 'drop', {}, 'red')}${btn('続きを打つ', 'stay', {}, 'k big')}` : `${P.err ? `<p class="err" role="alert">${esc(P.err)}</p>` : ''}${P.force ? btn('それでも入れる', 'force', {}, 'big') : ''}${x}`; // 窓の下の釦
 let kowareta = false; // 読めない画面を出した。下ろさない＝出る道は頁の読み直しだけ（定め＝docs/yomenai-gamen.md）
 function draw(keep) {
@@ -236,11 +236,11 @@ function draw(keep) {
   const sc = keep && $('.pb')?.scrollTop, f = keep && document.activeElement?.id;
   const iru = R.v === 'nyukin' ? 'shukei' : R.v, nav = [['home', 'ホーム'], ['cal', '予約'], ['kar', 'お客さま'], ['reji', 'レジ'], ['shukei', '集計'], ['set', '設定']].map(([k, n]) => `<a href="#${k}" class="${iru === k ? 'on' : ''}" ${iru === k ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>${n}</a>`).join('');
   let pn = '';
-  const yo = yoko(); if (yo && P.k === 'khen') P.hiroi = true;
-  if (P) { const [t, b, x] = PN[P.k](); pn = `${yo ? '' : '<div class="veil" data-a="close"></div>'}<section class="pn ${P.k === 'qr' ? 'mid' : ''}" role="${yo ? 'region' : 'dialog'}" ${yo ? '' : 'aria-modal="true"'} aria-label="${esc(t)}"><div class="ph">${yo ? reji.naoAtama() : `<h2>${RENSHU ? '<span class="renm">練習中</span>' : ''}${esc(t)}</h2>`}<button type="button" class="x" data-a="close" aria-label="閉じる">×</button></div><div class="pb">${b}</div><div class="pf">${ashi(x)}</div></section>`; }
-  app.innerHTML = `${RENSHU ? `<div class="renb" ${P && !yo ? 'inert' : ''}><p><b>練習中</b>　<span>本物には入りません</span></p>${btn('練習を終わる', 'rowari')}</div>` : ''}${SEN === 'prod' ? '' : '<div class="band">テスト版　名前は作り物・入れた物はこの端末の中だけ</div>'}<div id="shell"><nav aria-label="画面"><h1>${esc(S.shop.name)}</h1>${nav}</nav><main ${yo ? 'class="yoko"' : P ? 'inert' : ''}>${V[R.v]()}${yo ? pn : ''}</main></div>${yo ? '' : pn}`;
-  kami(reji.insatsu(R)); if (R.s) hj.egaita(); document.body.style.overflow = P && !yo ? 'hidden' : '';
-  if (P) { if (keep) { $('.pb').scrollTop = sc; if (f) document.getElementById(f)?.focus({ preventScroll: yo }); } else $('.pn .x').focus({ preventScroll: true }); }
+  const yo = yoko(), na = naka(), sy = scrollY; if (yo && P.k === 'khen') P.hiroi = true;
+  if (na && !yo) pn = nk.kado(); else if (P) { const [t, b, x] = PN[P.k](); pn = `${yo ? '' : '<div class="veil" data-a="close"></div>'}<section class="pn ${P.k === 'qr' ? 'mid' : ''}" role="${yo ? 'region' : 'dialog'}" ${yo ? '' : 'aria-modal="true"'} aria-label="${esc(t)}"><div class="ph">${yo ? reji.naoAtama() : `<h2>${RENSHU ? '<span class="renm">練習中</span>' : ''}${esc(t)}</h2>`}<button type="button" class="x" data-a="close" aria-label="閉じる">×</button></div><div class="pb">${b}</div><div class="pf">${ashi(x)}</div></section>`; }
+  app.innerHTML = `${RENSHU ? `<div class="renb" ${P && !na ? 'inert' : ''}><p><b>練習中</b>　<span>本物には入りません</span></p>${btn('練習を終わる', 'rowari')}</div>` : ''}${SEN === 'prod' ? '' : '<div class="band">テスト版　名前は作り物・入れた物はこの端末の中だけ</div>'}<div id="shell"><nav aria-label="画面"><h1>${esc(S.shop.name)}</h1>${nav}</nav><main ${yo ? 'class="yoko"' : P && !na ? 'inert' : ''}>${V[R.v]()}${na ? pn : ''}</main></div>${na ? '' : pn}`;
+  kami(reji.insatsu(R)); if (R.s) hj.egaita(); document.body.style.overflow = P && !na ? 'hidden' : '';
+  if (na && !yo) { if (keep) { scrollTo(0, sy); if (f) document.getElementById(f)?.focus({ preventScroll: true }); } else nk.hirakeru(); } else if (P) { if (keep) { $('.pb').scrollTop = sc; if (f) document.getElementById(f)?.focus({ preventScroll: yo }); } else $('.pn .x').focus({ preventScroll: true }); }
 }
 const toast = (t, undo, ms = undo ? 8000 : 2600) => { $('.toast')?.remove(); const e = document.createElement('div'); e.className = 'toast'; e.setAttribute('role', 'status'); e.innerHTML = `<span>${esc(t)}</span>${undo ? '<button type="button">元に戻す</button>' : ''}`; if (undo) e.querySelector('button').onclick = () => { e.remove(); undo(); }; document.body.append(e); setTimeout(() => e.remove(), ms); };
 
@@ -285,7 +285,7 @@ addEventListener('keydown', (e) => {
 }, true);
 document.addEventListener('visibilitychange', () => { if (document.hidden) kakusu(); });
 // 「まだ保存していません。」を出す。締めを取り消す窓は1打目に戻す（［続きを打つ］の2打目で取り消さない）
-const leave = () => { P.leave = true; if (P.k === 'hjyame') P.ask2 = false; draw(true); };
+const leave = () => { P.leave = true; if (P.k === 'hjyame') P.ask2 = false; draw(true); if (P.k === 'nyuuchi') { tomeru(800); nk.miseru(); } };
 addEventListener('popstate', () => { const id = kaiId(), hiroi = P?.hiroi; if (P && !history.state?.p) { if (dirty()) { history.pushState({ p: 1 }, ''); rireki(); return leave(); } P = null; } else if (!P && history.state?.p) history.replaceState(null, ''); const { v, n, s } = R; R = parse(); if (s && R.s?.ban === s.ban) R.s.furui = s.furui; rireki(); if (id && n === R.n) utsuru(id, hiroi); else draw(); if (v !== R.v || (R.n && n !== R.n)) scrollTo(0, 0); });
 addEventListener('beforeunload', (e) => { if (!hanare() && dirty()) e.preventDefault(); });
 
@@ -328,12 +328,12 @@ const A = {
   new: (x) => { const d = isDate(x.d) ? x.d : today; let s = x.t ? +x.t : null; if (s === null) { const [a, z] = range(), n = Math.ceil(now / STEP) * STEP; s = d === today && n >= a && n < z ? n : a; } open(newBk({ date: d, start: s, staffId: x.s ?? null, custId: x.c ?? null })); },
   open: (x) => { const b = S.bookings.find((y) => y.id === x.id); if (!b) return toast('この予約は見つかりません。'); if (dirty()) { P.leave = true; return draw(true); } open({ k: 'bk', d: { ...b, kind: b.kind, title: b.title ?? '', q: '', mode: 'find' } }); },
   stat: (x) => stat(x.id, x.v, x.v === 'kita' ? '来店にしました' : '来なかったにしました'),
-  close: () => { if (dirty() && P.k !== 'reset') leave(); else shut(); }, drop: () => shut(), stay: () => { P.leave = false; if (P.k === 'hjyame') tomeru(800); draw(true); },
+  close: () => { if (dirty() && P.k !== 'reset') leave(); else shut(); }, drop: () => shut(), stay: () => { P.leave = false; if (['hjyame', 'nyuuchi'].includes(P.k)) tomeru(800); draw(true); },
   set: (x) => { const d = P.d; let v = x.v; if (x.f === 'shimei') v = !!v; d[x.f] = v; if (x.f === 'menuId') d.len = S.menus.find((m) => m.id === v)?.min || d.len; if (x.f === 'kind') d.len = v === 'block' ? 60 : S.menus.find((m) => m.id === d.menuId)?.min ?? null; if (P.k === 'shift' && x.f === 'staffId') Object.assign(d, shiftOf(d.date, v)); clr(); draw(true); },
   tog: (x) => { const a = P.d[x.f]; P.d[x.f] = a.includes(x.v) ? a.filter((y) => y !== x.v) : [...a, x.v]; clr(); draw(true); },
   flip: (x) => { P.d[x.f] = !P.d[x.f]; clr(); draw(true); }, len: (x) => { const n = (P.d.len ?? 0) + +x.v; if (n >= STEP && n <= 720) P.d.len = n; clr(); draw(true); },
   cmode: (x) => { P.d.mode = x.v; P.d.custId = null; if (x.v === 'new' && P.d.q && !P.d.nname) P.d[telKey(P.d.q).length > 5 ? 'ntel' : 'nname'] = P.d.q; clr(); draw(true); $(x.v === 'new' ? '#f-nname' : '#f-q')?.focus(); },
-  kiroku: (x) => go('reji/z/' + x.id), cpick: (x) => { P.d.custId = x.v || null; P.d.q = ''; clr(); draw(true); }, save: () => save(false), force: () => { if (P.force) save(true); },
+  kiroku: (x) => go('reji/z/' + x.id), cpick: (x) => { P.d.custId = x.v || null; P.d.q = ''; clr(); draw(true); }, save: () => (P.k === 'nyuuchi' ? nk.hozon() : save(false)), force: () => { if (P.force) save(true); },
   bcancel: () => { if (!P.ask2) { P.ask2 = true; return draw(true); } stat(P.d.id, 'torikeshi', P.d.kind === 'block' ? '予定を消しました' : '予約を取り消しました'); },
   cnew: () => open({ k: 'cust', isNew: true, d: { id: uid(), name: telKey(ui.q) ? '' : ui.q, yomi: '', tel: telKey(ui.q) ? ui.q : '', note: '', memo: '' } }), cedit: (x) => open({ k: 'cust', d: { ...S.customers.find((c) => c.id === x.id) } }),
   mnew: () => open({ k: 'menu', isNew: true, d: { id: uid(), name: '', price: '', min: '', waitAt: '', waitLen: '', line: true, desc: '', kbn: 'sejutsu' } }), menu: (x) => { const m = S.menus.find((y) => y.id === x.id); open({ k: 'menu', d: { ...m, kbn: m.kbn ?? 'sejutsu', min: m.min || '', waitAt: m.waitLen ? m.waitAt : '', waitLen: m.waitLen || '' } }); },
@@ -346,14 +346,14 @@ const A = {
   rhajime: () => { let r; try { r = store.hajimeru(today, now); } catch { return broken(); } if (!r) return toast('始められませんでした。この端末の空きを確かめてください。'); zenmen('tochuu'); location.assign('/renshu.html#home'); },
   rowaru: () => { store.suteru(); zenmen('akanai'); location.replace('/#home'); }, doreset: () => { const k = P.kaiten; try { S = store.reset(today, now, k); reji.kesu(); hj.kesu(); } catch { P.err = '戻せませんでした。'; return draw(true); } shut(); toast(k ? '開店の日の見本にしました' : '最初の見本に戻しました'); },
 };
-Object.assign(A, reji.A, hj.A, ds.A, ug.A);
+Object.assign(A, reji.A, hj.A, ds.A, ug.A, nk.A);
 const twice = (f) => { if (P.ask2) return f(); P.ask2 = true; draw(true); };
 const shiftOf = (d, s) => { const o = S.shifts[d + '|' + s], p = S.staff.find((x) => x.id === s); return { t: o ? (o.off ? 'off' : 'on') : '', s: o?.s ?? p.start, e: o?.e ?? p.end }; };
 const clr = () => { P.err = ''; P.force = false; P.mitome = []; P.sameId = null; P.ask2 = false; P.leave = false; };
 
 // 並べている間に窓の外を押した時。打ちかけなら動かずに知らせる。「もっと見る」と返す物の四角は窓が残るので除く。飾りキー付きのナビは別のタブで開くだけなので素通し
 const hanareru = (e) => {
-  if (!yoko() || e.target.closest('.pn')) return false;
+  if (!naka() || e.target.closest('.pn, #nyu')) return false;
   const a = e.target.closest('nav a'), b = e.target.closest('[data-a]');
   if (a ? e.ctrlKey || e.metaKey || e.shiftKey : !b || ['knmotto', 'hngyo'].includes(b.dataset.a)) return false;
   if (dirty()) { e.preventDefault(); leave(); return true; }
@@ -381,12 +381,12 @@ app.addEventListener('input', (e) => {
   if (P.k === 'kshin') return reji.utta(t.dataset.f, t.value);
   const v = t.dataset.n ? +t.value : t.dataset.kane !== undefined ? raku(t.value) : t.value; if (P.d[t.dataset.f] === v) return;
   P.d[t.dataset.f] = v; clr(); document.querySelectorAll('.pf .err, .pf [data-a=force]').forEach((e) => e.remove()); // 古い断りの釦で、知らせずに入れない（定め＝docs/soredemo.md）
-  if (P.k === 'knao') reji.nao(); else if (P.k === 'khen') reji.hen(); else if (P.k === 'tsukai') ds.utta(t.dataset.f); else if (P.k === 'bk' && t.dataset.f === 'date') bkHi();
+  if (P.k === 'knao') reji.nao(); else if (P.k === 'khen') reji.hen(); else if (P.k === 'tsukai') ds.utta(t.dataset.f); else if (P.k === 'bk' && t.dataset.f === 'date') bkHi(); else if (P.k === 'nyuuchi') nk.utta();
   if (t.dataset.f === 'q') $('#res').innerHTML = resHtml(); // 打っている途中の字を消さないよう、結果だけ描き直す
 });
 app.addEventListener('change', (e) => { const t = e.target; if (P && t.tagName === 'SELECT') draw(true); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && P && !e.isComposing) A.close(); });
-store.onOther(() => { if (hanare()) return; try { S = store.load(today, now); } catch { return broken(); } if (kowareta) { app.replaceChildren(); return location.reload(); } if (P?.k === 'knao') reji.nao(); if (!P && !reji.hoka() && !hj.kaeru()) draw(); else if (yoko() && P.k !== 'khen') ugokasazu(P.m.moto.id, () => reji.hidari(R.n)); });
+store.onOther(() => { if (hanare()) return; try { S = store.load(today, now); } catch { return broken(); } if (kowareta) { app.replaceChildren(); return location.reload(); } if (P?.k === 'knao') reji.nao(); if (P?.k === 'nyuuchi') return nk.koushin(); if (!P && !reji.hoka() && !hj.kaeru()) draw(); else if (yoko() && P.k !== 'khen') ugokasazu(P.m.moto.id, () => reji.hidari(R.n)); });
 hiro.addEventListener('change', () => { if (!kaiId()) return; draw(true); document.querySelector('#kn-hi .ake')?.scrollIntoView({ block: 'nearest' }); });
 setInterval(() => { if (!P && document.activeElement?.id !== 'q' && !reji.chu(R) && !hj.kaeru()) { const y = scrollY; draw(); scrollTo(0, y); } }, 60000);
 
