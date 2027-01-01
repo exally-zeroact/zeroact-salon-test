@@ -11,6 +11,22 @@ const no = (s, op, a, re) => { const r = apply(s, op, a); assert.equal(r.ok, fal
 t('日付', () => { assert.equal(dow(W), 3); assert.equal(addDays('2027-02-28', 1), '2027-03-01'); assert.equal(addDays('2027-12-31', 1), '2028-01-01'); assert.equal(md(W), '3月17日（水）'); assert.ok(!isDate('2027-02-30')); });
 t('数の読み', () => { assert.equal(num('１３，２００円'), 13200); assert.equal(num('¥5,500'), 5500); assert.equal(num(''), null); assert.equal(num('-5'), null); assert.equal(num('5.5'), null); assert.equal(num('abc'), null); assert.deepEqual(['20000', '¥20,000', '２００００', '05', '0', '', '999', '1000000'].map(kaneji), ['¥20,000', '¥20,000', '¥20,000', '¥5', '¥0', '', '¥999', '¥1,000,000']); assert.deepEqual(['¥20,000', 'あ', '-5', ''].map(raku), ['20000', 'あ', '-5', '']); });
 t('検索の字と行', () => { assert.equal(norm('イシカワ ミサキ'), 'いしかわみさき'); assert.equal(rowOf('がとう'), 'か'); assert.equal(rowOf('イシ'), 'あ'); assert.equal(rowOf(''), 'ほか'); });
+t('店の時間の外も、1回だけ訊いて入れる（定め＝docs/heiten-toi.md）', () => {
+  const MISE = 'お店の時間（10:00〜20:00）からはみ出します。', KIN = (a, b) => `青木 の勤務（${a}:00〜${b}:00）`, D = 'からはみ出します。';
+  const mise = (a, b) => { const s = base(); s.staff[0].start = a * 60; s.staff[0].end = b * 60; return s; }, f = (h, m = 0) => h * 60 + m;
+  const kiku = (s, o, msg) => { const mae = JSON.stringify(s); for (const force of [undefined, false, [], [msg + ' '], msg]) { const r = no(s, 'saveBooking', bk({ ...o, force }), /./); assert.deepEqual([r.msg, r.canForce], [msg, true]); } assert.equal(JSON.stringify(s), mae); const r = apply(s, 'saveBooking', bk({ ...o, force: [msg] })); assert.ok(r.ok, r.msg); return r.state; };
+  const toru = (s, o) => run(s, 'saveBooking', bk(o)), y = (a, b) => ({ start: a, len: b - a });
+  const s21 = mise(10, 21), iri = kiku(s21, y(f(19, 30), f(20, 30)), MISE); toru(s21, y(f(19), f(20))); toru(s21, y(f(10), f(12))); // ちょうど開店・閉店は訊かない
+  kiku(mise(9, 20), y(f(9, 30), f(10, 30)), MISE); kiku(mise(9, 21), y(f(9, 30), f(20, 30)), MISE);
+  for (const [a, b, o, msg] of [[10, 21, y(f(20, 30), f(21, 30)), KIN(10, 21) + 'と、' + MISE], [10, 18, y(f(17, 30), f(19)), KIN(10, 18) + D], [10, 18, y(f(17, 30), f(20, 30)), KIN(10, 18) + 'と、' + MISE], [10, 20, y(f(19, 30), f(20, 30)), KIN(10, 20) + D], [10, 21, y(f(9, 30), f(20, 30)), KIN(10, 21) + 'と、' + MISE], [11, 21, y(f(10, 30), f(20, 30)), KIN(11, 21) + 'と、' + MISE], [11, 20, y(f(9, 30), f(11, 30)), KIN(11, 20) + 'と、' + MISE], [10, 20, y(f(9, 30), f(10, 30)), KIN(10, 20) + D], [11, 20, y(f(10, 30), f(11, 30)), KIN(11, 20) + D]]) kiku(mise(a, b), o, msg);
+  kiku(s21, { kind: 'block', title: '掃除', menuId: null, custId: null, ...y(f(19, 30), f(20, 30)) }, MISE); // 予約でない時間の枠
+  // 状態の戻しは訊かない・直す時は毎回訊く
+  const modo = run(run(iri, 'setStatus', { id: 'k1', status: 'torikeshi' }), 'setStatus', { id: 'k1', status: 'yoyaku' }); assert.equal(modo.bookings[0].status, 'yoyaku'); kiku(modo, { isNew: false, memo: 'あ', ...y(f(19, 30), f(20, 30)) }, MISE);
+  // 同じ電話と、店の時間は1つずつ
+  const denwa = '同じ電話番号の 石川 美咲 様がいます。', q = (force) => apply(s21, 'saveBooking', bk({ ...y(f(19, 30), f(20, 30)), custId: undefined, newCust: { id: 'n1', name: '新井 涼', yomi: '', tel: '090-0000-2154', force }, force })); assert.deepEqual([q().msg, q([denwa]).msg, q([denwa, MISE]).ok], [denwa, MISE, true]);
+  // 重なりと休みが先・店の時間を短くする保存は止めない
+  no(iri, 'saveBooking', bk({ id: 'k2', ...y(f(19, 30), f(20, 30)) }), /重なります/); run(toru(s21, y(f(19), f(20))), 'saveShop', { ...s21.shop, close: f(19) });
+});
 t('待ちを抜いた手のふさがり', () => assert.deepEqual(busy(base(), { start: 840, len: 120, waitAt: 60, waitLen: 30 }), [[840, 900], [930, 960]]));
 t('重なりは断る・隣り合わせは入る・待ちには入る', () => {
   let s = run(base(), 'saveBooking', bk());
@@ -52,7 +68,7 @@ t('断りが2つ在る時は、認めた文の断りだけ通す', () => {
   for (const m of [false, undefined, [], '', D + H, {}]) kotowari(ya(m), D, true);
   kotowari(ya([D]), H, true); kotowari(ya([H]), D, true); hairu(ya([D, H])); hairu(ya([H, D])); hairu(ya(true));
   const kae = base(); kae.customers[0].name = '石川 花'; kotowari(ya([D, H], {}, kae), '同じ電話番号の 石川 花 様がいます。', true);
-  const kin = base(); kin.staff[0].end = 1140; kotowari(ya([D, H], {}, kin), '青木 の勤務（10:00〜19:00）からはみ出します。', true);
+  const kin = base(); kin.staff[0].end = 1140; kotowari(ya([D, H], {}, kin), '青木 の勤務（10:00〜19:00）と、お店の時間（10:00〜20:00）からはみ出します。', true);
   const kasa = run(base(), 'saveBooking', bk({ id: 'k0', start: 1080 })); const r = apply(kasa, 'saveBooking', bk({ start: 1140, force: [D, H] })); assert.equal(r.ok, false); assert.match(r.msg, /重なります/); assert.ok(!r.canForce);
   assert.ok(apply(base(), 'saveCustomer', { ...nc, isNew: true, force: [D] }).ok); no(base(), 'saveCustomer', { ...nc, isNew: true, force: [H] }, /同じ電話/);
 });
@@ -174,4 +190,4 @@ t('来なかった を決める前に見せる事（定め＝docs/konai-2.md）'
   assert.equal(k(nashi).modosu, 'sugu'); assert.notEqual(k((c) => { c.customers.find((x) => x.id === c0).del = true; }).modosu, 'ato'); assert.equal(k((c, x) => { x.status = 'kita'; }).modosu, 'ato');
 });
 if (n < 23) process.exitCode = 1;
-console.log(`予約の決まり ${n}/23`);
+console.log(`予約の決まり ${n}/24`);
