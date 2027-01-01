@@ -1,7 +1,8 @@
-// 売上報告書の紙（絵12 v4）。数は uriagehoukoku.js の物を字にするだけで、足し引きしない（違いの表のカード＋QRと、出す前の足し合わせの門だけ足す）・書かない。台紙＝kamiban.js。定め＝docs/uriage-h2a1.md・違いの表は uriage-h2a2.md
+// 売上報告書の紙（絵12 v4）。数は uriagehoukoku.js の物を字にするだけで、足し引きしない（違いの表のカード＋QRと、出す前の足し合わせの門だけ足す）・書かない。台紙＝kamiban.js。定め＝docs/uriage-h2a1.md・違いの表は uriage-h2a2.md・日ごとの売上は uriage-h4.md
 import { uriageKami, genkinKami, tsukattaKami, shimeteNai, genkinChigai, nyukinKami } from './uriagehoukoku.js';
+import { dow } from './ops.js';
 import { makeKami, SUB, LINE, L, R, SHITA, CHU, kazu, yen } from './kamiban.js';
-const HIROI = 311, MIGI = R - HIROI, KEN = 0.64, RETSU = [0.43, 0.62, 0.81, 1].map((v) => L + (R - L) * v), MI = '―';
+const HIROI = 311, MIGI = R - HIROI, KEN = 0.64, RETSU = [0.43, 0.62, 0.81, 1].map((v) => L + (R - L) * v), MI = '―', NICHI = '9A3B2C', HI_TAKA = 27; // 日ごとの行は27＝31日と2行の店名で1枚に入る高さ
 const UKE = { genkin: '現金', card: 'カード', qr: 'QR決済', point: 'ポイント（お店）', cardqr: 'カード・QR' }, SHU = { kai: '買い出し', kotsu: '交通費', hoka: 'ほか' };
 const md = (d) => `${+d.slice(5, 7)}/${+d.slice(8)}`, hiJi = (d) => `${+d.slice(8)}日`, sen = (n) => (n === null ? MI : kazu(n)), hiku = (n) => (n === null ? MI : kazu(-n || 0)); // || 0 は −0 を 0 に
 const tesuJi = (n) => (n !== null && n < 0 ? '+' : '') + hiku(n); // 戻った額の方が多い手数料は＋（入金の画面と同じ）
@@ -49,6 +50,14 @@ export function chigaiDan({ u, t, g, c, n, gDame }, tsuki) {
   return { gNg, nNg, zure: zure ?? [], chigai: gNg ? [] : Array.from({ length: Math.max(hyou[0].length, hyou[1].length) }, (_, i) => hyou.map((l) => l[i] ?? null)) };
 }
 
+// 日ごとの売上（会計も返金も無い月は null＝紙を足さない）。足して1枚目の売上と違えば断りの字
+export function hibiSetsu(u) {
+  const wa = (k) => u.hibi.reduce((n, v) => n + v[k], 0), na = '日ごとの売上';
+  if (u.kara) return null;
+  if (wa('ken') !== u.ken || wa('yen') !== u.uri) return { na, gyo: [], dame: '日ごとの売上が、合計と合いません。' };
+  return { na, gyo: [], hi: u.hibi.map((v) => ({ na: md(v.hi), w: dow(v.hi), ken: kazu(v.ken), v: kazu(v.yen) })), kei: { ken: kazu(u.ken), v: kazu(u.uri) } };
+}
+
 // haba(字, 大きさ, 太字か)＝字の幅・renshu＝練習中か
 export function uriageHoukoku(st, tsuki, today, haba, renshu) {
   const u = uriageKami(st, tsuki, today);
@@ -65,7 +74,7 @@ export function uriageKumu(st, tsuki, { u, g, t, s, c, n }, haba, renshu) {
     [gNg ? dame('レジの現金の動き', gNg) : genkinSetsu(g.genkin, s.hi), t.ok ? { na: '現金で使ったお金', gyo: t.gyo.map((v) => gyo(SHU[v.shu], v.ken, v.yen)), kei: kei(t.kei) } : dame('現金で使ったお金', t)], ...chigai];
   const [y, m] = tsuki.split('-').map(Number), hajime = `${y}年${m}月1日`;
   return narabeU({ mise: st.shop?.name || '—', tsuki: hajime + (u.owari === u.a ? '' : `〜${hiJi(u.owari)}`), total: u.uri, migi: [['税抜き', yen(u.nuki)], ['売上に含まれる消費税（10%）', yen(u.zei)]], kara, dan,
-    nyukin: nNg ? dame('カード・QRの入金', nNg) : nyukinSetsu(n, tsuki), zure }, haba, renshu);
+    nyukin: nNg ? dame('カード・QRの入金', nNg) : nyukinSetsu(n, tsuki), zure, hibi: hibiSetsu(u) }, haba, renshu);
 }
 
 // 並べる。dan＝左右の組・1つの組＝{na, chu（締めていない日）, gyo:[{na, ken, v}], kei, dame（断りの字）}
@@ -92,6 +101,13 @@ export function narabeU(d, habaMoto, renshu) {
       if (g.retsu) g.retsu.forEach((t, i) => gaku(RETSU[i], y, t, futo, 0.19 * haba0 - 8));
       else { if (g.ken) ji(x + KEN * haba0, y, 12.5, g.ken, { futo, yose: 'r' }); gaku(r, y, g.v, futo, (1 - KEN) * haba0 - 8); }
     };
+    if (s.hi) {
+      const sen = (ken, v, futo) => (y) => { gaku(RETSU[1], y, ken, futo, 0.19 * haba0 - 8); gaku(r, y, v, futo, 0.36 * haba0 - 8); };
+      l.push({ h: 30, kaku: (y) => { ji(x, y + 6, 11.5, '日にち', { iro: SUB }); ji(RETSU[1], y + 6, 11.5, '会計', { iro: SUB, yose: 'r' }); ji(r, y + 6, 11.5, '売上', { iro: SUB, yose: 'r' }); hako(x, y + 29, haba0, 1, LINE); } });
+      for (const g of s.hi) l.push({ h: HI_TAKA, kaku: (y) => { ji(x, y + 3, 12.5, g.na); ji(x + haba(g.na, 12.5, false), y + 3, 12.5, `（${'日月火水木金土'[g.w]}）`, g.w ? {} : { iro: NICHI }); sen(g.ken, g.v, false)(y + 3); hako(x, y + HI_TAKA - 1, haba0, 1, LINE); } });
+      l.push({ h: 34, kaku: (y) => { ji(x, y + 7, 12.5, '合計', { futo: true }); sen(s.kei.ken, s.kei.v, true)(y + 7); } });
+      return l;
+    }
     if (s.chu) for (const t of chuGyo(s.chu)) l.push({ h: CHU, kaku: (y) => ji(x, y, 12, t, { iro: SUB }) });
     if (s.atama) l.push({ h: 30, kaku: (y) => { s.atama.forEach((t, i) => ji(RETSU[i], y + 6, 11.5, t, { iro: SUB, yose: 'r' })); hako(x, y + 29, haba0, 1, LINE); } });
     for (const g of s.gyo) l.push({ h: 30, kaku: (y) => { gyo(g, false)(y + 4.5); hako(x, y + 29, haba0, 1, LINE); } });
@@ -109,5 +125,6 @@ export function narabeU(d, habaMoto, renshu) {
   for (const [hidari, migi] of d.dan) oku([[hidari, L, HIROI], [migi, MIGI, HIROI]]);
   oku([[d.nyukin, L, R - L]]);
   for (const s of d.zure ?? []) oku([[s, L, HIROI]]);
+  if (d.hibi) { k.atarashii(); oku([[d.hibi, L, R - L]]); }
   return k.owari();
 }

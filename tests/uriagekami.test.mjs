@@ -23,8 +23,10 @@ const mise = (name = 'サンプルサロン') => {
     nyu: (kata, kara, made, uri, yen) => { const m = nyukinNokori(st, { kata, kara, made }); assert.ok(m.ok, m.msg); op('nyukinIre', { id: 'n' + ++no, kata, kara, made, uri, yen: yen ?? uri, date: made, mita: m.nokori, ...(yen === null && { zen: true }), today: '2027-04-01', now: 900 }); } };
 };
 const M = '2027-03', NOW = '2027-04-05', HAJIME = { moto: 50000, kara: '2027-03-01' };
+// 日ごとの売上の紙（uriagehibi.test.mjs で見る）と、ページの番号を外した残り
+const mae = (mai) => mai.filter((l) => !l.some((o) => o.ji === '日ごとの売上')).map((l) => l.filter((o) => !/ページ$/.test(o.ji ?? '')));
 const dasu = (q, tsuki = M, today = NOW, renshu = false) => { const mae = JSON.stringify(q.st), r = uriageHoukoku(q.st, tsuki, today, haba, renshu); assert.equal(JSON.stringify(q.st), mae, 'st が変わった'); return r; };
-const kami = (...a) => { const r = dasu(...a); assert.ok(r.ok, r.msg); kasanari(r.mai); return r.mai; };
+const kami = (...a) => { const r = dasu(...a); assert.ok(r.ok, r.msg); kasanari(r.mai); return mae(r.mai); };
 const ji = (mai) => mai.flatMap((l) => l.filter((o) => o.ji !== undefined && !o.suke).map((o) => o.ji));
 // 見出し a から見出し b の手前まで（b が無ければ終わりまで）の字
 const setsu = (mai, a, b) => { const l = ji(mai), i = l.indexOf(a), j = b ? l.indexOf(b) : l.length; assert.ok(i >= 0 && j > i, a + '〜' + b + '：' + l.join('｜')); return l.slice(i + 1, j); };
@@ -43,7 +45,7 @@ t('絵12 の月：絵と同じ字が、同じ所・大きさ・太さ・色で�
   // コンサルの決めで絵から変わった所：上の名3つ・受け取りの「ポイント（お店）」・入金の表にポイントの行が無い（下の2行は30上がり、合計は8,000少ない）
   const KEI = { '2,003,600': '1,995,600', '1,103,800': '1,095,800' }, seikai = E.filter(([, , y]) => Math.abs(y - 817.42) > 1).map(([s, x, y, w, size, futo, iro]) => {
     const j = KAWARI[s] ?? (s === 'ポイント' ? 'ポイント（お店）' : y > 830 && KEI[s]) ?? s, t2 = (j || s).replace(/－/g, '−'); return { ji: t2, x, migi: x + w, y: y > 830 ? y - 30 : y, size, futo, iro }; });
-  const HABA = new Map(E.map(([s, , , w, size]) => [s.replace(/－/g, '−') + size, w])), { mai } = uriageHoukoku(eMonth().st, M, NOW, (s, size) => HABA.get(s + size) ?? haba(s, size), false); assert.equal(mai.length, 1); const l = mai[0].filter((o) => o.ji !== undefined); assert.equal(l.length, seikai.length, ji(mai).join('｜'));
+  const HABA = new Map(E.map(([s, , , w, size]) => [s.replace(/－/g, '−') + size, w])), zen = uriageHoukoku(eMonth().st, M, NOW, (s, size) => HABA.get(s + size) ?? haba(s, size), false).mai, mai = mae(zen); assert.equal(zen.length, 2); assert.equal(zen[0].at(-1).ji, '1 / 2 ページ'); assert.equal(mai.length, 1); const l = mai[0].filter((o) => o.ji !== undefined); assert.equal(l.length, seikai.length, ji(mai).join('｜'));
   for (const e of seikai) {
     const o = l.find((v) => v.ji === e.ji && Math.abs(v.y + v.taka / 2 - e.y) <= 1.5 && Math.abs(v.yose === 'r' ? v.x - e.migi : v.x - e.x) <= 1.5);
     assert.ok(o, `絵の所に無い：${e.ji} ${e.x}〜${e.migi},${e.y}｜` + l.filter((v) => v.ji === e.ji).map((v) => `${v.yose}${v.x},${v.y + v.taka / 2}`)); assert.ok(Math.abs(o.size - e.size) < 0.26, e.ji + ' の大きさ ' + o.size); assert.equal(o.futo, e.futo, e.ji); assert.equal(o.iro, e.iro, e.ji); l.splice(l.indexOf(o), 1);

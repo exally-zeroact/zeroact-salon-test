@@ -51,6 +51,7 @@ export function yomiChigai(mai) {
       if (a.ji === na) { assert.ok(!t, '見出しが2つ：' + na); out.push(t = { na, x: a.x, y: a.y, mai: m, kire: [], gyo: [], kei: null }); } else assert.ok(t && !t.kei && t.x === a.x, '続きの前が無い：' + na);
       t.kire.push(0);
       for (const o of l.filter((v) => v.yose === 'l' && v.x === a.x && v.y > a.y && v.ji).sort((p, q) => p.y - q.y)) {
+        if (o.ji === na + '（続き）') break; // 続きが同じ紙のすぐ下に入った（続きは自分の番で読む）
         const g = l.filter((v) => v.yose === 'r' && v.ji && v.x === a.x + 311 && Math.abs(v.y + v.taka / 2 - o.y - o.taka / 2) < 0.5); assert.equal(g.length, 1, na + '：' + o.ji); assert.equal(g[0].futo, o.futo);
         if (o.futo) { t.kei = [o.ji, su(g[0].ji)]; break; } t.gyo.push([o.ji, su(g[0].ji)]); t.kire[t.kire.length - 1]++;
       }
@@ -58,4 +59,14 @@ export function yomiChigai(mai) {
   });
   for (const t of out) { assert.ok(t.kei, '太字の行が無い：' + t.na); assert.equal(t.gyo.reduce((n, [, v]) => n + v, 0), t.kei[1], t.na + '：上から足すと太字と違う'); }
   return out;
+}
+// 日ごとの売上を、最後の紙の字の所だけで読み直す。{ hi:[[日, 会計, 売上]], kei:[会計, 売上], nichi:[赤い日], mai（何枚目か） }。一覧が無ければ null
+export function yomiHibi(mai) {
+  const ari = mai.flatMap((l, i) => (l.some((o) => o.ji === '日ごとの売上') ? [i] : [])); if (!ari.length) return null;
+  assert.deepEqual(ari, [mai.length - 1], '一覧が最後の紙に無い'); const l = mai.at(-1).filter((o) => o.ji !== undefined && !o.suke && !/ページ$/.test(o.ji)), su = (s) => { assert.match(s, /^−?[\d,]+$/); return Number(s.replace(/,/g, '').replace('−', '-')); };
+  const dan = new Map(); for (const o of l) { const y = Math.round(o.y + o.taka / 2); dan.set(y, [...(dan.get(y) ?? []), o]); }
+  const gyo = [...dan].sort((p, q) => p[0] - q[0]).map(([, v]) => v.sort((p, q) => p.x - q.x)), i = gyo.findIndex((v) => v[0].ji === '日にち'); assert.ok(i > 0); assert.equal(gyo[i - 1].map((o) => o.ji).join(), '日ごとの売上'); assert.deepEqual(gyo[i].map((o) => o.ji), ['日にち', '会計', '売上']);
+  const migi = gyo[i].slice(1).map((o) => o.x), kazu = (v) => { assert.deepEqual(v.map((o) => [o.yose, o.x]), migi.map((x) => ['r', x])); return v.map((o) => su(o.ji)); }, hi = [], nichi = [];
+  for (const v of gyo.slice(i + 1, -1)) { assert.equal(v.length, 4); assert.ok(v.every((o) => !o.futo)); hi.push([v[0].ji + v[1].ji, ...kazu(v.slice(2))]); if (v[1].iro === '9A3B2C') nichi.push(v[0].ji); }
+  const k = gyo.at(-1); assert.equal(k[0].ji, '合計'); assert.ok(k.length === 3 && k.every((o) => o.futo)); return { hi, kei: kazu(k.slice(1)), nichi, mai: mai.length };
 }
