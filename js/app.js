@@ -1,4 +1,4 @@
-import { apply, motoOf, addDays, dow, hm, md, isDate, norm, telKey, rowOf, workOf, nameOf, LIVE, STEP, raku, kaneji, num, resiOf, tsuriOf } from './ops.js';
+import { apply, motoOf, chigau, konaiMae, addDays, dow, hm, md, isDate, norm, telKey, rowOf, workOf, nameOf, LIVE, STEP, raku, kaneji, num, resiOf, tsuriOf } from './ops.js';
 import { store, clock, RENSHU, hanare, hanareru as saru } from './store.js';
 import { LINE as SEN } from './supa-config.js';
 import { paid, daySales, mikomi, ryogakuOf } from './regi.js';
@@ -147,11 +147,17 @@ V.kar = () => {
   if (R.id) return karte();
   return top_(`お客さま<small>${custs().length}人</small>`, seg([['yomi', '五十音順'], ['new', '来店が新しい順'], ['old', 'しばらく来ていない']], ui.sort, 'sort') + btn('お客さまを足す', 'cnew', {}, 'k'), 'tk') + `<div class="sb"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input class="ip" type="search" id="q" value="${esc(ui.q)}" placeholder="名前・よみ・電話番号で探す" aria-label="お客さまを探す" autocomplete="off"><button type="button" data-a="qclr">消す</button></div><div id="cl">${custList()}</div>`;
 };
+// 来なかった事にした後、カルテの一番上に出すカード（定め＝docs/konai-2.md）。人か画面が変わった時と、予約が決めた時のままでなくなった時に消す
+let kona = null;
+const konaCard = (c) => {
+  const b = kona && S.bookings.find((x) => x.id === kona.id); if (kona && (kona.cust !== c.id || !b || chigau(b, kona.moto))) kona = null;
+  return kona ? `<section class="card kona"><b>✓ 来なかった事にしました</b>${kona.o ? btn('元に戻す', 'konamodo', {}, 's') : ''}</section>` : '';
+};
 function karte() {
   const c = S.customers.find((x) => x.id === R.id && !x.del); if (!c) return top_('お客さまが見つかりません', btn('一覧へ戻る', 'nav', { v: 'kar' }));
   const rt = raiten(S, today)(c.id), nk0 = nankaime(S, today)(c.id, today), vs = visits(c).filter((b) => b.kind !== 'block' && b.status !== 'torikeshi' && isDate(b.date)).sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start), saki = vs.find((b) => b.status === 'yoyaku' && b.date >= today);
   const kr = kiroku(S, c.id), gk = (n) => (n === null ? '—' : yen(n)), k = (a, b) => `<div class="row"><span class="mut" style="width:84px">${a}</span><span class="g">${b}</span></div>`, NM = { yoyaku: '予約中', kita: '会計まだ', konai: '来なかった', torikeshi: '取り消し' };
-  return top_(esc(c.name) + ' 様', btn('‹ 一覧', 'nav', { v: 'kar' }) + btn('直す', 'cedit', { id: c.id }) + btn('予約を入れる', 'new', { d: today, c: c.id }, 'k')) + `<div class="two" style="grid-template-columns:${innerWidth < 900 ? '' : 'minmax(0,1fr) minmax(0,1.6fr)'}"><div class="stack"><section class="card"><h3>お客さま</h3>${k('よみ', esc(c.yomi) || '—')}${k('電話', c.tel ? `<a href="tel:${telKey(c.tel)}">${esc(c.tel)}</a>` : '—')}${k('来店', nk0.aru ? `${nk0.kai}回目（今日）` : rt.kai + '回')}${k('来なかった', visits(c).filter((b) => b.status === 'konai').length + '回')}${k('担当', esc(rt.mae ? rt.mae.staffName ?? stName(rt.mae.staffId) : saki ? stName(saki.staffId) : '') || '—')}${k('予約の入口', SRC[vs.at(-1)?.src] ?? '—')}</section>
+  return top_(esc(c.name) + ' 様', btn('‹ 一覧', 'nav', { v: 'kar' }) + btn('直す', 'cedit', { id: c.id }) + btn('予約を入れる', 'new', { d: today, c: c.id }, 'k')) + `<div class="two" style="grid-template-columns:${innerWidth < 900 ? '' : 'minmax(0,1fr) minmax(0,1.6fr)'}"><div class="stack">${konaCard(c)}<section class="card"><h3>お客さま</h3>${k('よみ', esc(c.yomi) || '—')}${k('電話', c.tel ? `<a href="tel:${telKey(c.tel)}">${esc(c.tel)}</a>` : '—')}${k('来店', nk0.aru ? `${nk0.kai}回目（今日）` : rt.kai + '回')}${k('来なかった', visits(c).filter((b) => b.status === 'konai').length + '回')}${k('担当', esc(rt.mae ? rt.mae.staffName ?? stName(rt.mae.staffId) : saki ? stName(saki.staffId) : '') || '—')}${k('予約の入口', SRC[vs.at(-1)?.src] ?? '—')}</section>
 ${c.note ? `<section class="note"><b>注意すること</b><p style="white-space:pre-wrap">${esc(c.note)}</p></section>` : ''}<section class="card"><h3>好み・メモ</h3><p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(c.memo) || '<span class="mut">まだありません。「直す」から書けます。</span>'}</p></section></div>
 <section class="card"><h3>来店の記録${kr.goukei === undefined ? '' : `<small>合計 ${gk(kr.goukei)}</small>`}</h3>${kr.gyo.map((r) => { const b = r.b, sub = b ? ['担当 ' + stName(b.staffId), b.memo] : ['予約なし', '担当 ' + r.staffName]; return `<button type="button" class="row kre" ${b ? `data-a="open" data-id="${b.id}"` : `data-a="kiroku" data-id="${esc(r.saleId)}"`}><span class="kdt"><b>${r.date ? md(r.date) : '日にちが読めません'}</b>${r.time < 0 ? '' : `<span class="mut">${hm(r.time)}</span>`}</span><span class="kna"><b>${esc(r.name)}</b><span class="mut">${esc(sub.filter(Boolean).join('・'))}</span></span><b>${r.gaku !== undefined ? gk(r.gaku) : b.status === 'yoyaku' && sugi(b) ? '来店を確かめる' : NM[b.status] ?? ''}</b></button>`; }).join('') || '<p class="mut">まだありません。</p>'}</section></div>`;
 }
@@ -195,6 +201,15 @@ ${blk ? '' : fl('メニュー', sg([...(gone ? [[old.menuId, old.menuName]] : []
 ${fl(`かかる時間<span id="yasumi">${yasumi()}</span>`, `<div class="un">${btn('−30分', 'len', { v: -30 })}<b class="g" style="flex:1;text-align:center" id="when">${end ? `${hm(d.start)}〜${hm(end)}` : '—'}</b>${btn('＋30分', 'len', { v: 30 })}</div>`)}
 ${blk ? '' : cust + fl('指名', sg([['1', 'あり'], ['', 'なし']], d.shimei ? '1' : '', 'shimei'))}${area('memo', 'メモ')}${P.isNew || blk || !LIVE.includes(old.status) ? '' : paid(S, old.id) ? btn('会計を見る', 'kmita', { id: old.id }, 'big') : old.date <= today ? btn('会計へ', 'kaikei', { id: old.id }, 'big') : ''}`;
   return [P.isNew ? '予約を入れる' : blk ? '予定を直す' : '予約を直す', (old?.status === 'torikeshi' ? '<p class="note">取り消した予約です。戻す時は「まだ」を選んで保存します。</p>' : old?.status === 'konai' ? '<p class="note">来なかった事にした予約です。戻す時は「まだ」か「来店」を選んで保存します。</p>' : '') + body, (P.isNew || old.status === 'torikeshi' ? '' : btn(P.ask2 ? (blk ? 'この予定を消す' : '本当に取り消す') : blk ? '予定を消す' : '予約を取り消す', 'bcancel', {}, 'red')) + btn(P.isNew ? (blk ? '予定を入れる' : '予約を入れる') : 'この内容に変える', 'save', {}, 'k big')];
+};
+// 来なかった の確かめ（定め＝docs/konai-2.md・絵31②）。字は開いた時に決めて、開いている間は変えない
+PN.konai = () => ['来なかった', `<section class="card kkaku"><h3>${P.dare}を<wbr>来なかった事にしますか</h3>${P.gyo.map((x) => `<p>${x}</p>`).join('')}</section>${btn('やめる', 'konayame', {}, 'big')}`, btn('来なかった事にする', 'konakime', {}, 'k big')];
+const KMODO = { dame: '決めると、元に戻せません。', sugu: '戻せるのは、すぐ後に出る「元に戻す」だけです。', ato: 'あとで戻せます。別の予約を入れた後や、担当が休み・外れた後は戻せません。' };
+const konaiHiraku = (id, moto, kara) => {
+  const b = S.bookings.find((x) => x.id === id); if (!b) return toast('この予約は見つかりません。');
+  const t = clock(), m = konaiMae(S, id, t);
+  open({ k: 'konai', d: { id }, moto, kara, modo: m.modosu, dare: b.custId ? who(b) : 'お名前がまだの予約', gyo: [b.date === t.today ? '今日の売上には入りません。' : '売上には入りません。', ...(m.aku ? [hm(t.now) + ' からの時間が空きます。'] : []), KMODO[m.modosu]] });
+  tomeru(800); // 前の釦の2打目で決めない・やめない
 };
 const yasumi = () => { const { staffId, date } = P.d; return staffId && isDate(date) && !workOf(S, date, staffId) ? '　この日は休みです。' : ''; };
 // 日付を打った時、窓は作り直さない（作り直すと、打つ所が年へ戻る）。同じ中身なら触らない＝押している最中の釦を消さない（定め＝docs/yoyaku-hizuke.md）
@@ -252,12 +267,12 @@ let kowareta = false; // 読めない画面を出した。下ろさない＝出�
 function draw(keep) {
   if (kowareta) return; // 時計・戻る・［元に戻す］が、古い数の画面に戻さない
   kami(''); kamiDasu.mawari(R.v, R.m);
-  ({ today, now } = clock()); if (R.v !== 'home') kakusu();
+  ({ today, now } = clock()); if (R.v !== 'home') kakusu(); if (kona && !(R.v === 'kar' && R.id === kona.cust)) kona = null;
   const sc = keep && $('.pb')?.scrollTop, f = keep && document.activeElement?.id;
   const iru = R.v === 'nyukin' ? 'shukei' : R.v, nav = [['home', 'ホーム'], ['cal', '予約'], ['kar', 'お客さま'], ['reji', 'レジ'], ['shukei', '集計'], ['set', '設定']].map(([k, n]) => `<a href="#${k}" class="${iru === k ? 'on' : ''}" ${iru === k ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>${n}</a>`).join('');
   let pn = '';
   const yo = yoko(), na = naka(), sy = scrollY; if (yo && P.k === 'khen') P.hiroi = true;
-  if (na && !yo) pn = nk.kado(); else if (P) { const [t, b, x] = PN[P.k](); pn = `${yo ? '' : '<div class="veil" data-a="close"></div>'}<section class="pn ${P.k === 'qr' ? 'mid' : ''}" role="${yo ? 'region' : 'dialog'}" ${yo ? '' : 'aria-modal="true"'} aria-label="${esc(t)}"><div class="ph">${yo ? reji.naoAtama() : `<h2>${RENSHU ? '<span class="renm">練習中</span>' : ''}${esc(t)}</h2>`}<button type="button" class="x" data-a="close" aria-label="閉じる">×</button></div><div class="pb">${b}</div><div class="pf">${ashi(x)}</div></section>`; }
+  if (na && !yo) pn = nk.kado(); else if (P) { const [t, b, x] = PN[P.k](); pn = `${yo ? '' : '<div class="veil" data-a="close"></div>'}<section class="pn ${P.k === 'qr' ? 'mid' : ''}" role="${yo ? 'region' : 'dialog'}" ${yo ? '' : 'aria-modal="true"'} aria-label="${esc(t)}"><div class="ph">${P.k === 'konai' ? '<button type="button" class="x" data-a="konayame" aria-label="戻る">‹</button>' : ''}${yo ? reji.naoAtama() : `<h2>${RENSHU ? '<span class="renm">練習中</span>' : ''}${esc(t)}</h2>`}<button type="button" class="x" data-a="close" aria-label="閉じる">×</button></div><div class="pb">${b}</div><div class="pf">${ashi(x)}</div></section>`; }
   app.innerHTML = `${RENSHU ? `<div class="renb" ${P && !na ? 'inert' : ''}><p><b>練習中</b>　<span>本物には入りません</span></p>${btn('練習を終わる', 'rowari')}</div>` : ''}${SEN === 'prod' ? '' : '<div class="band">テスト版　名前は作り物・入れた物はこの端末の中だけ</div>'}<div id="shell"><nav aria-label="画面"><h1>${esc(S.shop.name)}</h1>${nav}</nav><main ${yo ? 'class="yoko"' : P && !na ? 'inert' : ''}>${V[R.v]()}${na ? pn : ''}</main></div>${na ? '' : pn}`;
   kami(reji.insatsu(R)); if (R.s) hj.egaita(); document.body.style.overflow = P && !na ? 'hidden' : '';
   if (na && !yo) { if (keep) { scrollTo(0, sy); if (f) document.getElementById(f)?.focus({ preventScroll: true }); } else nk.hirakeru(); } else if (P) { if (keep) { $('.pb').scrollTop = sc; if (f) document.getElementById(f)?.focus({ preventScroll: yo }); } else $('.pn .x').focus({ preventScroll: true }); }
@@ -344,12 +359,20 @@ function after(r, msg, to, undo) {
   if (r.yomenai && !kasu.yominaosu()) return; // 読めない画面を出した。古い数の窓を残さない（定め＝docs/yomenai-hozon.md）
   if (!r.ok) { if (!P) { draw(); return toast(r.msg); } P.err = r.msg; P.force = r.canForce; P.sameId = r.sameId; P.ask2 = false; return draw(true); }
   if (to && '#' + to !== location.hash) { soko(); go(to); } else if (P) shut(); else draw();
-  toast(msg, undo);
+  if (msg) toast(msg, undo);
 }
 // 予約の状態だけを変える。moto＝見ていた予約（違っていたら変えない）。戻しを断られる物には「元に戻す」を付けない（定め＝docs/konai.md）
 const stat = async (id, v, msg, moto) => {
   const o = S.bookings.find((b) => b.id === id)?.status, r = await run('setStatus', { id, status: v, moto }), b = r.ok && S.bookings.find((x) => x.id === id);
   after(r, msg, null, b && apply(S, 'setStatus', { id, status: o, ...clock() }).ok ? () => modosu(id, o, moto && motoOf(b)) : undefined);
+};
+// 来なかった に決める。お客さまが居ればカルテへ移ってカードを出し、居なければ今の画面のまま知らせに出す（定め＝docs/konai-2.md）
+const konaKime = async () => {
+  const { d: { id }, moto, modo } = P, r = await run('setStatus', { id, status: 'konai', moto }), b = r.ok && S.bookings.find((x) => x.id === id);
+  const o = b && modo !== 'dame' && apply(S, 'setStatus', { id, status: moto.status, ...clock() }).ok ? moto.status : null, c = b && b.custId && S.customers.find((x) => x.id === b.custId && !x.del);
+  if (c) kona = { id, cust: c.id, o, moto: motoOf(b) };
+  after(r, c ? '' : '来なかった事にしました', c ? 'kar/' + c.id : null, o ? () => modosu(id, o, motoOf(b)) : undefined);
+  if (r.ok) tomeru(800); // 決めた釦の2打目で、移った先の物を押さない
 };
 // 元に戻す。開いている別の窓には触らない。同じ予約の窓は、古い状態のまま保存されないように開き直す（打ちかけが在れば戻さない）
 const modosu = async (id, status, moto) => {
@@ -367,8 +390,9 @@ const A = {
   nktsuki: (x) => go('nyukin/' + x.m, true), nkyomu: () => location.reload(), sktsuki: (x) => go('shukei/' + x.m), skiri: (x) => go('nyukin/' + x.m), skmode: (x) => go('shukei/' + x.v), skpdf: () => kamiDasu.tsukuru(R.m), skokuru: () => kamiDasu.okuru(), skhozon: () => kamiDasu.hozon(), skkesu: () => kamiDasu.tojiru(), sort: (x) => { ui.sort = x.v; draw(); }, krow: (x) => { ui.row = ui.row === x.v ? '' : x.v; draw(); }, qclr: () => { ui.q = ''; draw(); $('#q').focus(); }, cust: (x) => { if (dirty()) { P.leave = true; draw(true); } else go('kar/' + x.id); },
   new: (x) => { const d = isDate(x.d) ? x.d : today; let s = x.t ? +x.t : null; if (s === null) { const [a, z] = range(), n = Math.ceil(now / STEP) * STEP; s = d === today && n >= a && n < z ? n : a; } open(newBk({ date: d, start: s, staffId: x.s ?? ($('.erabu')?.offsetParent ? $('.erabu .on').dataset.v : null), custId: x.c ?? null })); },
   open: (x) => { const b = S.bookings.find((y) => y.id === x.id); if (!b) return toast('この予約は見つかりません。'); if (dirty()) { P.leave = true; return draw(true); } const c = clock(), sugita = b.kind !== 'block' && isDate(b.date) && (b.date < c.today || (b.date === c.today && b.start < c.now)); open({ k: 'bk', moto: motoOf(b), sugita, d: { ...b, kind: b.kind, title: b.title ?? '', q: '', mode: 'find' } }); if ($('.pn [data-a=bstat]')) tomeru(800); }, // 予約の行の2打目で決めない
-  bstat: (x) => { if (dirty()) { P.err = '直した所がまだ保存されていません。先に「この内容に変える」を押してください。'; P.force = false; return draw(true); } A.stat({ id: P.d.id, v: x.v, moto: P.moto }); },
-  stat: (x) => { const b = S.bookings.find((y) => y.id === x.id); return stat(x.id, x.v, x.v === 'kita' ? '来店にしました' : '来なかったにしました', x.moto ?? (b && motoOf(b))); },
+  bstat: (x) => { if (dirty()) { P.err = '直した所がまだ保存されていません。先に「この内容に変える」を押してください。'; P.force = false; return draw(true); } if (x.v === 'konai') return konaiHiraku(P.d.id, P.moto, 'bk'); A.stat({ id: P.d.id, v: x.v, moto: P.moto }); },
+  konayame: () => { const { kara, d: { id } } = P; if (kara === 'bk' && S.bookings.some((b) => b.id === id)) A.open({ id }); else shut(); tomeru(800); }, konakime: () => konaKime(), konamodo: async () => { if (!kona?.o) return; await modosu(kona.id, kona.o, kona.moto); tomeru(800); },
+  stat: (x) => { const b = S.bookings.find((y) => y.id === x.id), m = x.moto ?? (b && motoOf(b)); return x.v === 'konai' ? konaiHiraku(x.id, m, '') : stat(x.id, x.v, '来店にしました', m); },
   close: () => { if (dirty() && P.k !== 'reset') leave(); else shut(); }, drop: () => shut(), stay: () => { P.leave = false; if (['hjyame', 'nyuuchi'].includes(P.k)) tomeru(800); draw(true); },
   set: (x) => { const d = P.d; let v = x.v; if (x.f === 'shimei') v = !!v; d[x.f] = v; if (x.f === 'menuId') d.len = S.menus.find((m) => m.id === v)?.min || d.len; if (x.f === 'kind') d.len = v === 'block' ? 60 : S.menus.find((m) => m.id === d.menuId)?.min ?? null; if (P.k === 'shift' && x.f === 'staffId') Object.assign(d, shiftOf(d.date, v)); clr(); if (P.k === 'nyuuchi') nk.utta(x.f); else draw(true); },
   tog: (x) => { const a = P.d[x.f]; P.d[x.f] = a.includes(x.v) ? a.filter((y) => y !== x.v) : [...a, x.v]; clr(); draw(true); },

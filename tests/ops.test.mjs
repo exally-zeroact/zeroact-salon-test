@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { motoOf, apply, busy, workOf, num, raku, kaneji, norm, rowOf, addDays, dow, md, isDate, resiOf } from '../js/ops.js';
+import { konaiMae, motoOf, apply, busy, workOf, num, raku, kaneji, norm, rowOf, addDays, dow, md, isDate, resiOf } from '../js/ops.js';
 import { sample } from '../js/sample.js';
 let n = 0; const t = (name, f) => { try { f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.message); process.exitCode = 1; } };
 const base = () => ({ v: 1, shop: { name: 'x', open: 600, close: 1200, closedDow: [2], waitDouble: true }, staff: [{ id: 'a', name: '青木', start: 600, end: 1200, offDow: [] }, { id: 'b', name: '佐伯', start: 600, end: 1200, offDow: [1] }],
@@ -159,5 +159,19 @@ t('状態だけを変える前に、見ていた予約と同じかを比べる�
     const c = structuredClone(k); f(c); const r = kae(c, 'konai', motoOf(c.bookings[0])); assert.ok(r.ok, r.msg); assert.ok(!kae(r.state, 'kita').ok);
   }
 });
-if (n < 22) process.exitCode = 1;
-console.log(`予約の決まり ${n}/22`);
+t('来なかった を決める前に見せる事（定め＝docs/konai-2.md）', () => {
+  const s = run(base(), 'saveBooking', bk({ id: 'k1' })), b = s.bookings[0], c0 = s.customers.find((c) => !c.del).id, now = b.start + 10, k = (f, o = {}) => { const c = structuredClone(s); c.bookings[0].custId = c0; f?.(c, c.bookings[0]); return konaiMae(c, 'k1', { today: b.date, now, ...o }); };
+  const hoka = (o) => (c, x) => c.bookings.push({ ...x, id: 'k9', ...o }), e = b.start + b.len;
+  assert.deepEqual(k(), { aku: true, modosu: 'ato' });
+  // 空くか：終わりを過ぎた・前の日・今から終わりまでに別の予約か休憩
+  assert.ok(!k(null, { now: e }).aku); assert.ok(k(null, { now: e - 1 }).aku); assert.ok(!k((c, x) => { x.date = '2027-01-01'; }).aku);
+  for (const o of [{ start: e - 1 }, { start: b.start, len: 11 }, { kind: 'block', title: '休憩', custId: null, start: e - 1, len: 30 }, { start: b.start - 60, len: 600, waitAt: 30, waitLen: 500 }, { start: e - 1, status: 'kita' }]) assert.ok(!k(hoka(o)).aku, JSON.stringify(o));
+  for (const o of [{ start: e }, { start: b.start, len: 10 }, { start: e - 1, staffId: 'zz' }, { start: e - 1, status: 'konai' }, { start: e - 1, status: 'torikeshi' }, { start: e - 1, date: '2027-01-01' }]) assert.ok(k(hoka(o)).aku, JSON.stringify(o));
+  assert.ok(!k((c, x) => { x.waitAt = 0; x.waitLen = b.len; hoka({ start: b.start, waitAt: null, waitLen: null })(c, x); }).aku); // 自分の待ち時間に入れた別の予約
+  // 戻せるか：断られる が先、次に お客さま無し・消したお客さま
+  const yasumi = (c) => { c.staff.find((x) => x.id === b.staffId).offDow = [0, 1, 2, 3, 4, 5, 6]; }, hazusu = (c) => { c.staff.find((x) => x.id === b.staffId).del = true; }, nashi = (c, x) => { x.custId = null; };
+  for (const f of [yasumi, hazusu, hoka({ start: b.start }), (c, x) => { nashi(c, x); hazusu(c); }]) assert.equal(k(f).modosu, 'dame');
+  assert.equal(k(nashi).modosu, 'sugu'); assert.notEqual(k((c) => { c.customers.find((x) => x.id === c0).del = true; }).modosu, 'ato'); assert.equal(k((c, x) => { x.status = 'kita'; }).modosu, 'ato');
+});
+if (n < 23) process.exitCode = 1;
+console.log(`予約の決まり ${n}/23`);

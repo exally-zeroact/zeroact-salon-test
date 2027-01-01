@@ -312,8 +312,15 @@ export const OPS = {
 // 状態だけを変える前の比べ（定め＝docs/konai.md）。画面が見ていた予約と、保存してある予約が同じか
 const MOTO = ['status', 'date', 'start', 'len', 'staffId', 'custId'];
 export const motoOf = (b) => Object.fromEntries(MOTO.map((k) => [k, b[k] ?? null]));
-const chigau = (b, m) => MOTO.some((k) => (b[k] ?? null) !== m[k]);
+export const chigau = (b, m) => MOTO.some((k) => (b[k] ?? null) !== m[k]);
 
+// 「来なかった」を決める前に見せる事（定め＝docs/konai-2.md）。aku＝今から終わりまで担当の手が空くか（待ち時間は見ない）・modosu＝dame 戻せない／sugu すぐ後だけ／ato あとで戻せる
+export function konaiMae(st, id, { today, now }) {
+  const b = st.bookings.find((x) => x.id === id), end = b.start + b.len, c = b.custId && st.customers.find((x) => x.id === b.custId && !x.del);
+  const aku = b.date === today && end > now && !st.bookings.some((x) => x.id !== id && x.date === b.date && x.staffId === b.staffId && LIVE.includes(x.status) && x.start < end && x.start + x.len > now);
+  const r = apply(st, 'setStatus', { id, status: 'konai', today, now }), ato = r.ok && apply(r.state, 'setStatus', { id, status: b.status, today, now }).ok;
+  return { aku, modosu: !ato ? 'dame' : c ? 'ato' : 'sugu' };
+}
 export function apply(state, op, args) {
   const st = structuredClone(state);
   const r = OPS[op](st, args);

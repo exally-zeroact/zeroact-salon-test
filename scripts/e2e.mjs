@@ -874,20 +874,21 @@ try {
     const matsu = () => p.waitForTimeout(850), aku = async (id, d = D) => { await p.goto(url + '#cal/day/' + d); await p.reload(); await evOsu(p, `.ev[data-id="${id}"]`); await p.locator('.pn').waitFor(); await matsu(); };
     const jo = async (id) => (await st(p)).bookings.find((b) => b.id === id).status, ko = (n, a, b) => is(N + n, a === b, a + ' ／ ' + b), tojita = () => p.locator('.pn').waitFor({ state: 'detached' }), ts = p.locator('.toast'), modo = ts.getByRole('button', { name: '元に戻す' });
     const de = () => p.evaluate(() => [...document.querySelectorAll('.pn [data-a=bstat],.pn [data-f=status]')].map((e) => e.textContent).join('・')), hami = async (n) => { const o = await p.evaluate(look); is(N + n + '・はみ出し', !o.length, o.join(' ／ ')); if (shots) await p.screenshot({ path: `${shots}/konai-${w}-${n}.png` }); };
+    const kime = p.locator('.pn [data-a=konakime]'), card = p.locator('.kona'), modo2 = card.getByRole('button', { name: '元に戻す' }), gyo = async () => { await kime.waitFor(); return p.locator('.kkaku p').allInnerTexts(); }, kimeru = async () => { await tap(p, '来なかった'); await matsu(); await tap(p, '来なかった事にする'); await tojita(); await matsu(); };
     await oku(); await aku('k1'); ko('過ぎた まだ は釦2つ', await de(), '来店した・来なかった'); await hami('過ぎた');
     await p.fill('#f-memo', 'あ'); await tap(p, '来なかった'); ko('打ちかけが在れば断る', await p.locator('.pn .err').innerText(), '直した所がまだ保存されていません。先に「この内容に変える」を押してください。'); ko('断ったら変わらない', await jo('k1'), 'yoyaku'); await hami('打ちかけ');
     await aku('k2'); ko('過ぎていない まだ', await de(), 'まだ・来店'); await aku('k3'); ko('来店・未会計', await de(), 'まだ・来店・来なかった'); await hami('来店'); await aku('k4', '2027-03-16'); ko('前の日の まだ', await de(), '来店した・来なかった');
     // 決める → 元に戻す
-    await aku('k1'); await tap(p, '来なかった'); await tojita(); ko('来なかったになる', await jo('k1'), 'konai'); await matsu(); await modo.click(); await p.getByText('元に戻しました').waitFor(); ko('元に戻る', await jo('k1'), 'yoyaku');
-    await aku('k3'); await tap(p, '来なかった'); await tojita(); ko('来店の付け間違いを直す', await jo('k3'), 'konai'); await matsu(); await modo.click(); await p.getByText('元に戻しました').waitFor(); ko('来店へ戻る', await jo('k3'), 'kita');
+    await aku('k1'); await kimeru(); ko('来なかったになる', await jo('k1'), 'konai'); await modo2.click(); await p.getByText('元に戻しました').waitFor(); ko('元に戻る', await jo('k1'), 'yoyaku');
+    await aku('k3'); await kimeru(); ko('来店の付け間違いを直す', await jo('k3'), 'konai'); await modo2.click(); await p.getByText('元に戻しました').waitFor(); ko('来店へ戻る', await jo('k3'), 'kita');
     // 帰りの時刻からはみ出して入れた予約も、来店した でそのまま来店になる
     await oku(); await kaku({ k1: { start: 780, len: 600 } }); await aku('k1'); await tap(p, '来店した'); await tojita(); ko('はみ出した予約の来店した', await jo('k1'), 'kita');
     // 担当を外した後は戻せないので 元に戻す を出さない
-    await oku(); await p.evaluate((K) => { const s = JSON.parse(localStorage.getItem(K)); s.staff.find((x) => x.id === 'b').offDow = [3]; localStorage.setItem(K, JSON.stringify(s)); }, K); await p.goto(url + '#home'); await p.reload(); await p.locator('[data-a=stat][data-id=k1][data-v=konai]').click(); await ts.waitFor(); ko('戻せない物は知らせだけ', await modo.count(), 0); ko('休みの後でも来なかった', await jo('k1'), 'konai');
+    await oku(); await p.evaluate((K) => { const s = JSON.parse(localStorage.getItem(K)); s.staff.find((x) => x.id === 'b').offDow = [3]; localStorage.setItem(K, JSON.stringify(s)); }, K); await p.goto(url + '#home'); await p.reload(); await p.locator('[data-a=stat][data-id=k1][data-v=konai]').click(); ko('戻せない物は先に言う', (await gyo()).at(-1), '決めると、元に戻せません。'); await matsu(); await tap(p, '来なかった事にする'); await card.waitFor(); ko('戻せない物はカードだけ', await modo2.count() + await modo.count(), 0); ko('休みの後でも来なかった', await jo('k1'), 'konai');
     // 2打目
     await oku(); await p.goto(url + '#cal/day/' + D); await p.reload(); await evOsu(p, '.ev[data-id="k1"]'); await p.locator('.pn [data-v=kita]').click(); await p.waitForTimeout(100); ko('開いてすぐの押しは決めない', await jo('k1') + (await p.locator('.pn').count()), 'yoyaku1'); await matsu(); await tap(p, '来店した'); await tojita(); ko('少し待てば決まる', await jo('k1'), 'kita');
     // 別の窓で動いた予約
-    await oku(); await aku('k1'); await kaku({ k1: { date: '2027-03-24' } }); await tap(p, '来なかった'); await p.locator('.pn .err').waitFor(); ko('別の所で動いた予約は断る', await p.locator('.pn .err').innerText(), KAWARI); ko('動いた予約はそのまま', await jo('k1'), 'yoyaku');
+    await oku(); await aku('k1'); await kaku({ k1: { date: '2027-03-24' } }); await tap(p, '来なかった'); await matsu(); await tap(p, '来なかった事にする'); await p.locator('.pn .err').waitFor(); ko('別の所で動いた予約は断る', await p.locator('.pn .err').innerText(), KAWARI); ko('動いた予約はそのまま', await jo('k1'), 'yoyaku');
     // 元に戻す を、ほかの窓・同じ予約の窓が開いている時に押す
     const kesu = async () => { await oku(); await p.locator('[data-a=stat][data-id=k1][data-v=kita]').click(); await modo.waitFor(); };
     await kesu(); await p.locator('[data-a=open][data-id=k2]').first().click(); await p.fill('#f-memo', 'う'); await modo.evaluate((e) => e.click()); await p.getByText('元に戻しました').waitFor(); ko('ほかの予約の打ちかけは残る', await p.inputValue('#f-memo') + await jo('k1'), 'うyoyaku');
@@ -895,6 +896,37 @@ try {
     await kesu(); await p.locator('[data-a=open][data-id=k1]').first().click(); await matsu(); await p.fill('#f-memo', 'お'); await modo.evaluate((e) => e.click()); await p.getByText('この予約の窓を閉じてから、元に戻してください。').waitFor(); ko('同じ予約の打ちかけは戻さず残す', await p.inputValue('#f-memo') + await jo('k1') + await modo.count(), 'おkita1');
     // 来なかった予約を開いた窓
     const q = await oku(); await kaku({ k1: { status: 'konai' } }); await p.goto(url + '#kar/' + q); await p.reload(); await p.locator('.kre[data-id=k1]').click(); ko('来なかった は今の3つ', await de(), 'まだ・来店・来なかった'); ko('戻し方の字', await p.locator('.pn .note').first().innerText(), '来なかった事にした予約です。戻す時は「まだ」か「来店」を選んで保存します。'); await hami('来なかった予約'); await c.close();
+  };
+  const konai2 = async (w, h) => { // 来なかった の確かめの窓と、決めた後のカード（定め＝docs/konai-2.md・絵31②③）。今は 3/17 13:20
+    const [p, c] = await mk(w, h), N = '来なかった確かめ ' + w + ' ', K = 'salon-touch-1', D = '2027-03-17', ATO = 'あとで戻せます。別の予約を入れた後や、担当が休み・外れた後は戻せません。', SUGU = '戻せるのは、すぐ後に出る「元に戻す」だけです。';
+    const kaku = (o) => p.evaluate(([K, o]) => { const s = JSON.parse(localStorage.getItem(K)); for (const [id, v] of Object.entries(o)) Object.assign(s.bookings.find((b) => b.id === id), v); localStorage.setItem(K, JSON.stringify(s)); }, [K, o]);
+    // k1＝13:00〜14:00（今の途中）・k2＝16:00・k4＝前の日・k5＝お客さま無し 12:00（担当 a）
+    const oku = async (x = {}) => { const q = await p.evaluate(([K, D, x]) => { const s = JSON.parse(localStorage.getItem(K)), q = s.customers.find((x) => !x.del), m = s.menus.find((x) => !x.del && x.min), b = (id, start, y) => ({ id, kind: 'cust', src: 'TEL', date: D, start, len: 60, staffId: 'b', custId: q.id, menuId: m.id, menuName: m.name, price: 4321, waitAt: null, waitLen: null, shimei: false, memo: '', status: 'yoyaku', ...y, ...x[id] }); s.sales = []; s.shifts = Array.isArray(s.shifts) ? [] : {}; s.staff.forEach((y) => { y.offDow = []; }); s.shop.closedDow = []; s.bookings = [b('k1', 780), b('k2', 960), b('k4', 660, { date: '2027-03-16' }), b('k5', 720, { staffId: 'a', custId: null })]; localStorage.setItem(K, JSON.stringify(s)); return { id: q.id, name: q.name }; }, [K, D, x]); await p.goto(url + '#home'); await p.reload(); return q; };
+    const matsu = () => p.waitForTimeout(850), jo = async (id) => (await st(p)).bookings.find((b) => b.id === id).status, ko = (n, a, b) => is(N + n, a === b, a + ' ／ ' + b), tojita = () => p.locator('.pn').waitFor({ state: 'detached' });
+    const kime = p.locator('.pn [data-a=konakime]'), card = p.locator('.kona'), cm = card.getByRole('button', { name: '元に戻す' }), ts = p.locator('.toast'), tm = ts.getByRole('button', { name: '元に戻す' }), na = (t) => p.locator('.pn h2').getByText(t, { exact: true }).waitFor(), doko = () => p.evaluate(() => location.hash);
+    const hami = async (n) => { const o = await p.evaluate(look); is(N + n + '・はみ出し', !o.length, o.join(' ／ ')); if (shots) await p.screenshot({ path: `${shots}/konai2-${w}-${n}.png` }); };
+    const ho = async (id) => { await p.locator(`[data-a=stat][data-id=${id}][data-v=konai]`).click(); await kime.waitFor(); }, yomu = async () => (await p.locator('.kkaku h3').innerText()).replace(/\n/g, '') + '｜' + (await p.locator('.kkaku p').allInnerTexts()).join('｜');
+    const mado = async (id, d = D) => { await p.goto(url + '#cal/day/' + d); await p.reload(); await evOsu(p, `.ev[data-id="${id}"]`); await na('予約を直す'); await matsu(); };
+    // ホームから：字・2打目・やめる・‹・×・Esc・端末の戻る
+    const q = await oku(); await ho('k1'); ko('字', await yomu(), `${q.name} 様を来なかった事にしますか｜今日の売上には入りません。｜13:20 からの時間が空きます。｜${ATO}`); await kime.click(); await p.waitForTimeout(100); ko('開いてすぐの押しは決めない', await jo('k1') + await p.locator('.pn').count(), 'yoyaku1'); await matsu(); await hami('確かめ');
+    for (const [n, f] of [['やめる', () => tap(p, 'やめる')], ['‹', () => tap(p, '戻る')], ['×', () => tap(p, '閉じる')], ['Esc', () => p.keyboard.press('Escape')], ['端末の戻る', () => p.goBack()]]) { if (!await kime.count()) { await matsu(); await ho('k1'); await matsu(); } await f(); await tojita(); ko('ホームから ' + n, await jo('k1') + await doko() + await ts.count(), 'yoyaku#home0'); }
+    // 直す窓から：やめる・‹ は同じ予約の窓へ、ほかは閉じる
+    for (const n of ['やめる', '戻る', '閉じる', '']) { await mado('k1'); await tap(p, '来なかった'); await kime.waitFor(); await matsu(); if (n) await tap(p, n); else await p.goBack(); if (['やめる', '戻る'].includes(n)) { await na('予約を直す'); await p.locator('.pn [data-v=kita]').click(); await p.waitForTimeout(100); ko('窓へ ' + n + '・2打目は捨てる', await jo('k1') + await p.locator('.pn [data-a=bstat]').count(), 'yoyaku2'); } else { await tojita(); ko('窓から ' + (n || '端末の戻る'), await jo('k1') + await doko(), 'yoyaku#cal/day/' + D); } }
+    // 決める → カルテのカード → 元に戻す
+    await oku(); await ho('k1'); await matsu(); await kime.click(); await card.waitFor(); ko('カルテへ移る', await jo('k1') + await doko() + await ts.count(), 'konai#kar/' + q.id + '0'); ko('カードの字', (await card.innerText()).split(/\n+/).join('｜'), '✓ 来なかった事にしました｜元に戻す'); ko('カードは一番上', await p.evaluate(() => document.querySelector('main .stack').firstElementChild.className), 'card kona'); await matsu(); await hami('カード');
+    await cm.click(); await p.getByText('元に戻しました').waitFor(); ko('カードで戻る', await jo('k1') + await card.count(), 'yoyaku0'); await p.goBack(); await p.waitForFunction(() => location.hash === '#home'); ko('戻る1回でホーム', await doko(), '#home');
+    // 人か画面が変わると消える・別の道で戻すと消える・断られたら残る
+    await oku(); await ho('k1'); await matsu(); await kime.click(); await card.waitFor(); await matsu(); await p.evaluate(() => { location.hash = '#kar'; }); await card.waitFor({ state: 'detached' }); await p.goBack(); await p.waitForFunction((i) => location.hash === '#kar/' + i, q.id); ko('離れたら消える', await card.count(), 0);
+    await oku(); await ho('k1'); await matsu(); await kime.click(); await card.waitFor(); await matsu(); await p.locator('.kre[data-id=k1]').click(); await na('予約を直す'); await p.locator('.pn [data-f=status][data-v=yoyaku]').click(); await tap(p, 'この内容に変える'); await tojita(); ko('別の道で戻しても消える', await jo('k1') + await card.count(), 'yoyaku0');
+    await oku(); await ho('k1'); await matsu(); await kime.click(); await card.waitFor(); await matsu(); await kaku({ k2: { start: 780 } }); await cm.click(); await ts.waitFor(); ko('断られたらカードは残る', await jo('k1') + await card.count() + /重なります/.test(await ts.innerText()), 'konai1true');
+    // 同じカルテから決める：窓を閉じるだけで、戻る1回で前の画面へ
+    await oku(); await p.evaluate((i) => { location.hash = '#kar/' + i; }, q.id); await p.locator('.kre[data-id=k1]').click(); await matsu(); await tap(p, '来なかった'); await kime.waitFor(); await matsu(); await kime.click(); await card.waitFor(); await tojita(); ko('同じカルテ', await jo('k1') + await doko(), 'konai#kar/' + q.id); await matsu(); await p.goBack(); await p.waitForFunction(() => location.hash === '#home'); ko('同じカルテから戻る1回', await doko(), '#home');
+    // お客さま無し＝今の画面のまま知らせ。前の日・空かない時
+    await oku(); await ho('k5'); ko('お客さま無しの字', await yomu(), 'お名前がまだの予約を来なかった事にしますか｜今日の売上には入りません。｜' + SUGU); await matsu(); await hami('お客さま無し'); await kime.click(); await tm.waitFor(); ko('お客さま無しは今の画面', await jo('k5') + await doko() + await ts.locator('span').innerText(), 'konai#home来なかった事にしました'); await matsu(); await tm.click(); await p.getByText('元に戻しました').waitFor(); ko('知らせで戻る', await jo('k5'), 'yoyaku');
+    await mado('k4', '2027-03-16'); await tap(p, '来なかった'); await kime.waitFor(); ko('前の日の字', (await yomu()).split('｜').slice(1).join('｜'), '売上には入りません。｜' + ATO);
+    await oku({ k2: { start: 810 } }); await ho('k1'); ko('重なりが在れば空くと言わない', (await yomu()).split('｜').slice(1).join('｜').replace(/｜[^｜]+$/, ''), '今日の売上には入りません。');
+    // お客さま無し×戻せない＝知らせにも釦なし
+    await oku(); await p.evaluate((K) => { const s = JSON.parse(localStorage.getItem(K)); s.staff.find((x) => x.id === 'a').offDow = [3]; localStorage.setItem(K, JSON.stringify(s)); }, K); await p.reload(); await ho('k5'); ko('戻せないが先', (await yomu()).split('｜').at(-1), '決めると、元に戻せません。'); await matsu(); await kime.click(); await ts.waitFor(); ko('戻せない知らせ', await jo('k5') + await tm.count(), 'konai0'); await c.close();
   };
   const nankai = async (w, h) => { // 予約の窓の○回目・料金・電話する と、カルテの担当・予約の入口（定め＝docs/nankaime.md・絵 5・15・30・31）
     const [p, c] = await mk(w, h), N = '何回目 ' + w + ' ', K = 'salon-touch-1', D = '2027-03-17';
@@ -2169,6 +2201,7 @@ try {
     ...kumi('wake', ...[[280, 653], [375, 667], [390, 844], [820, 1180], [1366, 1000]].map((v) => () => wake(...v))),
     ...kumi('nashi', ...[[280, 653], [375, 667], [1366, 1000]].map((v) => () => nashi(...v))),
     ...kumi('konai', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1280, 800]], konai)),
+    ...kumi('konai2', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1280, 800]], konai2)),
     ...kumi('nankai', ...habaE([[280, 653], [390, 844], [568, 320], [1366, 1000]], nankai)),
     ...kumi('hitori', ...habaE([[280, 653], [390, 844], [568, 320], [599, 900], [600, 900], [1366, 1000]], hitori)),
     ...kumi('hyoiro', ...[[280, 653], [390, 844], [568, 320], [900, 1000], [1024, 768], [1366, 1000]].filter(([w]) => !process.env.HABA || process.env.HABA === String(w)).map((v) => () => hyoiro(...v))),
