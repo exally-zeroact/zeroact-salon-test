@@ -1,6 +1,6 @@
 // カード・QRの入金の画面（定め＝docs/gekkei-d2a.md・合わない行の案内＝d2b1.md・絵27）。見るだけ＝何も保存しない。数は js/nyukin.js の nyukinHyou が出した物だけで、ここでは足し引きしない
 import { NAZE, nyukinHyou, nyukinNokori, nyukinSettei, nyukinTesu } from './nyukin.js';
-import { hanji, hiraku, hirakuTochuu, hozonMono, kaeta, naosu, onaji, utenai, zairyou } from './nyuuchi.js';
+import { KAWATTA, hanji, hiraku, hirakuTochuu, hozonMono, kaeta, naosu, onaji, utenai, zairyou } from './nyuuchi.js';
 import { tsukiYomu, tsukiZure } from './shukei.js';
 
 // 見る月。1日・1年の字、無い・読めない・今より先は、今月
@@ -18,9 +18,11 @@ export const nyukinDai = (r, m) => +m.slice(5) + '月' + (!r.chigau && r.gyo.len
 export function makeNyugamen(x) {
   const { esc, yen, btn, top } = x;
   const hiku = (n) => (n < 0 ? '+' : '') + yen(n === 0 ? 0 : -n); // 手数料は引く額。入った額の方が多い時は＋
+  // ［全入金］の出る行と、この頁で押した行（読み直すと消える。定め＝docs/zennyukin-b.md）。oshita＝{ id：入れた記録, k・f・t：まだの行 }
+  const zenOk = (g) => g.uteru && !g.naze.length; let oshita = null;
   const gyo = (g, m, today) => {
     const mada = g.id === null, nani = (v) => (mada ? '<span class="mut">まだ</span>' : v);
-    const shirushi = !mada ? `<b class="nksu">✓ ${g.zen ? '全入金' : '済み'}</b>${btn('直す', 'nknao', { id: g.id })}` : (g.made >= today ? `<span class="mut">${md(g.made)}まで</span>` : '') + (g.uteru || g.tochuu ? btn('入金を打つ', 'nkutsu', { k: g.kata, f: g.kara, t: g.made }) : '');
+    const shirushi = !mada ? `<b class="nksu">✓ ${g.zen ? '全入金' : '済み'}</b><span class="nkb">${oshita?.id === g.id ? btn('元に戻す', 'nkmodo', { id: g.id }) : ''}${btn('直す', 'nknao', { id: g.id })}</span>` : (g.made >= today ? `<span class="mut">${md(g.made)}まで</span>` : '') + (g.uteru || g.tochuu ? `<span class="nkb">${zenOk(g) ? btn('全入金', 'nkzen', { k: g.kata, f: g.kara, t: g.made, y: g.uri }) : ''}${btn('入金を打つ', 'nkutsu', { k: g.kata, f: g.kara, t: g.made })}</span>` : '');
     return `<tr role="row"><th role="rowheader" scope="row">${NA[g.kata]}${g.ichibu ? '<small>残り</small>' : ''}${g.mise?.kasanari ? `<small>${KASANARI[g.mise.kasanari]}</small>` : ''}</th><td role="cell" class="nkk">${kikan(g.mise ?? g)}</td><td role="cell" data-n="売上">${yen(g.uri)}</td><td role="cell" data-n="手数料">${nani(g.zen ? MI : hiku(g.tesu))}</td><td role="cell" data-n="入金された額">${nani(g.zen ? `<span class="nkmi"><b>${yen(g.yen)}</b><small>通帳は未記入</small></span>` : `<b>${yen(g.yen)}</b>`)}</td><td role="cell" data-n="入金日">${nani(g.zen ? MI : (g.date?.slice(0, 4) === m.slice(0, 4) ? '' : g.date?.slice(0, 4) + '年') + (g.date ? md(g.date) : ''))}</td><td role="cell" class="nks">${shirushi}</td></tr>`;
   };
   // 合わない行の下の案内。相手の記録が別の月に在る時は、その月の表へ行く釦（今月より先は開けないので出さない）
@@ -97,10 +99,32 @@ export function makeNyugamen(x) {
     x.tomeru(MACHI); if (!p.ask2) { p.ask2 = true; utta(); return $('[data-a=nkyame]').focus({ preventScroll: true }); }
     x.tokei(); if (!x.yominaosu()) return; if (koushin()) return miseru();
     return kaku(p, 'nyukinYame', { id: p.m.moto }, '入金を取り消しました'); };
+  // ［全入金］と［元に戻す］。開いているカードを閉じ、その戻る（popstate）の描き直しが済んでから、読み直して書く。来ない時は300ミリ秒で次へ
+  const tojiru = () => new Promise((ok) => { if (!x.P()) return ok(); if (!history.state?.p) { x.shut(); return ok(); }
+    let t; const f = () => { clearTimeout(t); removeEventListener('popstate', f); ok(); }; addEventListener('popstate', f); t = setTimeout(f, 300); x.shut(); });
+  const hyouB = (s) => document.querySelector('#nkhyou ' + s), zenB = ({ k, f, t }) => hyouB(`[data-a=nkzen][data-k="${k}"][data-f="${f}"][data-t="${t}"]`), naoB = (id) => hyouB(`[data-a=nknao][data-id="${id}"]`);
+  const ue = (b) => b?.closest('tr').getBoundingClientRect().top;
+  // b＝押した行の釦。yaru＝書く所（知らせの字を返す。null＝もう書いている間）。ato＝終わりに焦点を当てる釦
+  const ichioshi = async (b, yaru, ato) => {
+    x.tomeru(MACHI); const mae = ue(b), m = nyukinTsuki(x.R().m, x.today()); await tojiru();
+    x.tokei(); if (!x.yominaosu()) return; const R = x.R(); if (x.P() || R.v !== 'nyukin' || nyukinTsuki(R.m, x.today()) !== m) return;
+    const bun = await yaru(); if (bun === null) return;
+    if (x.P() || x.R() !== R) return x.toast(bun); // 書いている間に別の所へ移った
+    if (!x.yominaosu()) return; x.draw(); x.tomeru(MACHI);
+    const a = ato(); if (a && mae !== undefined) scrollBy(0, ue(a) - mae);
+    if (a) a.focus({ preventScroll: true }); else { const h = document.querySelector('.sktop h2'); h.tabIndex = -1; h.focus({ preventScroll: true }); }
+    x.toast(bun); };
+  const kaku1 = async (op, a, ii, dame, ok) => { let r; try { r = await x.run(op, a); } catch { return dame + 'もう一度押してください。'; } if (r.busy) return null; if (r.ok) ok(); return r.ok ? ii : r.msg; };
+  const zennyukin = (d) => ichioshi(zenB(d), async () => {
+    const r = ima(), g = r.ok && r.gyo.find((v) => v.id === null && v.kata === d.k && v.kara === d.f && v.made === d.t);
+    if (!g || !zenOk(g)) return KAWATTA.nai; if (String(g.uri) !== d.y) return '売上が変わりました。もう一度確かめてください。';
+    const id = x.uid(); return kaku1('nyukinIre', { id, kata: g.kata, ...g.utsu, uri: g.uri, yen: g.uri, mita: g.uri, date: x.today(), zen: true }, '全入金にしました', '保存できませんでした。', () => { oshita = { id, k: d.k, f: d.f, t: d.t }; });
+  }, () => (oshita && naoB(oshita.id)) || zenB(d));
+  const modosu = ({ id }) => { const d = oshita; return ichioshi(naoB(id), () => kaku1('nyukinYame', { id }, 'まだに戻しました', '取り消せませんでした。', () => { oshita = null; }), () => naoB(id) || (d && zenB(d))); };
   return { view: (R) => `<div id="nkhyou">${hyou(R)}</div>`, kado, utta, koushin, hozon, miseru,
     hirakeru: () => { document.getElementById('nyu').scrollIntoView({ block: 'nearest' }); $(x.P().m.tochuu ? '#f-made' : '#f-yen').focus({ preventScroll: true }); },
     A: { nkkae: () => { hiraki(x.P()); x.tomeru(MACHI); $('[data-f=kata].sel').focus({ preventScroll: true }); }, // 頭が縮んで、同じ所へ支払いの釦が上がる＝2打目を捨てる
-      nkyame: yame,
+      nkyame: yame, nkzen: zennyukin, nkmodo: modosu,
       nknao: ({ id }) => { const r = ima(), g = r.ok && r.gyo.find((v) => v.id === id), n = g && nyukinNokori(x.S(), { kata: g.kata, kara: g.kara, made: g.made, moto: id }); if (!n || !n.ok) return x.draw(); x.open(naosu(g, x.uid(), n.nokori)); x.tomeru(MACHI); },
       nkutsu: ({ k, f, t }) => { const r = ima(), g = r.ok && r.gyo.find((v) => (v.uteru || v.tochuu) && v.kata === k && v.kara === f && v.made === t); if (!g) return x.draw(); x.open((g.tochuu ? hirakuTochuu : hiraku)(g, x.uid())); x.tomeru(MACHI); } } }; // 送って動いた表の、隣の行の釦を2打目が押さない
 }
