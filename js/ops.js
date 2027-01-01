@@ -168,6 +168,7 @@ export const OPS = {
   setStatus(st, a) {
     const b = st.bookings.find((x) => x.id === a.id);
     if (!b) return ng('この予約は見つかりません。');
+    if (a.moto && chigau(b, a.moto)) return { ...ng('この予約は別の所で変わりました。開き直してください。'), kawatta: true };
     if (!['yoyaku', 'kita', 'konai', 'torikeshi'].includes(a.status)) return ng('変えられません。');
     if (a.status !== 'kita' && paid(st, b.id)) return ng('会計済みです。');
     if (LIVE.includes(a.status) && !LIVE.includes(b.status)) { // 戻す時は、空いた所に別の予約が入っていないか
@@ -308,6 +309,11 @@ export const OPS = {
   },
 };
 // 途中で断った時に半分だけ変わらないよう、写しに当ててから返す
+// 状態だけを変える前の比べ（定め＝docs/konai.md）。画面が見ていた予約と、保存してある予約が同じか
+const MOTO = ['status', 'date', 'start', 'len', 'staffId', 'custId'];
+export const motoOf = (b) => Object.fromEntries(MOTO.map((k) => [k, b[k] ?? null]));
+const chigau = (b, m) => MOTO.some((k) => (b[k] ?? null) !== m[k]);
+
 export function apply(state, op, args) {
   const st = structuredClone(state);
   const r = OPS[op](st, args);

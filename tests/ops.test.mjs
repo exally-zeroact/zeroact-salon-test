@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { apply, busy, workOf, num, raku, kaneji, norm, rowOf, addDays, dow, md, isDate, resiOf } from '../js/ops.js';
+import { motoOf, apply, busy, workOf, num, raku, kaneji, norm, rowOf, addDays, dow, md, isDate, resiOf } from '../js/ops.js';
 import { sample } from '../js/sample.js';
 let n = 0; const t = (name, f) => { try { f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.message); process.exitCode = 1; } };
 const base = () => ({ v: 1, shop: { name: 'x', open: 600, close: 1200, closedDow: [2], waitDouble: true }, staff: [{ id: 'a', name: '青木', start: 600, end: 1200, offDow: [] }, { id: 'b', name: '佐伯', start: 600, end: 1200, offDow: [1] }],
@@ -144,5 +144,20 @@ t('最初のお釣りと準備の終わり', () => {
   const z = run(J({ tsuri: 0 }), 'owaruJunbi', {}); assert.ok(!('junbi' in z.shop)); assert.equal(z.shop.tsuri, 0); assert.deepEqual(run(z, 'owaruJunbi', {}), z); assert.deepEqual(run(base(), 'owaruJunbi', {}), base());
   const h = run(J({ tsuri: 700 }), 'saveShop', { ...base().shop, name: 'y', today: T }); assert.deepEqual([h.shop.name, h.shop.junbi, h.shop.tsuri], ['y', true, 700]);
 });
-if (n < 21) process.exitCode = 1;
-console.log(`予約の決まり ${n}/21`);
+t('状態だけを変える前に、見ていた予約と同じかを比べる（定め＝docs/konai.md）', () => {
+  const s = run(base(), 'saveBooking', bk({ id: 'k1' })), b = s.bookings[0], m = motoOf(b), kae = (st, status, moto) => apply(st, 'setStatus', { id: 'k1', status, moto });
+  assert.deepEqual(m, { status: 'yoyaku', date: b.date, start: b.start, len: b.len, staffId: b.staffId, custId: b.custId ?? null });
+  for (const v of ['kita', 'konai']) assert.equal(kae(s, v, m).state.bookings[0].status, v);
+  for (const [k, v] of Object.entries({ status: 'kita', date: '2027-03-24', start: b.start + 30, len: b.len + 30, staffId: 'zz', custId: 'zz' })) {
+    const c = structuredClone(s); c.bookings[0][k] = v; const r = kae(c, 'konai', m);
+    assert.deepEqual([k, r.ok, r.msg, r.kawatta, r.state], [k, false, 'この予約は別の所で変わりました。開き直してください。', true, undefined]);
+    assert.ok(kae(c, 'torikeshi').ok); // moto の無い呼びは今のまま
+  }
+  // 付け間違えた来店は、担当を外した後・その曜日やその日を休みにした後でも 来なかった に直せる。戻すのは断られる
+  const k = kae(s, 'kita', m).state;
+  for (const f of [(c) => { c.staff.find((x) => x.id === b.staffId).del = true; }, (c) => { c.staff.find((x) => x.id === b.staffId).offDow = [3]; }, (c) => { c.shifts = run(k, 'setShift', { date: b.date, staffId: b.staffId, val: { off: true }, today: '2027-03-18' }).shifts; }]) {
+    const c = structuredClone(k); f(c); const r = kae(c, 'konai', motoOf(c.bookings[0])); assert.ok(r.ok, r.msg); assert.ok(!kae(r.state, 'kita').ok);
+  }
+});
+if (n < 22) process.exitCode = 1;
+console.log(`予約の決まり ${n}/22`);
