@@ -1,0 +1,28 @@
+// 売上報告書の試験の乱数の店（tane が同じなら同じ店）。店の口だけを通して、会計・返金・お金が戻った・出し入れ・締め・締め直し・移す・入金を混ぜる
+import { apply, addDays } from '../js/ops.js';
+import { shimeKazu, kaiUtsusu, kaiOf } from '../js/shime.js';
+import { henkinKazu } from '../js/regi.js';
+import { nyukinNokori, nyukinKikan, nyukinSettei } from '../js/nyukin.js';
+let sd = 1; const rnd = (n) => { sd = (sd * 48271) % 2147483647; return sd % n; };
+const Z = { genkin: 0, card: 0, qr: 0, point: 0 }, mon = (d) => d.slice(0, 7);
+const base=()=>({v:1,shop:{name:'x',open:600,close:1200,closedDow:[2],waitDouble:true,waribiki:'wakeru',henkinHi:['kaeshita','moto'][rnd(2)],nyukin:{matome:!!rnd(2),card:['1','2','3','a3','a6','w5'][rnd(6)],qr:['1','2','w1'][rnd(3)]}},staff:[{id:'a',name:'A',start:600,end:1200,offDow:[]}],menus:[],customers:[],bookings:[],shifts:{},sales:[],shime:[],tsukai:[]});
+export const cnt = {}; const C = (k) => { cnt[k] = (cnt[k] ?? 0) + 1; };
+let id=0;
+export function ransu(tane){sd=tane;id=0;let st=base();const go=(op,a,tag)=>{let r;try{r=apply(st,op,a)}catch(e){C('throw '+tag);return false}if(r.ok){st=r.state;C(tag);return r}return r};
+ let d='2027-02-15';const stop=addDays(d,40+rnd(60));
+ for(;d<stop;d=addDays(d,1+rnd(2))){
+  for(let i=rnd(3);i>0;i--){const y=1000*(1+rnd(20)),k=['genkin','card','qr'][rnd(3)];go('finishSale',{id:'u'+ ++id,bookingId:null,custId:null,staffId:'a',lines:[{src:'fee',name:'s',price:y,qty:1,kbn:'sejutsu',staffId:'a'}],pays:{...Z,[k]:y},azukari:k==='genkin'?y:null,shown:y,today:d,now:600},'sale')}
+  if(rnd(3)===0){const k=['tsukau','tsukau','ireru','dasu'][rnd(4)];go('tsukaiIre',{id:'t'+ ++id,kind:k,date:k==='tsukau'?addDays(d,rnd(3)?0:-rnd(50)):d,na:'x',mise:'',shurui:'kai',ritsu:10,yen:100+rnd(3000),today:d,now:700},'tsu')}
+  if(st.sales.length&&rnd(3)===0){const s=st.sales[rnd(st.sales.length)];const y=100*(1+rnd(9)),kata=['genkin','card','qr'][rnd(3)];go('henkinSuru',{id:s.id,kazu:henkinKazu(s),nao:s.naoshi?.length??0,hitoId:'a',wake:'gaku',gyo:[{ban:0,yen:y}],kata,tanmatsu:kata!=='genkin',shown:y,today:d,now:800},'henkin')}
+  if(rnd(4)===0){const c=st.sales.flatMap(s=>(s.henkin??[]).map((h,ban)=>({s,h,ban})).filter(x=>!x.h.torikeshi));if(c.length){const{s,ban}=c[rnd(c.length)];const its=rnd(2)?'ima':'mae';const r=go('henkinYame',{id:s.id,ban,kazu:henkinKazu(s),nao:s.naoshi?.length??0,hitoId:'a',tanmatsu:true,itsu:its,today:d,now:850},'yame-'+its)}}
+  // shime
+  const shime=(date)=>{const l=st.shime,mae=l.findLast(r=>!r.torikeshi);if(mae&&mae.date>=date)return;const u={date,kara:mae?null:addDays(date,-(rnd(3)?rnd(20):0)),moto:mae?null:10000+rnd(5)*10000,sumi:null,asu:null,kazoe:0,tan:{card:null,qr:null}};let k=shimeKazu(st,l.length,u);if(!k.ok){C('kz '+k.msg);return}if(k.tori.length){u.sumi=rnd(2)?0:rnd(30000)-5000;k=shimeKazu(st,l.length,u)}u.kazoe=Math.max(0,(k.aru??0)+(rnd(3)?0:rnd(600)-300));u.asu=rnd(2)?Math.max(0,u.kazoe-rnd(30000)):rnd(60000);const mita=shimeKazu(st,l.length,u);const r=go('shimeru',{id:'s'+ ++id,...u,hitoId:'a',hitoko:'',mita,today:d,now:1200},'shime');if(r&&!r.ok)C('shime ng '+r.msg)};
+  if(rnd(3)===0)shime(addDays(d,rnd(3)?0:-rnd(4)));
+  if(rnd(9)===0){const r=st.shime.findLast(r=>!r.torikeshi);if(r){go('shimeYame',{id:r.id,hitoId:'a',today:d,now:1300},'shimeYame');if(rnd(2))shime(rnd(2)?r.date:d)}}
+  if(rnd(6)===0&&st.sales.length){const live=st.shime.map((r,i)=>i).filter(i=>!st.shime[i].torikeshi);const to=rnd(2)&&live.length?live.at(-1):st.shime.length;const n=['uri','tsu'][rnd(2)];const pool=n==='uri'?st.sales:st.tsukai.filter(r=>!r.torikeshi);if(pool.length){const x=pool.at(-1-rnd(Math.min(4,pool.length)));const c=structuredClone(st);const r=kaiUtsusu(c,{nani:n,id:x.id,kai:to,smn:x.smn??0,shimeKai:kaiOf(c.shime)});if(r.ok){st=c;C('utsusu')}else C('utsu ng '+r.msg)}}
+  // nyukin
+  if(rnd(4)===0&&st.sales.length){const s=nyukinSettei(st.shop);const kata=s.matome?(rnd(5)?'cardqr':'card'):['card','qr'][rnd(2)];const per=nyukinKikan(kata==='qr'?s.qr:s.card,mon(addDays(d,-rnd(30))));const[kara,made]=per[rnd(per.length)];if(made<d){const q=nyukinNokori(st,{kata,kara,made});if(q.ok&&q.nokori>0){const uri=rnd(4)?q.nokori:1+rnd(q.nokori);const zen=!rnd(4);const a={id:'n'+ ++id,kata,kara,made,uri,yen:zen?uri:Math.max(1,uri-rnd(300)),date:made,mita:q.nokori,today:d,now:900,...(zen&&{zen:true})};if(zen&&uri!==q.nokori){delete a.zen}const r=go('nyukinIre',a,'nyu');if(r&&r.kiku)go('nyukinIre',{...a,mitometa:r.kiku},'nyu')}}}
+  if(rnd(15)===0){st.shop.nyukin={matome:!!rnd(2),card:['1','2','3','a3','w5'][rnd(5)],qr:['1','2','w1'][rnd(3)]};C('settei')}
+  if(rnd(20)===0){st.shop.henkinHi=['kaeshita','moto'][rnd(2)]}
+ }
+ return{st,today:d}}

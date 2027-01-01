@@ -1,8 +1,9 @@
-// 売上報告書の数（定め＝docs/uriage-h1a.md）。正解は手で足した数を書く（関数の出しを写さない）
+// 売上報告書の数（定め＝docs/uriage-h1a.md・uriage-h1b.md）。正解は手で足した数を書く（関数の出しを写さない）
 import assert from 'node:assert/strict';
-import { uriageKami, kikan } from '../js/uriagehoukoku.js';
+import { uriageKami, kikan, genkinKami } from '../js/uriagehoukoku.js';
 import { apply } from '../js/ops.js';
 import { goukei, henkinKazu, henkinOf } from '../js/regi.js';
+import { shimeKazu, kaiOf } from '../js/shime.js';
 let n = 0, all = 0; const t = (name, f) => { all++; try { f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const base = (henkinHi = 'kaeshita') => ({ v: 1, shop: { name: 'x', open: 600, close: 1200, closedDow: [2], waitDouble: true, waribiki: 'wakeru', henkinHi }, staff: [{ id: 'a', name: '青木', start: 600, end: 1200, offDow: [] }], menus: [], customers: [], bookings: [], shifts: {}, sales: [], shime: [], tsukai: [] });
 // 会計の行は、保存された形のまま手で置く（メニューの登録を通さず額を自由に決めるため）。税と釣りだけ店の関数で付ける
@@ -98,6 +99,99 @@ t('断り：読めない会計・返金・税率・区分が1件でも在れば�
   const Y = '読めない会計があります。';
   dame(kowasu((s) => { s.total = 1; }), Y); dame(kowasu((s) => { s.lines[0].rate = 8; }), Y); dame(kowasu((s) => { delete s.lines[0].rate; }), Y); dame(kowasu((s) => { delete s.lines[0].kbn; }), Y); dame(kowasu((s, st) => { st.sales = null; }), Y);
   const h = kowasu((s) => { s.henkin = [{ yen: 'x' }]; }); assert.equal(h.ok, false); assert.ok(h.naze);
+});
+// ── レジの現金の動き（H1b）。店の口（ops）をそのまま通す ──
+const mise = (henkinHi) => {
+  let st = base(henkinHi), no = 0;
+  const op = (na, a) => { const r = apply(st, na, { hitoId: 'a', now: 700, ...a }); assert.ok(r.ok, na + '：' + r.msg); st = r.state; return a.id; };
+  const q = { get st() { return st; }, set st(v) { st = v; }, op,
+    uru: (today, yen, kata = 'genkin') => op('finishSale', { id: 'u' + ++no, bookingId: null, custId: null, staffId: 'a', lines: [{ src: 'fee', name: 's', price: yen, qty: 1, kbn: 'sejutsu', staffId: 'a' }], pays: { genkin: 0, card: 0, qr: 0, point: 0, [kata]: yen }, azukari: kata === 'genkin' ? yen : null, shown: yen, today }),
+    ire: (today, kind, yen, date = today) => op('tsukaiIre', { id: 't' + ++no, kind, date, na: 'x', mise: '', shurui: 'kai', ritsu: 10, yen, today }),
+    kaesu: (today, id, yen, kata = 'genkin') => { const s = st.sales.find((x) => x.id === id); op('henkinSuru', { id, kazu: henkinKazu(s), nao: 0, wake: 'gaku', gyo: [{ ban: 0, yen }], kata, tanmatsu: kata !== 'genkin', shown: yen, today }); },
+    modoru: (today, id) => { const s = st.sales.find((x) => x.id === id); op('henkinYame', { id, ban: 0, kazu: henkinKazu(s), nao: 0, tanmatsu: true, itsu: 'ima', today }); },
+    // kazoe＝数えた額、asu＝明日のお釣り
+    shime: (date, kazoe, asu, o = {}) => { const { today = date, ...k } = o, a = { date, kara: null, moto: null, sumi: null, kazoe, asu, tan: { card: null, qr: null }, ...k }; return op('shimeru', { id: 'z' + ++no, hitoko: '', ...a, mita: shimeKazu(st, st.shime.length, a), today, now: 1200 }); },
+    yame: (today, id) => op('shimeYame', { id, today }) };
+  return q;
+};
+const GEN = ['moto', 'uri', 'tsukau', 'ire', 'dasu', 'ginIre', 'ginTasu', 'aru', 'nokotta', 'sa'];
+const gen = (q, m = M, now = NOW) => { const mae = JSON.stringify(q.st), r = genkinKami(q.st, m, now); assert.ok(r.ok, r.naze); assert.equal(JSON.stringify(q.st), mae, 'st が変わった'); return r.genkin; };
+const gaku = (q, m, now) => { const g = gen(q, m, now); return GEN.map((k) => g[k]); };
+const eMonth = () => { const q = mise(); q.uru('2027-03-10', 384800); q.ire('2027-03-10', 'tsukau', 18764); q.shime('2027-03-15', 416036, 50000, { moto: 50000, kara: '2027-03-01' }); q.uru('2027-03-31', 300000); q.ire('2027-03-31', 'tsukau', 2480); q.shime('2027-03-31', 347220, 78100); return q; };
+const KARI = { moto: 10000, kara: '2027-03-01' };
+
+t('現金：絵の月（50,000／684,800／21,244／635,156／78,400／78,100／−300）と次の月の月初め', () => {
+  const q = eMonth(); assert.deepEqual(gaku(q), [50000, 684800, 21244, 0, 0, 635156, 0, 78400, 78100, -300]);
+  const g = gen(q); assert.deepEqual([g.kazoeHajime, g.shimeta, g.hi], ['2027-03-01', true, '2027-03-31']);
+  q.uru('2027-04-02', 1000); q.shime('2027-04-02', 79100, 79100); // 6/10 から見た4月＝4/2 の後に開いていた日が無い
+  assert.deepEqual(gaku(q, '2027-04'), [78100, 1000, 0, 0, 0, 0, 0, 79100, 79100, 0]); assert.equal(gen(q, '2027-04').kazoeHajime, null);
+});
+t('現金：締めた後の会計は次の締めの月へ。渡した月の表は変わらない', () => {
+  const q = eMonth(), mae = gen(q); q.uru('2027-03-31', 5000); q.shime('2027-04-01', 83100, 83100);
+  assert.deepEqual(gen(q), mae); assert.equal(gen(q, '2027-04').uri, 5000);
+});
+t('現金：4/1 に売ってから 3/31 を締めると、その額は3月の回に入る', () => {
+  const q = mise(); q.uru('2027-03-31', 2000); q.uru('2027-04-01', 1000); q.shime('2027-03-31', 13000, 13000, { ...KARI, today: '2027-04-01' });
+  assert.deepEqual(gaku(q), [10000, 3000, 0, 0, 0, 0, 0, 13000, 13000, 0]);
+});
+t('現金：2/20 の領収書は、入れた回の月に入る（4/5 に入れても3月の表は変わらない）', () => {
+  const q = mise(); q.ire('2027-03-05', 'tsukau', 700, '2027-02-20'); q.shime('2027-03-31', 9300, 9300, KARI);
+  const mae = gen(q); assert.equal(mae.tsukau, 700);
+  q.ire('2027-04-05', 'tsukau', 400, '2027-02-20'); q.shime('2027-04-05', 8900, 8900); assert.deepEqual(gen(q), mae); assert.equal(gen(q, '2027-04').tsukau, 400);
+});
+t('現金：銀行へ2万の日とお釣りを3千足した日は、差し引きせず2つで持つ。足した・抜いたも別', () => {
+  const q = mise(); q.uru('2027-03-02', 30000); q.shime('2027-03-02', 40000, 20000, KARI); q.ire('2027-03-31', 'ireru', 600); q.ire('2027-03-31', 'dasu', 100); q.shime('2027-03-31', 20500, 23500);
+  assert.deepEqual(gaku(q), [10000, 30000, 0, 600, 100, 20000, 3000, 23500, 23500, 0]);
+});
+t('現金：締め直し（もう銀行へ2万・今度は300足す）は、入れた2万と足した300', () => {
+  const q = mise(); q.uru('2027-03-31', 30000); const id = q.shime('2027-03-31', 40000, 20000, KARI); q.yame('2027-03-31', id); q.shime('2027-03-31', 20000, 20300, { ...KARI, sumi: 20000 });
+  assert.deepEqual(gaku(q), [10000, 30000, 0, 0, 0, 20000, 300, 20300, 20300, 0]);
+  // もう動かした額を打っていない締め（分からない額は null・残った額は出す）
+  q.st = structuredClone(q.st); q.st.shime.at(-1).sumi = null;
+  assert.deepEqual(gaku(q), [10000, 30000, 0, 0, 0, null, null, null, 20300, null]); assert.equal(gen(q).shimeta, true);
+});
+t('現金：末日の締めを取り消したまま＝締めが無いのと同じ。翌月の日付で締め直すと翌月の表へ', () => {
+  const q = mise(); q.uru('2027-03-10', 1000); q.shime('2027-03-10', 11000, 11000, KARI); q.uru('2027-03-31', 2000); const id = q.shime('2027-03-31', 13000, 13000); q.yame('2027-04-01', id);
+  const naka = [10000, 1000, 0, 0, 0, 0, 0, 11000, null, null];
+  assert.deepEqual(gaku(q), naka); assert.deepEqual([gen(q).shimeta, gen(q).hi], [false, '2027-03-10']);
+  q.shime('2027-04-02', 13000, 13000, { sumi: 0 }); assert.deepEqual(gaku(q), naka); assert.deepEqual(gaku(q, '2027-04').slice(0, 2), [11000, 2000]);
+  const r = mise(); r.uru('2027-03-31', 2000); r.yame('2027-03-31', r.shime('2027-03-31', 12000, 12000, KARI)); assert.equal(gen(r), null);
+});
+t('現金：会計を前の締めへ移すと、その締めの月に入り差額が動く', () => {
+  const q = eMonth(), id = q.uru('2027-03-31', 5000), s = q.st.sales.find((x) => x.id === id);
+  q.op('kaiUtsusu', { nani: 'uri', id, kai: 1, smn: s.smn ?? 0, shimeKai: kaiOf(q.st.shime) });
+  assert.deepEqual(gaku(q), [50000, 689800, 21244, 0, 0, 635156, 0, 83400, 78100, -5300]);
+});
+t('現金：返金と「お金が戻った」は、店の設定に関わらず動いた回の月', () => {
+  for (const hi of ['kaeshita', 'moto']) {
+    const q = mise(hi), id = q.uru('2027-02-20', 10000); q.shime('2027-02-20', 20000, 20000, { moto: 10000, kara: '2027-02-20' });
+    q.kaesu('2027-03-20', id, 3000); q.shime('2027-03-31', 17000, 17000); q.modoru('2027-04-05', id); q.shime('2027-04-05', 20000, 20000);
+    assert.deepEqual(['2027-02', M, '2027-04'].map((m) => gen(q, m).uri), [10000, -3000, 3000], hi); assert.deepEqual([gen(q).aru, gen(q).sa], [17000, 0]);
+  }
+});
+t('現金：数え始めが前の月・月の途中（数え始める前の現金は入らない）', () => {
+  const q = mise(); q.uru('2027-02-26', 500); q.shime('2027-03-02', 10500, 10500, { moto: 10000, kara: '2027-02-25' }); assert.deepEqual([gen(q).kazoeHajime, gen(q).uri], ['2027-02-25', 500]);
+  const r = mise(); r.uru('2027-03-05', 300000); r.uru('2027-03-10', 800); r.shime('2027-03-31', 10800, 10800, { moto: 10000, kara: '2027-03-10' });
+  assert.deepEqual(gaku(r), [10000, 800, 0, 0, 0, 0, 0, 10800, 10800, 0]); assert.equal(gen(r).kazoeHajime, '2027-03-10');
+});
+t('現金：月末を締めたか（定休と領収書は妨げない・カードの返金だけの日は妨げる・当月は末日の締めだけ）', () => {
+  const q = mise(), id = q.uru('2027-03-30', 2000, 'card'); q.shime('2027-03-30', 10000, 10000, KARI);
+  const s = (now) => gen(q, M, now).shimeta;
+  assert.deepEqual([s('2027-03-30'), s('2027-03-31'), s('2027-04-01')], [false, false, true]);
+  q.ire('2027-03-31', 'tsukau', 100); assert.equal(s('2027-04-01'), true);
+  q.uru('2027-04-01', 50); assert.equal(s('2027-04-02'), true); // 翌月の会計も妨げない
+  q.kaesu('2027-03-31', id, 300, 'card'); assert.equal(s('2027-04-01'), false); assert.deepEqual([gen(q).nokotta, gen(q).sa, gen(q).aru], [null, null, 10000]);
+  q.shime('2027-03-31', 9900, 9900); assert.equal(s('2027-03-31'), true);
+  const w = mise(), i = w.uru('2027-03-29', 900, 'card'); w.shime('2027-03-29', 10000, 10000, KARI); w.kaesu('2027-03-30', i, 300, 'card'); w.modoru('2027-04-02', i); assert.equal(gen(w).shimeta, false); // お金が戻った返金も、返した日は開いていた
+  const v = mise(), j = v.uru('2027-03-20', 900, 'card'); v.kaesu('2027-03-20', j, 300, 'card'); v.shime('2027-03-29', 10000, 10000, KARI); assert.equal(gen(v).shimeta, true); v.modoru('2027-03-31', j); assert.equal(gen(v).shimeta, false); // お金が戻った日も開いていた
+});
+t('現金：その月の締めが無い＝null。壊れた記録と入口は断る', () => {
+  const q = mise(); assert.equal(gen(q), null); q.uru('2027-03-05', 1000); assert.equal(gen(q), null); q.shime('2027-04-01', 11000, 11000, KARI); assert.equal(gen(q), null);
+  const k = (f) => { const z = eMonth(), st = structuredClone(z.st); f(st); return genkinKami(st, M, NOW); };
+  dame(k((st) => { st.shime[0].kazoe = -1; }), '読めない日締めがあります。'); dame(k((st) => { st.shime = undefined; }), '読めない日締めがあります。');
+  dame(k((st) => { delete st.shime[0].sumi; }), '読めない日締めがあります。'); dame(k((st) => { st.sales[0].total = 1; }), '読めない会計があります。');
+  dame(k((st) => { st.sales[0].henkin = [{}]; }), '読めない返金があります。'); dame(k((st) => { st.tsukai[0].yen = 'x'; }), 'レジの出し入れの記録を読めません。');
+  dame(genkinKami(q.st, '2027-13', NOW), '月を確かめてください。'); dame(genkinKami(q.st, M, undefined), '今日の日付を読めません。'); dame(genkinKami(q.st, '2027-07', NOW), '先の月の売上報告書は出せません。');
 });
 console.log(`売上報告書 ${n}/${all}`);
 if (!all) process.exitCode = 1;

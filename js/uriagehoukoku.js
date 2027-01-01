@@ -1,6 +1,7 @@
-// 売上報告書の数を出す（絵12 v4）。書かない・st を変えない。定め＝docs/uriage-h1a.md（売上・内訳・受け取り・消費税・日ごと）
+// 売上報告書の数を出す（絵12 v4）。書かない・st を変えない。定め＝docs/uriage-h1a.md（売上・内訳・受け取り・消費税・日ごと）・docs/uriage-h1b.md（レジの現金の動き）
 import { isDate, addDays } from './ops.js';
-import { tsukiMatome, henkinWari } from './regi.js';
+import { tsukiMatome, henkinWari, henkinModori, henkinOf, okSale } from './regi.js';
+import { shimeYomu, shimeKazu, tsukaiYomu } from './shime.js';
 const ng = (naze) => ({ ok: false, naze });
 const KATA = ['genkin', 'card', 'qr', 'point'], wa = (l, k = 'yen') => l.reduce((n, g) => n + g[k], 0);
 // 入口の断り。期間はいつも1日〜末日で数え、紙に出す終わりの日 owari だけ今日で止める
@@ -43,4 +44,39 @@ export function uriageKami(st, tsuki, today) {
   if (wa(hibi) !== uri || wa(hibi, 'ken') !== t.count) return ng('日ごとの売上が、合計と合いません。');
   const zei = Math.floor((Math.abs(uri) * 10) / 110) * (uri < 0 ? -1 : 1) || 0; // 月の合計から1回だけ（割戻し）。|| 0 は −0 を 0 に
   return { ...q, kara: !t.count && !kaeshi.ken, ken: t.count, uri, zei, nuki: uri - zei, uchi, uke, hibi };
+}
+// 店が開いていた日＝会計・返金・返金したお金が戻った、のどれかが在る日（払い方を問わない）。出し入れだけの日は入れない（定め＝docs/uriage-h1b2.md の4）
+function aitaHi(st) {
+  if (!Array.isArray(st.sales) || !st.sales.every(okSale)) return ng('読めない会計があります。');
+  const hi = new Set();
+  for (const s of st.sales) {
+    const l = henkinOf(s);
+    if (!l) return ng('読めない返金があります。');
+    hi.add(s.date);
+    for (const h of l) if (!h.torikeshi) hi.add(h.date);
+    for (const { h } of henkinModori(s)) { hi.add(h.date); hi.add(h.torikeshi.date); }
+  }
+  return { ok: true, hi: [...hi].sort() };
+}
+// レジの現金の動き。どの行も「この月の日付で締めた日締め」の回だけで数える（日付で数える行を混ぜない）。額は全部正で、引く行の「−」は紙が付ける。null＝分からない額
+export function genkinKami(st, tsuki, today) {
+  const q = kikan(tsuki, today);
+  if (!q.ok) return q;
+  const l = shimeYomu(st), aita = aitaHi(st);
+  if (!l) return ng('読めない日締めがあります。');
+  if (!aita.ok) return aita;
+  if (!tsukaiYomu(st)) return ng('レジの出し入れの記録を読めません。');
+  const kai = l.map((r, i) => [r, i]).filter(([r]) => !r.torikeshi && r.date >= q.a && r.date <= q.z);
+  if (!kai.length) return { ok: true, genkin: null };
+  const ks = kai.map(([r, i]) => shimeKazu(st, i, r)), dame = ks.find((k) => !k.ok);
+  if (dame) return ng(dame.msg);
+  const tasu = (f) => ks.reduce((n, k) => n + f(k), 0), sn = kai.at(-1)[0], moto = ks[0].moto;
+  const uri = tasu((k) => k.genkin.iri - k.genkin.kaeshi), tsukau = tasu((k) => k.genkin.tsu), ire = tasu((k) => k.genkin.ire), dasu = tasu((k) => k.genkin.dasu);
+  // 締め直す前に動かした額 sumi を打っていない締めが在る月は、銀行・あるはず・差額が分からない
+  const wakaru = ks.every((k) => k.sa !== null), ugo = ks.flatMap((k) => [k.gin, k.sumi ?? 0]);
+  const ginIre = wakaru ? ugo.reduce((n, v) => n + Math.max(v, 0), 0) : null, ginTasu = wakaru ? ugo.reduce((n, v) => n + Math.max(-v, 0), 0) : null;
+  const aru = wakaru ? moto + uri - tsukau + ire - dasu - ginIre + ginTasu : null;
+  const shimeta = sn.date === q.z || (today > q.z && !aita.hi.some((d) => d > sn.date && d <= q.z)), nokotta = shimeta ? sn.asu : null, sa = shimeta && wakaru ? nokotta - aru : null;
+  if (sa !== null && sa !== tasu((k) => k.sa)) return ng('レジの現金の差額が、日締めと合いません。'); // 門：締めごとの差額の和と別の道で合わせる
+  return { ok: true, genkin: { moto, kazoeHajime: ks[0].kara, uri, tsukau, ire, dasu, ginIre, ginTasu, aru, shimeta, hi: sn.date, nokotta, sa } };
 }
