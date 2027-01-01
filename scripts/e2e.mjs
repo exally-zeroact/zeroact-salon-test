@@ -992,6 +992,53 @@ try {
     if (SP) { await kaeru(8); await p.locator('.erabu button').nth(7).click(); await kuraberu('8人', 7); await hami('8人'); }
     await kaeru(1); const m1 = await mi(); is(N + '1人だけなら切り替えは出さない', !m1.e && m1.col.join() === '0', JSON.stringify(m1)); await hami('1人だけ'); await c.close();
   };
+  const yasumi = async (w, h) => { // 休みの列の高さと「休み」の字の置き場所（定め＝docs/heiten-yasumi.md）
+    const [p, c] = await mk(w, h), N = '休みの列 ' + w + ' ', HI = '2027-03-20', SP = w <= 599;
+    // mode＝a（青木だけ休み）・zen（全員休み）・hitori（スタッフ1人の店）・shu（1週間 休み）・de（全員出勤）。hi の日の先頭の人に 10:00 の60分と 14:00 の120分が残る
+    const oku = async (mode, hi, gamen) => {
+      await p.evaluate(([mode, hi]) => {
+        const K = 'salon-touch-1', s = JSON.parse(localStorage.getItem(K)), m = s.menus[0], q = s.customers[0];
+        const b = (id, start, len) => ({ id, kind: 'cust', src: 'TEL', date: hi, start, len, staffId: 'a', custId: q.id, menuId: m.id, menuName: m.name, price: 4321, waitAt: null, waitLen: null, shimei: false, memo: '', status: 'yoyaku' });
+        if (mode === 'hitori') s.staff = s.staff.filter((x) => x.id === 'a');
+        s.sales = []; s.shifts = {}; s.bookings = [b('y1', 600, 60), b('y2', 840, 120)];
+        const off = (d, i) => { s.shifts[d + '|' + i] = { off: true }; };
+        if (mode === 'a' || (mode === 'hitori' && hi === '2027-03-20')) off(hi, 'a');
+        if (mode === 'zen') s.staff.forEach((x) => off(hi, x.id));
+        if (mode === 'shu') for (let i = 15; i <= 21; i++) off('2027-03-' + i, 'a');
+        localStorage.setItem(K, JSON.stringify(s));
+      }, [mode, hi]);
+      await p.goto('about:blank'); await p.goto(url + '#cal/' + gamen + '/' + hi); await p.locator('.cal .tg').waitFor();
+    };
+    const haka = () => p.evaluate(() => {
+      const v = (e) => !!e.offsetParent, R = (e) => e.getBoundingClientRect(), C = R(document.querySelector('.cal'));
+      const ji = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };
+      const evs = [...document.querySelectorAll('.cal .ev')].filter(v), hd = [...document.querySelectorAll('.cal .hd>*')].filter((e) => v(e) && e.textContent), cols = [...document.querySelectorAll('.cal .col')].filter(v);
+      return {
+        ev: evs.map((e) => { const r = R(e); return [e.dataset.id, Math.round(Math.min(r.bottom, C.bottom) - Math.max(r.top, C.top)), Math.round(r.height)]; }),
+        hd: hd.map((e) => e.innerText.replace(/\s+/g, ' ').trim()),
+        col: cols.map((e) => Math.round(R(e).height)), jiku: Math.round(R([...document.querySelectorAll('.tms i')].at(-1)).top - R(document.querySelector('.tms i')).top),
+        retsuji: cols.map((e) => [...e.childNodes].filter((x) => !x.classList?.contains('ev')).map((x) => x.textContent).join('')).join(''),
+        deru: hd.filter((e) => { const a = ji(e), b = R(e); return a.left < b.left - 0.5 || a.right > b.right + 0.5 || a.top < b.top - 0.5 || a.bottom > b.bottom + 0.5; }).length,
+        kasanaru: hd.some((e) => evs.some((x) => { const a = ji(e), b = R(x); return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; })),
+      };
+    });
+    const miru = async (n, ji, kazu, hdKazu) => {
+      const m = await haka(), o = await p.evaluate(look), a = m.ev.map((x) => x[2]);
+      is(N + n + '・残った予約が長さの分だけ全部見える', m.ev.length === 2 && m.ev.every(([, mie, zen]) => mie === zen) && a[0] > 20 && Math.abs(a[1] - 2 * a[0]) <= 2, JSON.stringify(m.ev));
+      is(N + n + '・列の高さは時刻の幅の分', m.col.length > 0 && m.col.every((x) => Math.abs(x - m.jiku) <= 1), m.col.join(' ') + '／' + m.jiku);
+      is(N + n + '・字は見出しに1つずつで、列の中に無い', m.hd.length === hdKazu && m.hd.filter((x) => x.endsWith(' ' + ji)).length === kazu && m.hd.join('').split(/定休日|休み/).length - 1 === kazu && m.retsuji === '', m.hd.join('｜') + '／' + m.retsuji);
+      is(N + n + '・字がはみ出さず予約に重ならない', !m.deru && !m.kasanaru && !o.length, m.deru + ' ' + m.kasanaru + ' ' + o.join(' ／ '));
+      if (shots) await p.screenshot({ path: `${shots}/yasumi-${w}-${n}.png`, fullPage: true });
+    };
+    await oku('a', HI, 'day'); await miru('1人だけ休み', '休み', 1, SP ? 1 : 3);
+    if (SP) { await p.locator('.erabu button').nth(1).click(); await p.waitForFunction(() => !document.querySelector('.cal .ev')?.offsetParent); const m = await haka(); is(N + '出勤の人に替えると見出しは無い', !m.hd.length && !m.ev.length && Math.abs(m.col[0] - m.jiku) <= 1, JSON.stringify(m)); }
+    await oku('zen', HI, 'day'); await miru('全員休み', '休み', SP ? 1 : 3, SP ? 1 : 3);
+    await oku('de', HI, 'day'); { const m = await haka(); is(N + '全員出勤の日は前と同じ', m.hd.length === (SP ? 0 : 3) && !/休/.test(m.hd.join('')) && m.ev.length === 2 && m.col.every((x) => Math.abs(x - m.jiku) <= 1), JSON.stringify(m)); }
+    if (!SP) { await oku('shu', '2027-03-17', 'week'); const m = await haka(); is(N + '週の表・7日とも休み', m.hd.length === 7 && m.hd.filter((x) => x.endsWith(' 休み')).length === 6 && m.hd[1].endsWith(' 定休日') && m.retsuji === '' && !m.deru && !m.kasanaru && m.ev.length === 2 && m.ev.every(([, a, b]) => a === b) && m.col.every((x) => Math.abs(x - m.jiku) <= 1), JSON.stringify(m)); if (shots) await p.screenshot({ path: `${shots}/yasumi-${w}-週.png`, fullPage: true }); }
+    await oku('hitori', HI, 'day'); await miru('スタッフ1人の店', '休み', 1, 1);
+    await oku('hitori', '2027-03-23', 'day'); await miru('スタッフ1人の店の定休日', '定休日', 1, 1);
+    await c.close();
+  };
   const hyoiro = async (w, h) => { // 予約の表の字と色（灰色＝会計済み・時間が過ぎただけでは灰色にしない）
     const [p, c] = await mk(w, h), N = '予約の表 ' + w + ' ', K = 'salon-touch-1', onaji = (n, a, b) => is(N + n, JSON.stringify(a) === JSON.stringify(b) && a.length > 0, JSON.stringify(a) + ' ／ ' + JSON.stringify(b)), HI = '2027-03-17';
     const hyo = () => p.evaluate(() => { const l = [...document.querySelectorAll('.ev')], id = (f) => l.filter(f).map((e) => e.dataset.id).sort(), ji = (e) => [...e.querySelectorAll('b small')].map((x) => x.textContent).join(); return { hai: id((e) => e.classList.contains('done')), sumi: id((e) => ji(e) === '済'), chu: id((e) => ji(e) === '施術中'), ta: id((e) => !['', '済', '施術中'].includes(ji(e))) }; });
@@ -2377,6 +2424,7 @@ try {
     ...kumi('konai3', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1280, 800]], konai3)),
     ...kumi('nankai', ...habaE([[280, 653], [390, 844], [568, 320], [1366, 1000]], nankai)),
     ...kumi('hitori', ...habaE([[280, 653], [390, 844], [568, 320], [599, 900], [600, 900], [1366, 1000]], hitori)),
+    ...kumi('yasumi', ...habaE([[280, 653], [390, 844], [1366, 1000]], yasumi)),
     ...kumi('hyoiro', ...[[280, 653], [390, 844], [568, 320], [900, 1000], [1024, 768], [1366, 1000]].filter(([w]) => !process.env.HABA || process.env.HABA === String(w)).map((v) => () => hyoiro(...v))),
     ...kumi('zumi', ...[[280, 653], [390, 844], [568, 320], [1366, 1000]].filter(([w]) => !process.env.HABA || process.env.HABA === String(w)).map((v) => () => zumi(...v))),
     ...kumi('kai1', ...[[280, 653], [390, 844]].map((v) => () => kai(...v))),
