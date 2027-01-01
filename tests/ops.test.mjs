@@ -31,8 +31,8 @@ t('店の時間の外も、1回だけ訊いて入れる（定め＝docs/heiten-t
   const modo = run(run(iri, 'setStatus', { id: 'k1', status: 'torikeshi' }), 'setStatus', { id: 'k1', status: 'yoyaku' }); assert.equal(modo.bookings[0].status, 'yoyaku'); kiku(modo, { isNew: false, memo: 'あ', ...y(f(19, 30), f(20, 30)) }, MISE);
   // 同じ電話と、店の時間は1つずつ
   const denwa = '同じ電話番号の 石川 美咲 様がいます。', q = (force) => apply(s21, 'saveBooking', bk({ ...y(f(19, 30), f(20, 30)), custId: undefined, newCust: { id: 'n1', name: '新井 涼', yomi: '', tel: '090-0000-2154', force }, force })); assert.deepEqual([q().msg, q([denwa]).msg, q([denwa, MISE]).ok], [denwa, MISE, true]);
-  // 重なりと休みが先・店の時間を短くする保存は止めない
-  no(iri, 'saveBooking', bk({ id: 'k2', ...y(f(19, 30), f(20, 30)) }), /重なります/); run(toru(s21, y(f(19), f(20))), 'saveShop', { ...s21.shop, close: f(19) });
+  // 重なりと休みが先・店の時間を短くする保存は、残る予約を知らせる（定め＝docs/jikan-soto.md）
+  no(iri, 'saveBooking', bk({ id: 'k2', ...y(f(19, 30), f(20, 30)) }), /重なります/); assert.equal(no(toru(s21, y(f(19), f(20))), 'saveShop', { ...s21.shop, close: f(19), today: T }, /^時間の外に残る予約が1件/).canForce, true);
 });
 t('待ちを抜いた手のふさがり', () => assert.deepEqual(busy(base(), { start: 840, len: 120, waitAt: 60, waitLen: 30 }), [[840, 900], [930, 960]]));
 t('重なりは断る・隣り合わせは入る・待ちには入る', () => {
@@ -115,6 +115,30 @@ t('休みにする時・スタッフとお客さまを外す時は残った予�
   no(s, 'saveShop', { ...s.shop, closedDow: [2, 3], today: T }, /石川/); no(s, 'delStaff', { id: 'a', today: T }, /石川/); no(s, 'delCustomer', { id: 'c1', today: T }, /石川/);
   run(s, 'setShift', { date: W, staffId: 'a', val: { off: true }, today: '2027-03-18' });
   const u = run(base(), 'setShift', { date: '2027-03-16', staffId: 'a', val: { s: 600, e: 900 }, today: T }); assert.deepEqual(workOf(u, '2027-03-16', 'a'), { s: 600, e: 900 });
+});
+t('時間を短くした時、外に残る予約を知らせる（定め＝docs/jikan-soto.md）', () => {
+  const H = (x) => Math.round(x * 60), yo = (id, a, b, o = {}) => ({ id, kind: 'cust', date: W, start: H(a), len: H(b - a), staffId: 'a', custId: 'c1', menuId: 'cut', status: 'yoyaku', ...o });
+  const mk = (l, kin = null, o = {}) => { const s = base(); s.shop.closedDow = []; s.bookings = l; if (kin) s.shifts[W + '|a'] = { s: H(kin[0]), e: H(kin[1]) }; return Object.assign(s, o); };
+  const KIN = (v, o = {}) => ['setShift', { date: W, staffId: 'a', val: v && (v === 'off' ? { off: true } : { s: H(v[0]), e: H(v[1]) }), today: T, ...o }], MISE = (s, a, b, o = {}) => ['saveShop', { ...s.shop, open: H(a), close: H(b), today: T, ...o }], HITO = (s, a, b, o = {}) => ['saveStaff', { ...s.staff[0], start: H(a), end: H(b), today: T, ...o }];
+  // 答え＝残る件数。通れば0
+  const kazu = (s, [op, a]) => { const mae = JSON.stringify(s), r = apply(s, op, a); assert.equal(JSON.stringify(s), mae); if (r.ok) { assert.deepEqual(r.state.bookings, s.bookings); return 0; } assert.equal(r.canForce, true, r.msg); return +r.msg.match(/^時間の外に残る予約が(\d+)件あります。/)[1]; };
+  const s1 = mk([yo('k1', 14, 16)]), M1 = '時間の外に残る予約が1件あります。3月17日（水） 14:00 石川 美咲';
+  for (const [v, k] of [[[10, 15], 1], [[14.5, 20], 1], [[10, 16], 0], [[14, 20], 0]]) assert.equal(kazu(s1, KIN(v)), k, 'いつもの' + v);
+  assert.equal(apply(s1, ...KIN([10, 15])).msg, M1);
+  for (const [force, k] of [[[M1], 0], [true, 0], [[M1 + ' '], 1], [M1, 1], [[], 1], [false, 1]]) assert.equal(kazu(s1, KIN([10, 15], { force })), k, String(force));
+  const s3 = mk([yo('k1', 19, 21)]); assert.equal(kazu(s3, KIN([12, 20])), 0); assert.equal(kazu(s3, KIN([10, 19])), 1);
+  const nozoku = mk([yo('n1', 16, 17, { kind: 'block', custId: null, title: '休憩' }), yo('n2', 16, 17, { status: 'kita' }), yo('n3', 16, 17, { status: 'torikeshi' }), yo('n4', 16, 17, { status: 'konai' }), yo('n5', 16, 17), yo('n6', 16, 17, { date: '2027-02-28' })], null, { sales: [{ id: 's', bookingId: 'n5' }] });
+  nozoku.shifts['2027-02-28|a'] = { s: 600, e: 1200 }; assert.equal(kazu(nozoku, KIN([10, 15])), 0); assert.equal(kazu(nozoku, HITO(nozoku, 10, 15)), 0); assert.equal(kazu(nozoku, MISE(nozoku, 10, 15)), 0);
+  const s5 = mk([yo('k2', 18, 19), yo('k1', 16, 17)]); assert.equal(apply(s5, ...KIN([10, 15])).msg, '時間の外に残る予約が2件あります。3月17日（水） 16:00 石川 美咲 ほか1件');
+  const s6 = mk([yo('k1', 16, 17), yo('k2', 16, 17, { date: '2027-03-18' }), yo('k3', 16, 17, { staffId: 'b' })]); assert.equal(kazu(s6, HITO(s6, 10, 15)), 2); assert.equal(kazu({ ...s6, shifts: { [W + '|a']: { s: 600, e: 1200 } } }, HITO(s6, 10, 15)), 1); assert.equal(kazu(s6, HITO(s6, 10, 15, { id: 'z', name: '新人', isNew: true })), 0);
+  assert.equal(kazu(s6, MISE(s6, 10, 15)), 3); const s7 = mk([yo('k1', 14, 15)]); assert.equal(kazu(s7, MISE(s7, 10, 15)), 0); assert.equal(kazu(s7, MISE(s7, 14.5, 20)), 1);
+  // 通せない断りが先
+  const s8 = mk([yo('k1', 16, 17), yo('k2', 16, 17, { date: '2027-03-18' })]), off = { offDow: [3] }; assert.equal(no(s8, ...HITO(s8, 10, 15, off), /^先に予約を動かしてください。3月17日/).canForce, undefined); s8.bookings.shift(); assert.equal(kazu(s8, HITO(s8, 10, 15, off)), 1);
+  const s8b = mk([yo('k1', 14, 16, { waitAt: 60, waitLen: 30 }), yo('k2', 15, 15.5)]); assert.equal(no(s8b, ...MISE(s8b, 10, 14, { waitDouble: false }), /^待ち時間に入れた予約/).canForce, undefined);
+  // 店の外を承知で入れた予約＝勤務の側だけで増える
+  const s9 = mk([yo('k1', 20, 21)], [10, 21]); assert.equal(kazu(s9, KIN(null)), 1); assert.equal(kazu(s9, KIN([10, 20.5])), 1); assert.equal(kazu(s9, KIN([10, 20])), 1); const s9b = mk([yo('k1', 17, 18)], [10, 21]); assert.equal(kazu(s9b, KIN(null)), 0); assert.equal(kazu(s9b, KIN([10, 20.5])), 0); assert.equal(kazu(mk([yo('k1', 9, 10)], [9, 20]), KIN(null)), 1);
+  // 勤務の外を承知で入れた予約＝店の側だけで増える
+  const sa = mk([yo('k1', 16, 17)], [10, 15]); for (const [e, k] of [[15, 1], [16.5, 1], [17, 0]]) assert.equal(kazu(sa, MISE(sa, 10, e)), k, '閉店' + e); const sb = mk([yo('k1', 10, 11)], [12, 20]); assert.equal(kazu(sb, MISE(sb, 12, 20)), 1); assert.equal(kazu(sb, MISE(sb, 10, 20)), 0);
 });
 t('待ちに入れた予約がある間は「入れない」に切れない', () => {
   let s = run(base(), 'saveBooking', bk()); s = run(s, 'saveBooking', bk({ id: 'k2', start: 900, len: 30, menuId: 'cut' })); no(s, 'saveShop', { ...s.shop, waitDouble: false, today: T }, /待ち時間/);
@@ -304,5 +328,5 @@ t('何時まで延ばせるか（定め＝docs/nobasu.md）', () => {
   for (const d of [{ date: '0202-03-17' }, { date: '1999-03-17' }, { date: '2100-03-17' }, { date: '' }, { date: '2027-03-16' }, { start: null }, { len: null }, { staffId: null }, { menuId: 'nai' }]) e(h([], { d }), '空');
   e(kata, 23); // 上の、空でない形の数
 });
-if (n < 29) process.exitCode = 1;
-console.log(`予約の決まり ${n}/29`);
+if (n !== 31) process.exitCode = 1;
+console.log(`予約の決まり ${n}/31`);

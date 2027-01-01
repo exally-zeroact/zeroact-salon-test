@@ -302,7 +302,7 @@ const ugokasazu = (id, f) => {
 const utsuru = (id, hiroi) => { if (!hiroi) return ugokasazu(id, draw); draw(); document.querySelector(`#kn-hi [data-kid="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' }); };
 // #reji/n の履歴はずっと manual。閉じた後に auto へ戻すと、WebKit は popstate の後に位置を戻すので頁が飛ぶ
 const rireki = () => { history.scrollRestoration = (R.v === 'reji' && R.n) || R.v === 'nyukin' ? 'manual' : 'auto'; };
-const ashi = (x) => P.leave ? `<p class="note" role="alert">まだ保存していません。</p>${btn('保存しないで閉じる', 'drop', {}, 'red')}${btn('続きを打つ', 'stay', {}, 'k big')}` : `${P.err ? `<p class="err" role="alert">${esc(P.err)}</p>` : ''}${P.force ? btn('それでも入れる', 'force', {}, 'big') : ''}${x}`; // 窓の下の釦
+const ashi = (x) => P.leave ? `<p class="note" role="alert">まだ保存していません。</p>${btn('保存しないで閉じる', 'drop', {}, 'red')}${btn('続きを打つ', 'stay', {}, 'k big')}` : `${P.err ? `<p class="err" role="alert">${esc(P.err)}</p>` : ''}${P.force ? btn(['staff', 'shop', 'shift'].includes(P.k) ? 'それでも保存する' : 'それでも入れる', 'force', {}, 'big') : ''}${x}`; // 窓の下の釦
 let kowareta = false; // 読めない画面を出した。下ろさない＝出る道は頁の読み直しだけ（定め＝docs/yomenai-gamen.md）
 function draw(keep) {
   if (kowareta) return; // 時計・戻る・［元に戻す］が、古い数の画面に戻さない
@@ -393,8 +393,8 @@ async function save(osita) { // osita＝「それでも入れる」を押した�
     if (r.ok && isNew) ireta = d.id;
   } else if (P.k === 'cust') { r = await run('saveCustomer', { ...d, isNew, force }); to = isNew ? 'kar/' + d.id : null; }
   else if (P.k === 'menu') r = await run('saveMenu', { ...d, isNew });
-  else if (P.k === 'staff') r = await run('saveStaff', { ...d, isNew, offDow: d.offDow.map(Number) });
-  else if (P.k === 'shop') r = await run('saveShop', { ...d, closedDow: d.closedDow.map(Number) });
+  else if (P.k === 'staff') r = await run('saveStaff', { ...d, isNew, force, offDow: d.offDow.map(Number) });
+  else if (P.k === 'shop') r = await run('saveShop', { ...d, force, closedDow: d.closedDow.map(Number) });
   else if (P.k === 'resi') r = await run('saveResi', { ...d, inv: { ari: true, nashi: false }[d.inv] ?? null });
   else if (P.k === 'nyuset') r = d.kata ? await run('saveNyukin', { matome: d.kata === 'matome', card: d.card, qr: d.qr || (d.kata === 'matome' ? d.card : '') }) : { ok: false, msg: '振り込まれ方を選んでください。' };
   else if (P.k === 'pointset') {
@@ -402,7 +402,7 @@ async function save(osita) { // osita＝「それでも入れる」を押した�
     p.mitome = r.kiku ?? []; if (r.kiku && P === p) { p.err = ''; draw(true); return tomeru(800); } // 確かめの文を、同じ所の2打目で認めさせない
     msg = ps.shirase(kata, r.hajime, today);
   } else if (P.k === 'tsuri') r = await run('saveTsuri', { tsuri: num(d.tsuri) });
-  else if (P.k === 'shift') { P.tan = null; r = await run('setShift', { date: d.date, staffId: d.staffId, val: d.t === 'off' ? { off: true } : d.t === 'on' ? { s: d.s, e: d.e } : null }); }
+  else if (P.k === 'shift') { P.tan = null; r = await run('setShift', { date: d.date, staffId: d.staffId, force, val: d.t === 'off' ? { off: true } : d.t === 'on' ? { s: d.s, e: d.e } : null }); }
   after(r, msg, to);
   iretaMise();
   if (osita && !r.ok && !r.busy) tomeru(800); // 次の断りの釦を、同じ所の2打目で押させない

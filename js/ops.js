@@ -139,11 +139,22 @@ function put(st, b, force) {
   return { ok: true };
 }
 const later = (st, today, f) => st.bookings.filter((b) => b.date >= today && b.status === 'yoyaku' && f(b)).sort((a, b) => (a.date + String(a.start).padStart(4, '0')).localeCompare(b.date + String(b.start).padStart(4, '0')));
-const nokori = (st, l) => `先に予約を動かしてください。${md(l[0].date)} ${hm(l[0].start)} ${nameOf(st, l[0])}${l.length > 1 ? ` ほか${l.length - 1}件` : ''}`;
+const ichiban = (st, l) => `${md(l[0].date)} ${hm(l[0].start)} ${nameOf(st, l[0])}${l.length > 1 ? ` ほか${l.length - 1}件` : ''}`, nokori = (st, l) => `先に予約を動かしてください。${ichiban(st, l)}`;
 // 勤務を変えた後に「休みの日の予約」が残るなら止める
 function offCheck(st, next, today) {
   const l = later(st, today, (b) => workOf(st, b.date, b.staffId) && !workOf(next, b.date, b.staffId));
   return l.length ? ng(nokori(st, l)) : null;
+}
+
+// 時間を短くした後、外に残る予約を知らせる（定め＝docs/jikan-soto.md）。勤務とお店は別々に比べる＝合わせて見ると、片方のはみ出しがもう片方を隠す
+function soto(st, next, a) {
+  const deru = (s, b, w) => [[w.s, w.e], [s.shop.open, s.shop.close]].flatMap(([h, o]) => [Math.max(0, h - b.start), Math.max(0, b.start + b.len - o)]);
+  const l = later(st, a.today, (b) => {
+    const w0 = workOf(st, b.date, b.staffId), w1 = workOf(next, b.date, b.staffId); if (b.kind === 'block' || !w0 || !w1) return false;
+    const mae = deru(st, b, w0); return deru(next, b, w1).some((v, i) => v > mae[i]) && !paid(st, b.id);
+  });
+  const msg = l.length && `時間の外に残る予約が${l.length}件あります。${ichiban(st, l)}`;
+  return msg && !mita(a.force, msg) ? ng(msg, { canForce: true }) : null;
 }
 
 // 会計済みの予約＝メモと、名前なしの予約にお客さまを結ぶ事だけ。担当を外した後や休みの日でも直せるよう put は通さない
@@ -293,7 +304,7 @@ export const OPS = {
     if (st.staff.some((x) => x.id !== p.id && !x.del && norm(x.name) === norm(p.name))) return ng('同じ名前のスタッフがいます。');
     if (!(p.start < p.end)) return ng('帰りの時間を、出勤より後にしてください。');
     const next = { ...st, staff: old ? st.staff.map((x) => (x.id === p.id ? p : x)) : [...st.staff, p] };
-    const r = old && offCheck(st, next, a.today);
+    const r = old && (offCheck(st, next, a.today) || soto(st, next, a));
     if (r) return r;
     st.staff = next.staff;
     return { ok: true };
@@ -312,7 +323,7 @@ export const OPS = {
     if (a.val && !a.val.off && !(a.val.s < a.val.e)) return ng('帰りの時間を、出勤より後にしてください。');
     const shifts = { ...st.shifts };
     if (a.val) shifts[k] = a.val; else delete shifts[k];
-    const r = offCheck(st, { ...st, shifts }, a.today);
+    const r = offCheck(st, { ...st, shifts }, a.today) || soto(st, { ...st, shifts }, a);
     if (r) return r;
     st.shifts = shifts;
     return { ok: true };
@@ -333,6 +344,8 @@ export const OPS = {
       const l = later(st, a.today, (b) => clash(n, b));
       if (l.length) return ng('待ち時間に入れた予約が残っています。' + nokori(st, l));
     }
+    const so = soto(st, { ...st, shop: s }, a);
+    if (so) return so;
     st.shop = s;
     return { ok: true };
   },

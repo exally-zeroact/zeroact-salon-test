@@ -1784,6 +1784,29 @@ try {
     await ma(); await kae('b').click(); await p.locator('.toast').waitFor(); await ma(); await tap(p, '休み'); await tap(p, '保存する'); await p.locator('.pn').waitFor({ state: 'detached' }); ko('休みにできる', (await st(p)).shifts, { [HI + '|a']: { off: true } });
     await c.close();
   }
+  async function bkSoto(w, h) { // 時間を短くした時、外に残る予約を知らせる（定め＝docs/jikan-soto.md）
+    const [p, c] = await mk(w, h), N = `${w} 時間の外 `, K = 'salon-touch-1', HI = '2027-03-20', ko = (n, a, b) => is(N + n, eq(a, b), JSON.stringify(a)), demo = p.locator('.pf [data-a=force]'), err = p.locator('.pf .err');
+    const oku = async (na = '見本 花子') => { await p.evaluate(([K, HI, na]) => { const s = JSON.parse(localStorage.getItem(K)), q = s.customers[0]; q.name = na; s.staff = s.staff.filter((y) => ['a', 'b'].includes(y.id)); for (const y of s.staff) Object.assign(y, { start: 600, end: 1200, offDow: [] });
+      Object.assign(s.shop, { open: 600, close: 1200, closedDow: [], waitDouble: true }); s.sales = []; s.shifts = {};
+      s.bookings = [['h1', 960], ['h2', 1080]].map(([id, start]) => ({ id, kind: 'cust', src: 'LINE', date: HI, start, len: 60, staffId: 'a', custId: q.id, menuId: s.menus[0].id, menuName: 'カット', price: 4321, waitAt: 0, waitLen: 0, shimei: true, memo: '', status: 'yoyaku' })); localStorage.setItem(K, JSON.stringify(s)); }, [K, HI, na]); };
+    const M = (na = '見本 花子') => `時間の外に残る予約が2件あります。3月20日（土） 16:00 ${na} ほか1件`, nama = () => p.evaluate((K) => localStorage.getItem(K), K);
+    const mieru = () => p.evaluate(() => ['.pf .err', '.pf [data-a=force]'].every((q) => { const r = document.querySelector(q)?.getBoundingClientRect(); return r && r.top >= 0 && r.bottom <= innerHeight + 0.5 && r.height > 0; }));
+    const hako = async (n) => { const o = await p.evaluate(look); is(N + n + '・はみ出し', !o.length, o.join(' ／ ')); if (shots) await p.screenshot({ path: `${shots}/soto-${w}-${n}.png` }); };
+    const MADO = [
+      ['勤務', '#set/staff', async () => { await p.locator(`.day[data-d="${HI}"]`).click(); await p.locator('.pn [data-f=staffId][data-v=a]').click(); await p.locator('.pn [data-f=t][data-v=on]').click(); }, '#f-e', (s) => s.shifts[HI + '|a']?.e],
+      ['スタッフ', '#set/staff', () => p.locator('[data-a=staff][data-id=a]').click(), '#f-end', (s) => s.staff.find((y) => y.id === 'a').end],
+      ['お店', '#set/shop', () => p.locator('[data-a=shop]').click(), '#f-close', (s) => s.shop.close]];
+    for (const [n, hash, hiraku, ran, atai] of MADO) {
+      await oku(); await p.goto('about:blank'); await p.goto(url + hash); await hiraku(); await p.locator('.pn ' + ran).selectOption('900'); const mae = await nama();
+      await tap(p, '保存する'); await demo.waitFor(); ko(n + '・文と釦', [await err.innerText(), await demo.innerText(), await mieru()], [M(), 'それでも保存する', true]); ko(n + '・押す前は保存しない', await nama() === mae, true); await hako(n);
+      await p.waitForTimeout(860); await tap(p, '保存する'); await demo.waitFor(); ko(n + '・［保存する］をもう1度押しても保存しない', [await nama() === mae, await err.innerText()], [true, M()]);
+      await p.locator('.pn ' + ran).selectOption('960'); ko(n + '・欄を変えると消える', [await err.count(), await demo.count()], [0, 0]); await p.locator('.pn ' + ran).selectOption('900');
+      await p.waitForTimeout(860); await tap(p, '保存する'); await demo.waitFor(); await p.waitForTimeout(860); await demo.click(); await p.locator('.pn').waitFor({ state: 'detached' }); await modoru(p); const s = await st(p); ko(n + '・1押しで保存・予約は同じ', [atai(s), JSON.stringify(s.bookings) === JSON.stringify(JSON.parse(mae).bookings)], [900, true]);
+      await oku(); await p.goto('about:blank'); await p.goto(url + hash); await hiraku(); await p.locator('.pn ' + ran).selectOption('1140'); await tap(p, '保存する'); await p.locator('.pn').waitFor({ state: 'detached' }); await modoru(p); ko(n + '・残る予約が無ければそのまま保存', atai(await st(p)), 1140);
+    }
+    const NA = 'あ'.repeat(40); await oku(NA); await p.goto('about:blank'); await p.goto(url + '#set/shop'); await p.locator('[data-a=shop]').click(); await p.locator('.pn #f-close').selectOption('900'); await tap(p, '保存する'); await demo.waitFor(); ko('長い名前', [await err.innerText(), await mieru()], [M(NA), true]); await hako('長い名');
+    await c.close();
+  }
   async function bkHan(w, h) { // 勤務の窓：半日の釦（定め＝docs/hanjitsu.md）
     const [p, c] = await mk(w, h), N = `${w} 半日 `, K = 'salon-touch-1', HI = '2027-03-20', ko = (n, a, b) => is(N + n, eq(a, b), JSON.stringify(a));
     await p.evaluate(([K, HI]) => { const s = JSON.parse(localStorage.getItem(K)); s.staff = s.staff.filter((y) => ['a', 'b', 'c'].includes(y.id)); for (const y of s.staff) Object.assign(y, { start: 600, end: { a: 1200, b: 1140, c: 630 }[y.id], offDow: [] });
@@ -2672,6 +2695,7 @@ try {
     ...kumi('fuda', ...habaE([[280, 653], [320, 568], [390, 844], [440, 956], [568, 320], [820, 1180], [1100, 820], [1366, 1000]], fudaE), ...habaE(FU2, fudaA), ...habaE(FU2, fudaT)),
     ...kumi('ugoki', ...habaE([[280, 653], [390, 844], [568, 320], [1366, 1000]], ugokiE), ...habaE(FU2, ugokiA), ...habaE(FU2, ugokiB)),
     ...kumi('kari', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1366, 1000]], bkKari)),
+    ...kumi('soto', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1366, 1000]], bkSoto)),
     ...kumi('han', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1366, 1000]], bkHan)),
     ...kumi('tan', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1366, 1000]], bkTan)),
     ...kumi('nobi', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1366, 1000]], bkNobi)),
