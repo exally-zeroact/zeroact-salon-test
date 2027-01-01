@@ -1784,6 +1784,23 @@ try {
     await ma(); await kae('b').click(); await p.locator('.toast').waitFor(); await ma(); await tap(p, '休み'); await tap(p, '保存する'); await p.locator('.pn').waitFor({ state: 'detached' }); ko('休みにできる', (await st(p)).shifts, { [HI + '|a']: { off: true } });
     await c.close();
   }
+  async function bkHan(w, h) { // 勤務の窓：半日の釦（定め＝docs/hanjitsu.md）
+    const [p, c] = await mk(w, h), N = `${w} 半日 `, K = 'salon-touch-1', HI = '2027-03-20', ko = (n, a, b) => is(N + n, eq(a, b), JSON.stringify(a));
+    await p.evaluate(([K, HI]) => { const s = JSON.parse(localStorage.getItem(K)); s.staff = s.staff.filter((y) => ['a', 'b', 'c'].includes(y.id)); for (const y of s.staff) Object.assign(y, { start: 600, end: { a: 1200, b: 1140, c: 630 }[y.id], offDow: [] });
+      Object.assign(s.shop, { open: 600, close: 1200, closedDow: [] }); s.sales = []; s.shifts = {};
+      s.bookings = [{ id: 'h1', kind: 'cust', src: 'LINE', date: HI, start: 960, len: 60, staffId: 'a', custId: s.customers[0].id, menuId: s.menus[0].id, menuName: 'カット', price: 4321, waitAt: 0, waitLen: 0, shimei: true, memo: '', status: 'yoyaku' }]; localStorage.setItem(K, JSON.stringify(s)); }, [K, HI]);
+    const hito = (s) => p.locator(`.pn [data-f=staffId][data-v=${s}]`).click(), hiraku = async (s) => { await p.locator(`.day[data-d="${HI}"]`).click(); await hito(s); }, han = p.locator('.pn [data-a=han]'), ran = async () => [await p.locator('#f-s').inputValue(), await p.locator('#f-e').inputValue()];
+    const osu = () => han.evaluateAll((l) => l.map((e) => e.getAttribute('aria-pressed'))), on = () => p.locator('.pn [data-f=t][data-v=on]').getAttribute('aria-pressed'), hako = async (n) => { const o = await p.evaluate(look); is(N + n + '・はみ出し', !o.length, o.join(' ／ ')); if (shots) await p.screenshot({ path: `${shots}/han-${w}-${n}.png` }); };
+    const shifts = async () => (await st(p)).shifts;
+    await p.goto('about:blank'); await p.goto(url + '#set/staff'); await hiraku('a');
+    ko('釦の字', await han.allTextContents(), ['前半 10:00〜15:00', '後半 15:00〜20:00']); ko('開いた時は選ばれていない', [await osu(), await on(), await p.locator('#f-s').count()], [['false', 'false'], 'false', 0]); await hako('開く');
+    await han.nth(0).click(); ko('前半で欄に入る', [await ran(), await osu(), await on()], [['600', '900'], ['true', 'false'], 'true']); ko('押しただけでは保存しない', await shifts(), {}); await hako('前半');
+    await han.nth(1).click(); ko('後半に替える', [await ran(), await osu()], [['900', '1200'], ['false', 'true']]); await tap(p, '休み'); ko('休みにすると、どちらも選ばれていない', [await osu(), await p.locator('#f-s').count()], [['false', 'false'], 0]); await han.nth(1).click();
+    await p.locator('#f-s').selectOption('870'); await tap(p, '保存する'); await p.locator('.pn').waitFor({ state: 'detached' }); ko('欄で直した時刻で保存', await shifts(), { [HI + '|a']: { s: 870, e: 1200 } });
+    await modoru(p); await hiraku('a'); ko('変えた日も、いつもの時刻で切る', [await han.allTextContents(), await osu(), await ran()], [['前半 10:00〜15:00', '後半 15:00〜20:00'], ['false', 'false'], ['870', '1200']]);
+    await hito('b'); ko('19時までの人', await han.allTextContents(), ['前半 10:00〜14:30', '後半 14:30〜19:00']); await hito('c'); ko('半分に切れない人には出さない', [await han.count(), await p.locator('.pn').getByText('半日', { exact: true }).count()], [0, 0]);
+    await c.close();
+  }
   async function bkKari(w, h) { // 新しい予約の仮の枠と、入れた後の目印（定め＝docs/kariwaku.md）
     const [p, c] = await mk(w, h), N = `${w} 仮の枠 `, K = 'salon-touch-1', HI = '2027-03-20', SP = w <= 599, ko = (n, a, b) => is(N + n, eq(a, b), JSON.stringify(a));
     const oku = async (l = [], ido = 'day') => {
@@ -2655,6 +2672,7 @@ try {
     ...kumi('fuda', ...habaE([[280, 653], [320, 568], [390, 844], [440, 956], [568, 320], [820, 1180], [1100, 820], [1366, 1000]], fudaE), ...habaE(FU2, fudaA), ...habaE(FU2, fudaT)),
     ...kumi('ugoki', ...habaE([[280, 653], [390, 844], [568, 320], [1366, 1000]], ugokiE), ...habaE(FU2, ugokiA), ...habaE(FU2, ugokiB)),
     ...kumi('kari', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1366, 1000]], bkKari)),
+    ...kumi('han', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1366, 1000]], bkHan)),
     ...kumi('tan', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1366, 1000]], bkTan)),
     ...kumi('nobi', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1366, 1000]], bkNobi)),
     ...kumi('bkhi', ...habaE([[280, 653], [390, 844], [1366, 1000]], bkHizuke)),

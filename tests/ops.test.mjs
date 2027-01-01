@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { nobasu, kariOf, hm, habaOf, konaiMae, motoOf, apply, busy, workOf, num, raku, kaneji, norm, rowOf, addDays, dow, md, isDate, resiOf } from '../js/ops.js';
+import { hanbun, nobasu, kariOf, hm, habaOf, konaiMae, motoOf, apply, busy, workOf, num, raku, kaneji, norm, rowOf, addDays, dow, md, isDate, resiOf } from '../js/ops.js';
 import { sample } from '../js/sample.js';
 let n = 0; const t = (name, f) => { try { f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.message); process.exitCode = 1; } };
 const base = () => ({ v: 1, shop: { name: 'x', open: 600, close: 1200, closedDow: [2], waitDouble: true }, staff: [{ id: 'a', name: '青木', start: 600, end: 1200, offDow: [] }, { id: 'b', name: '佐伯', start: 600, end: 1200, offDow: [1] }],
@@ -104,6 +104,10 @@ t('日にちと時間が読めない予約は、来なかった・取り消し�
   }
   const f = structuredClone(s); Object.assign(f.bookings[0], { date: '', status: 'konai' });
   assert.equal(nao({ status: 'konai', date: W }, f).state.bookings[0].date, W); assert.equal(run(f, 'setStatus', { id: 'k1', status: 'torikeshi' }).bookings[0].status, 'torikeshi');
+});
+t('半日＝いつもの勤務を真ん中で切る', () => {
+  for (const [s, e, c] of [[600, 1200, 900], [600, 1140, 870], [600, 1110, 840], [720, 1200, 960], [600, 660, 630]]) assert.deepEqual(hanbun({ start: s, end: e }), [[s, c], [c, e]], `${s}-${e}`);
+  for (const [s, e] of [[600, 630], [600, 600], [660, 600], [undefined, 600]]) assert.deepEqual(hanbun({ start: s, end: e }), [], `${s}-${e}`);
 });
 t('休みにする時・スタッフとお客さまを外す時は残った予約で止まる', () => {
   const s = run(base(), 'saveBooking', bk());

@@ -16,6 +16,8 @@ export const isDate = (s) => {
 };
 export const addDays = (s, n) => new Date(+toDate(s) + n * DAY).toISOString().slice(0, 10);
 export const dow = (s) => toDate(s).getUTCDay();
+// いつもの勤務を真ん中で2つに切る（定め＝docs/hanjitsu.md）。切れない時は []
+export const hanbun = ({ start: s, end: e }) => { const c = Math.floor((s + e) / 2 / STEP) * STEP; return s < c && c < e ? [[s, c], [c, e]] : []; };
 export const hm = (m) => Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0');
 export const md = (s) => +s.slice(5, 7) + '月' + +s.slice(8, 10) + '日（' + '日月火水木金土'[dow(s)] + '）';
 
