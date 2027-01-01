@@ -1,7 +1,7 @@
-// 売上報告書の数を出す（絵12 v4）。書かない・st を変えない。定め＝docs/uriage-h1a.md（売上・内訳・受け取り・消費税・日ごと）・docs/uriage-h1b.md（レジの現金の動き）
+// 売上報告書の数を出す（絵12 v4）。書かない・st を変えない。定め＝docs/uriage-h1a.md（売上・内訳・受け取り・消費税・日ごと）・docs/uriage-h1b.md（レジの現金の動き）・docs/uriage-h1b2.md（使ったお金・締めていない日）
 import { isDate, addDays } from './ops.js';
 import { tsukiMatome, henkinWari, henkinModori, henkinOf, okSale } from './regi.js';
-import { shimeYomu, shimeKazu, tsukaiYomu } from './shime.js';
+import { shimeYomu, shimeKazu, tsukaiYomu, SHURUI, shuruiOf } from './shime.js';
 const ng = (naze) => ({ ok: false, naze });
 const KATA = ['genkin', 'card', 'qr', 'point'], wa = (l, k = 'yen') => l.reduce((n, g) => n + g[k], 0);
 // 入口の断り。期間はいつも1日〜末日で数え、紙に出す終わりの日 owari だけ今日で止める
@@ -79,4 +79,24 @@ export function genkinKami(st, tsuki, today) {
   const shimeta = sn.date === q.z || (today > q.z && !aita.hi.some((d) => d > sn.date && d <= q.z)), nokotta = shimeta ? sn.asu : null, sa = shimeta && wakaru ? nokotta - aru : null;
   if (sa !== null && sa !== tasu((k) => k.sa)) return ng('レジの現金の差額が、日締めと合いません。'); // 門：締めごとの差額の和と別の道で合わせる
   return { ok: true, genkin: { moto, kazoeHajime: ks[0].kara, uri, tsukau, ire, dasu, ginIre, ginTasu, aru, shimeta, hi: sn.date, nokotta, sa } };
+}
+// 使ったお金の表。お金を使った日付で数える（取り消した行は数えない）。締めが読めなくても出す
+export function tsukattaKami(st, tsuki, today) {
+  const q = kikan(tsuki, today);
+  if (!q.ok) return q;
+  const l = tsukaiYomu(st);
+  if (!l) return ng('レジの出し入れの記録を読めません。');
+  const naka = l.filter((r) => !r.torikeshi && r.kind === 'tsukau' && r.date >= q.a && r.date <= q.z);
+  const gyo = SHURUI.map((shu) => { const v = naka.filter((r) => shuruiOf(r) === shu); return { shu, ken: v.length, yen: wa(v) }; }).filter((g) => g.ken);
+  return { ok: true, gyo, kei: wa(gyo) };
+}
+// 締めていない日＝店が開いていたのに、その日付の生きた締めが無い日（今日と、数え始める前は入れない）。日締めを1つも使っていない店は空
+export function shimeteNai(st, tsuki, today) {
+  const q = kikan(tsuki, today);
+  if (!q.ok) return q;
+  const l = shimeYomu(st), aita = aitaHi(st);
+  if (!l) return ng('読めない日締めがあります。');
+  if (!aita.ok) return aita;
+  const live = l.filter((r) => !r.torikeshi), shimeta = new Set(live.map((r) => r.date));
+  return { ok: true, hi: live.length ? aita.hi.filter((d) => d >= q.a && d <= q.z && d < today && d >= live[0].kara && !shimeta.has(d)) : [] };
 }
