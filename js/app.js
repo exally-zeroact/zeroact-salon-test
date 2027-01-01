@@ -9,6 +9,7 @@ import { makeUgoki } from './ugoki.js';
 import { makeShukei, tsukiYomu } from './shukei.js';
 import { makeNyugamen, nyukinTsuki } from './nyugamen.js';
 import { KIME, nyukinSettei } from './nyukin.js';
+import { makePointset } from './pointset.js';
 import { makeOkuru } from './okuru.js';
 import { raiten, kiroku, nankaime, hiJi, sugiJi, konaiKazu } from './raiten.js';
 
@@ -171,7 +172,7 @@ V.set = () => {
 ${month(d, (x) => ({ a: 'shift', c: P?.k === 'shift' && P.d.date === x ? 'pick' : '', h: staff().map((p) => { const w = workOf(S, x, p.id); return `<span class="sh ${w ? '' : 'hol'} ${p.id === sid ? 'me' : ''}"><span class="nm">${esc(p.name)}</span><span class="ls">${w ? hh(w.s) + '〜' + hh(w.e) : '休'}</span><span class="ss">${w ? '出' : '休'}</span></span>`; }).join('') }))}<p class="mut">日にちを押すと、その日だけの休みや時間を決められます。</p></div>`; }
   const o = S.shop, rs = resiOf(o), nai = 'まだ入っていません';
   return top_('お店', s) + `<div class="two"><section class="card"><h3>お店のこと</h3>${[['名前', esc(o.name)], ['開いている時間', `${hm(o.open)}〜${hm(o.close)}`], ['定休日', o.closedDow.map((x) => W[x] + '曜').join('・') || 'なし'], ['待ち時間に別の予約を', o.waitDouble ? '入れる' : '入れない'], ['割引した分は', WB.find(([k]) => k === (o.waribiki ?? 'wakeru'))?.[1] ?? '選び直してください'], ['返金した分は', HDB.find(([k]) => k === henset(o).henkinDare)?.[1] ?? '選び直してください'], ['返金を引く日は', HHB.find(([k]) => k === henset(o).henkinHi)?.[1] ?? '選び直してください']].map((r) => `<div class="row"><span class="g mut">${r[0]}</span><span>${r[1]}</span></div>`).join('')}<p style="margin-top:12px">${btn('直す', 'shop')}</p></section>
-<section class="card" id="resi"><h3>レシートと領収書</h3>${rs ? [['住所', esc(rs.addr) || nai], ['電話', esc(rs.tel) || nai], ['インボイスの登録', rs.inv === null ? nai : rs.inv ? rs.toroku : 'なし']].map((r) => `<div class="row rs"><span class="mut">${r[0]}</span><span>${r[1]}</span></div>`).join('') : '<p class="err">読めません。直してください</p>'}<div class="row rs"><span class="mut">ポイントを使った時の領収書</span><span>${{ uketori: '受け取った額', goukei: '合計の額' }[ryogakuOf(o)] ?? '読めません。直してください'}</span></div><p style="margin-top:12px">${btn('直す', 'resi')}</p></section>${nyusetFuda(o)}
+<section class="card" id="resi"><h3>レシートと領収書</h3>${rs ? [['住所', esc(rs.addr) || nai], ['電話', esc(rs.tel) || nai], ['インボイスの登録', rs.inv === null ? nai : rs.inv ? rs.toroku : 'なし']].map((r) => `<div class="row rs"><span class="mut">${r[0]}</span><span>${r[1]}</span></div>`).join('') : '<p class="err">読めません。直してください</p>'}<div class="row rs"><span class="mut">ポイントを使った時の領収書</span><span>${{ uketori: '受け取った額', goukei: '合計の額' }[ryogakuOf(o)] ?? '読めません。直してください'}</span></div><p style="margin-top:12px">${btn('直す', 'resi')}</p></section>${nyusetFuda(o)}${ps.fuda(S, today)}
 ${RENSHU ? `<section class="card"><h3>会計の練習</h3><p class="mut" style="margin-bottom:12px">今は練習中です。終わると、練習で入れた物は消えます。</p>${btn('練習を終わる', 'rowari')}</section>` : `<section class="card"><h3>会計の練習</h3><p class="mut" style="margin-bottom:12px">本物の売上や予約に入らない練習ができます。終わると消えます。</p>${btn('練習を始める', 'rhajime')}</section><section class="card"><h3>見本の中身</h3><p class="mut" style="margin-bottom:12px">入れた物は、この端末の中だけに残ります。最初の見本に戻せます。</p><p class="mib">${btn('最初の見本に戻す', 'reset', {}, 'red')}${btn('開店の日の見本にする', 'reset', { kaiten: 1 }, 'red')}</p></section>`}</div>`;
 };
 
@@ -220,7 +221,8 @@ const konaiHiraku = (id, moto, kara) => {
 };
 const yasumi = () => { const { staffId, date } = P.d; return staffId && isDate(date) && !workOf(S, date, staffId) ? '　この日は休みです。' : ''; };
 // 日付を打った時、窓は作り直さない（作り直すと、打つ所が年へ戻る）。同じ中身なら触らない＝押している最中の釦を消さない（定め＝docs/yoyaku-hizuke.md）
-const bkHi = () => { $('#yasumi').textContent = yasumi(); if ($('#maeji')) $('#maeji').textContent = maeHtml(); const f = $('.pf'), e = document.createElement('div'); e.innerHTML = ashi(PN.bk()[2]); if (e.innerHTML !== f.innerHTML) f.innerHTML = e.innerHTML; };
+const ashiKae = () => { const f = $('.pf'), e = document.createElement('div'); e.innerHTML = ashi(PN[P.k]()[2]); if (e.innerHTML !== f.innerHTML) f.innerHTML = e.innerHTML; };
+const bkHi = () => { $('#yasumi').textContent = yasumi(); if ($('#maeji')) $('#maeji').textContent = maeHtml(); ashiKae(); };
 const resHtml = () => { const kai = P.k === 'kkyaku'; if (!norm(P.d.q) && !telKey(P.d.q)) return ''; const l = find(P.d.q); return l.slice(0, 6).map((c, i) => `<button type="button" class="row ${i ? '' : 'f'}" data-a="${kai ? 'kerabu' : 'cpick'}" data-v="${c.id}"><div class="g"><b>${esc(c.name)} 様</b><p>${esc(c.yomi)}　${esc(c.tel)}</p></div></button>`).join('') + (l.length > 6 ? `<p class="mut" style="padding:8px 0">ほか${l.length - 6}人。もう少し打つと絞れます。</p>` : '') || `<p class="mut" style="padding:10px 0">見つかりません。${kai ? '名前なしのまま会計できます。' : '「新しいお客さま」から足せます。'}</p>`; };
 PN.cust = () => [P.isNew ? 'お客さまを足す' : 'お客さまを直す', inp('name', 'お名前', 'maxlength="40"') + inp('yomi', 'よみ（ひらがな）', 'maxlength="40"') + inp('tel', '電話', 'type="tel" inputmode="tel" maxlength="20"') + area('note', '注意すること') + area('memo', '好み・メモ'), (P.isNew ? '' : btn(P.ask2 ? '本当に消す' : 'このお客さまを消す', 'cdel', {}, 'red')) + btn('保存する', 'save', {}, 'k big')];
 const kane = (f, l, n = 10, ph = '¥', o = '') => `<input class="ip kane" data-f="${f}" data-kane id="f-${f}" value="${esc(kaneji(P.d[f]))}" inputmode="numeric" maxlength="${n}" aria-label="${l}" autocomplete="off" placeholder="${ph}" ${o}>`;
@@ -234,6 +236,7 @@ PN.shop = () => ['お店を直す', inp('name', 'お店の名前', 'maxlength="3
 const SHIME = { 1: '月末', 2: '15日・月末', 3: '10日・20日・月末', a3: 'Airペイ 月3回', a6: 'Airペイ 月6回' }, SHIMEBI = KIME.map((k) => [k, SHIME[k] ?? `毎週 ${'日月火水木金土'[k[1]]}曜`]), shimeRan = (matome) => (matome ? [['card', 'カード・QR決済の締め日']] : [['card', 'カードの締め日'], ['qr', 'QR決済の締め日']]);
 const nyusetFuda = (o) => { const s = nyukinSettei(o); return `<section class="card" id="nyuset"><h3>カード・QRの入金</h3>${s ? shimeRan(s.matome).map(([k, t]) => `<div class="row rs"><span class="mut">${t}</span><span>${SHIMEBI.find(([v]) => v === s[k])[1]}</span></div>`).join('') : '<p class="err">読めません。直してください</p>'}<p style="margin-top:12px">${btn('直す', 'nyuset')}</p></section>`; };
 PN.nyuset = () => ['カード・QRの入金', fl('振り込まれ方', sg([['betsu', '別々'], ['matome', 'まとめて']], P.d.kata, 'kata')) + shimeRan(P.d.kata === 'matome').map(([k, t]) => erabu(k, t, SHIMEBI)).join(''), btn('保存する', 'save', {}, 'k big')];
+const ps = makePointset({ fl, sg, erabu, inp, btn, shimebi: SHIMEBI }); PN.pointset = () => ps.mado(P);
 PN.resi = () => ['レシートと領収書', inp('addr', '住所') + inp('tel', '電話', 'type="tel" inputmode="tel"') + fl('インボイスの登録', sg([['nashi', 'なし'], ['ari', 'あり']], P.d.inv, 'inv')) + (P.d.inv === 'ari' ? inp('toroku', '登録番号', 'maxlength="40" placeholder="T0000000000000"') : '') + `<p class="mut">${P.d.inv === 'ari' ? '登録の日になってから入れてください。その日より前の会計には、登録番号を載せられません。' : '「なし」の店では、番号は出ません。'}</p>` + fl('ポイントを使った時の領収書', sg([['uketori', '受け取った額'], ['goukei', '合計の額']], P.d.ryogaku, 'ryogaku')) + '<p class="mut">受け取った額は、ポイントの分を引いた額です。</p>', btn('保存する', 'save', {}, 'k big')];
 // 見本のQR＝形だけで読み取れない。公式LINEをつなぐ時（作る順番の4）に、お店の友だち追加のURLのQRに替える
 const qrSample = () => { let p = '', r = 7; const N = 21, eye = (x, y) => [[0, 0], [N - 7, 0], [0, N - 7]].map(([a, b]) => { const i = x - a, j = y - b; if (i < -1 || j < -1 || i > 7 || j > 7) return null; const m = Math.max(Math.abs(i - 3), Math.abs(j - 3)); return m === 3 || m < 2; }).find((v) => v !== null);
@@ -356,7 +359,11 @@ async function save(osita) { // osita＝「それでも入れる」を押した�
   else if (P.k === 'shop') r = await run('saveShop', { ...d, closedDow: d.closedDow.map(Number) });
   else if (P.k === 'resi') r = await run('saveResi', { ...d, inv: { ari: true, nashi: false }[d.inv] ?? null });
   else if (P.k === 'nyuset') r = d.kata ? await run('saveNyukin', { matome: d.kata === 'matome', card: d.card, qr: d.qr || (d.kata === 'matome' ? d.card : '') }) : { ok: false, msg: '振り込まれ方を選んでください。' };
-  else if (P.k === 'tsuri') r = await run('saveTsuri', { tsuri: num(d.tsuri) });
+  else if (P.k === 'pointset') {
+    const p = P, kata = d.kata; r = await run('savePointNyukin', ps.okuru(p)); if (r.busy) return;
+    p.mitome = r.kiku ?? []; if (r.kiku && P === p) { p.err = ''; draw(true); return tomeru(800); } // 確かめの文を、同じ所の2打目で認めさせない
+    msg = ps.shirase(kata, r.hajime, today);
+  } else if (P.k === 'tsuri') r = await run('saveTsuri', { tsuri: num(d.tsuri) });
   else if (P.k === 'shift') r = await run('setShift', { date: d.date, staffId: d.staffId, val: d.t === 'off' ? { off: true } : d.t === 'on' ? { s: d.s, e: d.e } : null });
   after(r, msg, to);
   if (osita && !r.ok && !r.busy) tomeru(800); // 次の断りの釦を、同じ所の2打目で押させない
@@ -400,8 +407,8 @@ const A = {
   bstat: (x) => { if (dirty()) { P.err = '直した所がまだ保存されていません。先に「この内容に変える」を押してください。'; P.force = false; return draw(true); } if (x.v === 'konai') return konaiHiraku(P.d.id, P.moto, 'bk'); A.stat({ id: P.d.id, v: x.v, moto: P.moto }); },
   konayame: () => { const { kara, d: { id } } = P; if (kara === 'bk' && S.bookings.some((b) => b.id === id)) A.open({ id }); else shut(); tomeru(800); }, konakime: () => konaKime(), konamodo: async () => { if (!kona?.o) return; await modosu(kona.id, kona.o, kona.moto); tomeru(800); },
   stat: (x) => { const b = S.bookings.find((y) => y.id === x.id), m = x.moto ?? (b && motoOf(b)); return x.v === 'konai' ? konaiHiraku(x.id, m, '') : stat(x.id, x.v, '来店にしました', m); },
-  close: () => { if (dirty() && P.k !== 'reset') leave(); else shut(); }, drop: () => shut(), stay: () => { P.leave = false; if (['hjyame', 'nyuuchi'].includes(P.k)) tomeru(800); draw(true); },
-  set: (x) => { const d = P.d; let v = x.v; if (x.f === 'shimei') v = !!v; d[x.f] = v; if (x.f === 'menuId') d.len = S.menus.find((m) => m.id === v)?.min || d.len; if (x.f === 'kind') d.len = v === 'block' ? 60 : S.menus.find((m) => m.id === d.menuId)?.min ?? null; if (P.k === 'shift' && x.f === 'staffId') Object.assign(d, shiftOf(d.date, v)); clr(); if (P.k === 'nyuuchi') nk.utta(x.f); else draw(true); },
+  close: () => { if (dirty() && P.k !== 'reset') leave(); else shut(); }, drop: () => shut(), stay: () => { P.leave = false; if (['hjyame', 'nyuuchi', 'pointset'].includes(P.k)) tomeru(800); draw(true); },
+  set: (x) => { const d = P.d; let v = x.v; if (x.f === 'shimei') v = !!v; if (P.k === 'pointset') d.kara = ps.hiKae(P, v, today); d[x.f] = v; if (x.f === 'menuId') d.len = S.menus.find((m) => m.id === v)?.min || d.len; if (x.f === 'kind') d.len = v === 'block' ? 60 : S.menus.find((m) => m.id === d.menuId)?.min ?? null; if (P.k === 'shift' && x.f === 'staffId') Object.assign(d, shiftOf(d.date, v)); clr(); if (P.k === 'nyuuchi') nk.utta(x.f); else draw(true); },
   tog: (x) => { const a = P.d[x.f]; P.d[x.f] = a.includes(x.v) ? a.filter((y) => y !== x.v) : [...a, x.v]; clr(); draw(true); },
   flip: (x) => { P.d[x.f] = !P.d[x.f]; clr(); draw(true); }, len: (x) => { const n = (P.d.len ?? 0) + +x.v; if (n >= STEP && n <= 720) P.d.len = n; clr(); draw(true); },
   cmode: (x) => { P.d.mode = x.v; P.d.custId = null; if (x.v === 'new' && P.d.q && !P.d.nname) P.d[telKey(P.d.q).length > 5 ? 'ntel' : 'nname'] = P.d.q; clr(); draw(true); $(x.v === 'new' ? '#f-nname' : '#f-q')?.focus(); },
@@ -411,6 +418,7 @@ const A = {
   mnew: () => open({ k: 'menu', isNew: true, d: { id: uid(), name: '', price: '', min: '', waitAt: '', waitLen: '', line: true, desc: '', kbn: 'sejutsu' } }), menu: (x) => { const m = S.menus.find((y) => y.id === x.id); open({ k: 'menu', d: { ...m, kbn: m.kbn ?? 'sejutsu', min: m.min || '', waitAt: m.waitLen ? m.waitAt : '', waitLen: m.waitLen || '' } }); },
   snew: () => open({ k: 'staff', isNew: true, d: { id: uid(), name: '', start: S.shop.open, end: S.shop.close, offDow: [] } }), staff: (x) => { const s = S.staff.find((y) => y.id === x.id); open({ k: 'staff', d: { ...s, offDow: s.offDow.map(String) } }); },
   nyuset: () => { const s = nyukinSettei(S.shop); open({ k: 'nyuset', d: { kata: s ? (s.matome ? 'matome' : 'betsu') : '', card: s?.card ?? '', qr: s?.qr ?? '' } }); },
+  pointset: () => { const p = ps.hajime(S, today); if (p) open(p); else draw(); },
   resi: () => { const o = S.shop, t = (v) => (typeof v === 'string' ? v : ''); open({ k: 'resi', d: { addr: t(o.addr), tel: t(o.tel), inv: o.inv === true ? 'ari' : o.inv === false ? 'nashi' : '', toroku: t(o.toroku), ryogaku: ryogakuOf(o) ?? '' } }); },
   shop: () => open({ k: 'shop', d: { ...S.shop, waribiki: S.shop.waribiki ?? 'wakeru', ...henset(S.shop), closedDow: S.shop.closedDow.map(String) } }), shift: (x) => { const s = staff().some((y) => y.id === ui.st) ? ui.st : staff()[0].id; open({ k: 'shift', d: { date: x.d, staffId: s, ...shiftOf(x.d, s) } }); },
   cdel: () => twice(async () => after(await run('delCustomer', { id: P.d.id }), 'お客さまを消しました', 'kar')), mdel: () => twice(async () => after(await run('delMenu', { id: P.d.id }), 'メニューを消しました')), sdel: () => twice(async () => after(await run('delStaff', { id: P.d.id }), 'スタッフを外しました')),
@@ -454,7 +462,7 @@ app.addEventListener('input', (e) => {
   if (P.k === 'kshin') return reji.utta(t.dataset.f, t.value);
   const v = t.dataset.n ? +t.value : t.dataset.kane !== undefined ? raku(t.value) : t.value; if (P.d[t.dataset.f] === v) return;
   P.d[t.dataset.f] = v; clr(); document.querySelectorAll('.pf .err, .pf [data-a=force]').forEach((e) => e.remove()); // 古い断りの釦で、知らせずに入れない（定め＝docs/soredemo.md）
-  if (P.k === 'knao') reji.nao(); else if (P.k === 'khen') reji.hen(); else if (P.k === 'tsukai') ds.utta(t.dataset.f); else if (P.k === 'bk' && t.dataset.f === 'date') bkHi(); else if (P.k === 'nyuuchi') nk.utta(t.dataset.f);
+  if (P.k === 'knao') reji.nao(); else if (P.k === 'khen') reji.hen(); else if (P.k === 'tsukai') ds.utta(t.dataset.f); else if (P.k === 'bk' && t.dataset.f === 'date') bkHi(); else if (P.k === 'pointset') ashiKae(); else if (P.k === 'nyuuchi') nk.utta(t.dataset.f);
   if (t.dataset.f === 'q') $('#res').innerHTML = resHtml(); // 打っている途中の字を消さないよう、結果だけ描き直す
 });
 app.addEventListener('change', (e) => { const t = e.target; if (P && t.tagName === 'SELECT') draw(true); });
