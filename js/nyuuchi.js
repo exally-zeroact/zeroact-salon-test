@@ -6,10 +6,11 @@ export const hiraku = (g, id) => ({ k: 'nyuuchi', d: { uri: String(g.uri), yen: 
 export const hirakuTochuu = (g, id) => { const P = hiraku(g, id); Object.assign(P.d, { uri: '', made: '' }); Object.assign(P.m, { mita: null, tochuu: true }); P.hiraki = true; return P; };
 // 売上の欄を打てなくする間＝途中の行から開いて、終わりを選ぶ前（先に打った額が残って、違う額が保存されるのを防ぐ）
 export const utenai = ({ d, m }) => !!m.tochuu && d.uri === '' && !(m.mita >= 1);
+// 通帳の額が未記入の行（g.zen・定め＝docs/zennyukin.md）は、額と入金日を空で開く。m.zen＝元の記録の date
 // 済みの行を直す。g＝表の済みの行（id＝直す元の記録）、n＝自分の分を戻した、まだの和（nyukinNokori に moto を渡した nokori）
 // jido＝開いた時の売上が n と同じ。違う時はわざと分けて入れた額なので、その後ずっと売上の欄に触らない
 export const naosu = (g, id, n) => { const { kata, kara, made } = g, uri = String(g.uri);
-  return { k: 'nyuuchi', d: { uri, yen: String(g.yen), date: g.date, kata, kara, made }, m: { id, moto: g.id, kata, kara, made, utsu: { kara, made }, mita: n, jido: uri === uriJi(n) } }; };
+  return { k: 'nyuuchi', d: { uri, yen: g.zen ? '' : String(g.yen), date: g.zen ? '' : g.date, kata, kara, made }, m: { id, moto: g.id, ...(g.zen && { zen: g.date }), kata, kara, made, utsu: { kara, made }, mita: n, jido: uri === uriJi(n) } }; };
 // カードを文だけにする。打ちかけは無い事にする（離れる時に訊かない）
 const oshimai = (P, bun) => { P.owari = bun; P.err = ''; P.mitome = []; P.leave = false; P.snap = JSON.stringify(P.d); return true; };
 // 支払いか期間を、行の物から変えているか。旗は持たない＝元の値に戻せば変えていない
@@ -40,5 +41,7 @@ export function hanji(P, r, l, n) {
 const kazu = (s) => (/^\d+$/.test(s) ? +s : null);
 // 保存の口（nyukinIre・moto が在れば nyukinNaosu）へ渡す物。today・now は渡す側が足す
 export const zairyou = ({ d, m, mitome }) => ({ id: m.id, kata: d.kata, kara: d.kara, made: d.made, uri: kazu(d.uri), yen: kazu(d.yen), date: d.date, mita: m.mita, mitometa: mitome, ...(m.moto && { moto: m.moto }) });
+// 保存へ渡す前の読み替え。未記入の行で、額も入金日も空のまま＝未記入のまま（額＝売上・日＝元の日と期間の終わりの遅い方）。片方だけ空は、口が断る
+export const hozonMono = (P) => { const z = zairyou(P), { d, m } = P; return m.zen && d.yen === '' && d.date === '' ? { ...z, yen: z.uri, date: z.made > m.zen ? z.made : m.zen, zen: true } : z; };
 // 記録（直す元）と同じ中身か。売上が替わった時は snap も替わるので、打ちかけの有無では決めない
-export const onaji = (P, r) => { const z = zairyou(P); return ['uri', 'yen', 'date', 'kata', 'kara', 'made'].every((f) => z[f] === r[f]); };
+export const onaji = (P, r) => { const z = hozonMono(P); return ['uri', 'yen', 'date', 'kata', 'kara', 'made', 'zen'].every((f) => z[f] === r[f]); };

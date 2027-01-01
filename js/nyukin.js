@@ -32,7 +32,8 @@ const okWake = (r) => Array.isArray(r.wake) && r.wake.every((w) => Array.isArray
   && new Set(r.wake.map(([d, k]) => kagi(d, k))).size === r.wake.length && wa(r.wake.map((w) => w[2])) === r.uri;
 const okGyo = (r) => !!r && typeof r === 'object' && typeof r.id === 'string' && !!r.id && kataOk(r.kata) && [r.kara, r.made, r.date].every((d) => isDate(d) && d >= '2000')
   && r.kara <= r.made && r.made <= addDays(r.kara, HABA) && r.made <= r.date && int(r.uri, 1, NMAX) && int(r.yen, 1, NMAX)
-  && itsu({ date: r.iretaDate, time: r.iretaTime }) && r.made < r.iretaDate && r.date <= r.iretaDate && (ikiru(r) || itsu(r.torikeshi)) && okWake(r);
+  && itsu({ date: r.iretaDate, time: r.iretaTime }) && r.made < r.iretaDate && r.date <= r.iretaDate && (ikiru(r) || itsu(r.torikeshi)) && okWake(r)
+  && (r.zen === undefined || (r.zen === true && r.yen === r.uri)); // zen＝通帳の額は未記入（定め＝docs/zennyukin.md）。yen は売上と同じ額を仮に持つ
 // 記録を読む。無い＝[]。1つでも形が外れたら null（読めない）
 export function nyukinYomu(st) {
   const l = st.nyukin; if (l === undefined) return [];
@@ -102,12 +103,13 @@ function ireru(st, a, moto) {
   const h = hiDame(a); if (h) return h;
   if (!int(a.uri, 1, NMAX)) return ng('売上は1円から99,999,999円までで入れてください。', 'uri');
   if (!int(a.yen, 1, NMAX)) return ng('通帳に入った額は1円から99,999,999円までで入れてください。', 'yen');
+  if (a.zen !== undefined && (a.zen !== true || a.yen !== a.uri || (m ? !m.r.zen : a.mita !== a.uri))) return ng(HIRAKI); // 未記入の印は、売上のまま入れた物と、それを直す時だけ
   const u = nyukinUri(st); if (!u.ok) return u;
   const hoka = l.filter((r) => ikiru(r) && r !== m?.r), mada = madaMap(u.uri, hoka), nokori = wa(hanni(mada, a).map((v) => v[2]));
   if (a.mita !== nokori) return ng('開いている間に、売上が変わりました。');
   const kiku = [...(a.uri > nokori ? [`売上 ${kaku(a.uri)} は、この期間のまだの売上 ${kaku(nokori)} より多いです。`] : []), ...(a.yen > a.uri ? [`通帳に入った額 ${kaku(a.yen)} は、売上 ${kaku(a.uri)} より多いです。`] : [])];
   if (kiku.some((v) => !Array.isArray(a.mitometa) || !a.mitometa.includes(v))) return { ...ng(kiku.join('')), kiku }; // 額の入った文を認めた時だけ通す
-  const r = { id: a.id, kata: a.kata, kara: a.kara, made: a.made, uri: a.uri, yen: a.yen, wake: toru(mada, hoka, a), date: a.date, iretaDate: a.today, iretaTime: a.now, ...(m && { moto }) };
+  const r = { id: a.id, kata: a.kata, kara: a.kara, made: a.made, uri: a.uri, yen: a.yen, wake: toru(mada, hoka, a), date: a.date, iretaDate: a.today, iretaTime: a.now, ...(a.zen && { zen: true }), ...(m && { moto }) };
   if (m) m.r.torikeshi = { date: a.today, time: a.now };
   st.nyukin = [...l, r]; return { ok: true };
 }
@@ -171,7 +173,7 @@ export function nyukinHyou(st, tsuki, today) {
   // 済みの行の、合わない分（負の升）が出ている月（定め＝docs/gekkei-d2b2.md）
   const deru = (d, k) => { const m = d.slice(0, 7); return nyukinKikan(s.matome ? s.card : s[k], m).at(-1)[1] >= d ? m : addDays(tsukiZ(m), 1).slice(0, 7); };
   const doko = (wake) => [...new Set(wake.filter(([d, k]) => masu.get(kagi(d, k)) < 0).map(([d, k]) => deru(d, k)))].sort();
-  const sumi = iki.filter((r) => r.made.slice(0, 7) === tsuki).map(({ id, kata, kara, made, uri, yen, date, wake }) => ({ id, kata, kara, made, uri, tesu: uri - yen, yen, date, ichibu: false, uteru: false, tochuu: false, naze: [], aite: [], doko: doko(wake), utsu: null }));
+  const sumi = iki.filter((r) => r.made.slice(0, 7) === tsuki).map(({ id, kata, kara, made, uri, yen, date, wake, zen }) => ({ id, kata, kara, made, uri, tesu: zen ? null : uri - yen, yen, date, zen: !!zen, ichibu: false, uteru: false, tochuu: false, naze: [], aite: [], doko: doko(wake), utsu: null }));
   const mada = (s.matome ? [['cardqr', s.card]] : [['card', s.card], ['qr', s.qr]]).flatMap(([kata, kime]) => nyukinKikan(kime, tsuki).flatMap(([kara, made]) => {
     const han = { kata, kara, made }, nokori = hanni(masu, han); if (!nokori.length) return []; // ＋と−で和が0の行は出す
     const uri = wa(nokori.map((v) => v[2])), ichibu = iki.some((r) => r.wake.some(([d, k]) => HARAI[kata].includes(k) && naka(han, d))), mise = miseru(iki, nokori, han);
@@ -180,11 +182,11 @@ export function nyukinHyou(st, tsuki, today) {
     return [{ id: null, ...han, uri, tesu: null, yen: null, date: null, ichibu, uteru: made < today && uri >= 1, tochuu, ...an, mise, doko: [], utsu: utsuKikan(mise, made, tsuki) }];
   }));
   const jun = Object.keys(HARAI), gyo = [...sumi, ...mada].sort((a, b) => (a.kara < b.kara ? -1 : a.kara > b.kara ? 1 : jun.indexOf(a.kata) - jun.indexOf(b.kata)));
-  const haitta = wa(sumi.map((r) => r.yen)), tesu = wa(sumi.map((r) => r.tesu)), nokori = wa(mada.map((r) => r.uri)), uri = haitta + tesu + nokori;
+  const haitta = wa(sumi.map((r) => r.yen)), mi = sumi.filter((r) => r.zen), tesu = wa(sumi.filter((r) => !r.zen).map((r) => r.tesu)), nokori = wa(mada.map((r) => r.uri)), uri = haitta + tesu + nokori;
   // この月の日の額のうち、後の月の表に出る分 [[月, 円]…]（定め＝docs/gekkei-d2g.md）。まだ＝期間の終わりの月・済み＝記録の終わりの月。合計には入れない
   const ato = new Map(), okuri = (d, m, yen) => { if (d.slice(0, 7) === tsuki && m > tsuki) tasu(ato, m, yen); };
   for (const [g, yen] of masu) { const [d, k] = hodoku(g); okuri(d, deru(d, k), yen); }
   for (const r of iki) for (const [d, , yen] of r.wake) okuri(d, r.made.slice(0, 7), yen);
   const t = tsukiMatome(st, tsuki + '-01', tsukiZ(tsuki));
-  return { ok: true, uri, tesu, haitta, mada: nokori, chigau: !t.ok || !t.kata || t.kata.card.yen + t.kata.qr.yen !== uri, gyo, ato: [...ato].filter((v) => v[1] >= 1).sort() };
+  return { ok: true, uri, tesu, haitta, mikinyu: [mi.length, wa(mi.map((r) => r.yen))], mada: nokori, chigau: !t.ok || !t.kata || t.kata.card.yen + t.kata.qr.yen !== uri, gyo, ato: [...ato].filter((v) => v[1] >= 1).sort() };
 }

@@ -173,4 +173,12 @@ t('d2g 後の月の表に出る分：表の下か断りの字の下に1行。0�
   const n = ire(settei(uru([...D1, ['2027-03-20', 'qr', 7000]]), false, 'w6', '1'), 'n1', 'qr', '2027-03-16', '2027-05-31', 7000, 6900, '2027-06-01', { today: '2027-06-01' });
   assert.deepEqual(ATO(n, '2027-03', '2027-06-01'), ['字の下', '4月の表に出る分 ¥180,000', '5月の表に出る分 ¥7,000', 1]);
 });
+t('未記入の入金：手数料と入金日は「―」、上の数は分かる分と件数（定め＝docs/zennyukin.md）', () => {
+  const S = uru([['2027-03-10', 'card', 50000]]), Z = (s, yen) => ire(s, 'z1', 'card', '2027-03-01', '2027-03-15', yen, yen, KYOU, { zen: true }), sho = (s) => [...miru(s).html.matchAll(/<\/b><small>(.*?)<\/small><\/div>/g)].map((v) => v[1].replace(/<[^>]*>/g, ''));
+  const a = Z(S, 50000); assert.deepEqual(miru(a).ue, ['¥50,000', '―', '¥50,000', '¥0']); assert.deepEqual(sho(a), ['うち通帳未記入 ¥50,000']);
+  assert.deepEqual(miru(a).gyo, ['カード | 3月1日〜15日 | ¥50,000 | ― | ¥50,000 通帳は未記入 | ― | ✓ 全入金直す']);
+  const b = Z(ire(S, 'f', 'card', '2027-03-01', '2027-03-15', 20000, 19350, '2027-03-31', { mita: 50000 }), 30000);
+  assert.deepEqual(miru(b).ue, ['¥50,000', '−¥650', '¥49,350', '¥0']); assert.deepEqual(sho(b), ['未記入 1件を除く', 'うち通帳未記入 ¥30,000']);
+  assert.ok(!miru(e27()).html.includes('未記入'));
+});
 console.log(`入金の画面 ${n}/${all}`); if (n !== all || !all) process.exitCode = 1;
