@@ -78,7 +78,7 @@ const KOMATTA = () => `<section class="card koma"><h3>困った時</h3>${Object.
 // 開店の準備の札（定め＝docs/kaiten-b.md）。公式LINEは、つなぐ口を作るまで釦なし・済みにしない
 const JUNBI = () => {
   const o = S.shop, m = menus(), p = staff().length, t = tsuriOf(o), g = o.closedDow.map((x) => W[x] + '曜').join('・'), y = m.filter((x) => x.line).length;
-  const l = [['メニューと値段', m.length > 0, m.length ? `予約 ${y}つ・レジだけ ${m.length - y}つ` : 'まだありません', 'nav', { v: 'set/menu' }], ['スタッフと休み', p > 0, p ? `${p}人・${g ? '定休日は' + g : '定休日なし'}` : 'まだいません', 'nav', { v: 'set/staff' }],
+  const l = [['メニューと値段', m.length > 0, m.length ? `LINEの予約に出す ${y}つ・お店だけで使う ${m.length - y}つ` : 'まだありません', 'nav', { v: 'set/menu' }], ['スタッフと休み', p > 0, p ? `${p}人・${g ? '定休日は' + g : '定休日なし'}` : 'まだいません', 'nav', { v: 'set/staff' }],
     ['最初のお釣り', t !== null, t === null ? 'まだ決めていません' : yen(t), 'tsuri', {}], ['公式LINEをつなぐ', false, 'まだつなげません', '', {}], ['練習の会計を消す', true, '練習で入れた物は、終わると自動で消えます', 'rhajime', {}]], n = l.filter((x) => x[1]).length;
   return `<section class="card" id="junbi"><h3>開店の準備<small>5つのうち ${n}つ済み</small></h3><div class="jnb" aria-hidden="true"><i style="width:${n * 20}%"></i></div>${l.map(([na, on, j, a, d], i) => `<div class="row jn"><i class="${on ? 'on' : ''}" aria-hidden="true">${on ? '✓' : i + 1}</i><div class="g"><b>${na}</b><p class="mut">${j}</p></div>${a ? btn(a === 'rhajime' ? '練習する' : on ? '見直す' : '決める', a, d, on ? 's' : 's k') : ''}</div>`).join('')}${l.slice(0, 3).every((x) => x[1]) ? `<p class="jno">${btn('開店の準備を終わる', 'jowari', {}, 'big')}</p>` : ''}</section>`;
 };
