@@ -223,6 +223,20 @@ export const OPS = {
     b.status = a.status;
     return { ok: true };
   },
+  // 担当だけを変える。見ていた予約と違っていたら変えない（定め＝docs/shift-tantou.md）
+  setTantou(st, a) {
+    const b = st.bookings.find((x) => x.id === a.id);
+    if (!b) return { ...ng('この予約は見つかりません。'), kawatta: true };
+    if (!a.moto || chigau(b, a.moto)) return { ...ng('この予約は別の所で変わりました。開き直してください。'), kawatta: true };
+    if (paid(st, b.id)) return ng('会計済みです。');
+    if (b.status !== 'yoyaku') return ng('変えられません。');
+    if (!(b.date >= a.today)) return ng('過ぎた日の予約は変えられません。');
+    if (b.staffId === a.staffId) return { ok: true };
+    const r = put(st, { ...b, staffId: a.staffId }, a.force);
+    if (!r.ok) return r;
+    b.staffId = a.staffId;
+    return { ok: true };
+  },
   saveCustomer(st, a) {
     const old = st.customers.find((x) => x.id === a.id);
     if (old && a.isNew) return { ok: true, dup: true };

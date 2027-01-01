@@ -1740,6 +1740,50 @@ try {
     await oku({}, '森下 彩', {}, true); ko('会計済みには置かない', [await p.locator('.pn').getByRole('button', { name: '会計を見る', exact: true }).count(), await p.locator('#nobi').count()], [1, 0]);
     await c.close();
   }
+  async function bkTan(w, h) { // 勤務の窓の中で担当を変える（定め＝docs/shift-tantou.md）
+    const [p, c] = await mk(w, h), N = `${w} 担当を変える `, K = 'salon-touch-1', HI = '2027-03-20', ko = (n, a, b) => is(N + n, eq(a, b), JSON.stringify(a)), ma = () => p.waitForTimeout(860);
+    const kaku = (f, x) => p.evaluate(([K, f, x]) => { const s = JSON.parse(localStorage.getItem(K)); new Function('s', 'x', f)(s, x); localStorage.setItem(K, JSON.stringify(s)); }, [K, f, x]); // 別の窓で変わった事にする（この頁には知らせが来ない）
+    const tojiru = async () => { if (await p.locator('.pn').count()) { await ma(); await p.locator('.pn .x').click(); if (await p.locator('.pn').count()) await tap(p, '保存しないで閉じる'); await p.locator('.pn').waitFor({ state: 'detached' }); await modoru(p); } };
+    const oku = async (l) => { // l＝[id, 始まり, 分, 状態, 名前]。a は10〜20時・b は10〜19時・c は土曜休み
+      await tojiru();
+      await kaku(`const q = s.customers[0]; s.staff = s.staff.filter((y) => ['a', 'b', 'c'].includes(y.id)); for (const y of s.staff) Object.assign(y, { start: 600, end: y.id === 'b' ? 1140 : 1200, offDow: y.id === 'c' ? [6] : [] });
+        Object.assign(s.shop, { open: 600, close: 1200, closedDow: [], waitDouble: true }); s.sales = []; s.shifts = {}; q.name = x.na;
+        s.bookings = x.l.map(([id, start, len, status]) => ({ id, kind: 'cust', src: 'LINE', date: '${HI}', start, len, staffId: 'a', custId: q.id, menuId: s.menus[0].id, menuName: 'カット', price: 4321, waitAt: 0, waitLen: 0, shimei: true, memo: 'm', status: status || 'yoyaku' }));`, { l, na: l.na ?? '見本 花子' });
+      await p.goto('about:blank'); await p.goto(url + '#set/staff'); await p.locator(`.day[data-d="${HI}"]`).click(); await p.locator('.pn [data-f=staffId][data-v=a]').click();
+    };
+    const tan = (id) => p.locator(`.pn [data-a=tan][data-id="${id}"]`), kae = (s) => p.locator(`.pn .tan .kbs [data-a=tankae][data-s="${s}"]`), demo = p.locator('.pn .tanm [data-a=tankae]'), dare = async (id) => (await st(p)).bookings.find((x) => x.id === id).staffId;
+    // 窓の見える範囲に丸ごと入り、知らせにも隠れていないか
+    const mieru = (q) => p.evaluate((q) => { const e = document.querySelector('.pn ' + q); if (!e) return '無い'; const r = e.getBoundingClientRect(), b = document.querySelector('.pn .pb').getBoundingClientRect(), t = document.querySelector('.toast')?.getBoundingClientRect(); if (r.top < b.top - 1 || r.bottom > b.bottom + 1) return `外 ${[r.top, r.bottom, b.top, b.bottom].map(Math.round)}`; return t && t.top < r.bottom && t.bottom > r.top && t.left < r.right && t.right > r.left ? '知らせの下' : 'ok'; }, q);
+    const hako = async (n) => { const o = await p.evaluate(look); is(N + n + '・はみ出し', !o.length, o.join(' ／ ')); if (shots) await p.screenshot({ path: `${shots}/tan-${w}-${n}.png` }); };
+    const NI = Array.from({ length: 20 }, (_, i) => ['n' + i, 600 + i * 30, 30]), ji = async (q) => (await p.locator('.pn ' + q).allTextContents()).join('|'), yasu = () => p.locator('.pn [data-f=t][data-v=off]').getAttribute('aria-pressed');
+    // 下端の行を開く。2打目は受けない
+    await oku(NI); await tap(p, '休み'); await tan('n19').click(); await kae('b').click({ force: true });
+    ko('開くと候補が見える', await mieru('.tan'), 'ok'); ko('候補と訳', [await kae('b').isEnabled(), await kae('c').isEnabled(), await ji('.tan .mut')], [true, false, '水野：3月20日（土）は 水野 が休みです。']); ko('開いた釦の2打目では変わらない', [await dare('n19'), await p.locator('.tanm').count()], ['a', 0]);
+    ko('釦の高さ', await p.evaluate(() => [...document.querySelectorAll('.pn .row.tr .b')].every((e) => Math.round(e.getBoundingClientRect().height) === 36)), true); await hako('開く');
+    // 時間の外は確かめ。2打目は受けない
+    await ma(); await kae('b').click(); await demo.waitFor(); await demo.click({ force: true }); ko('確かめが見える', await mieru('.tanm'), 'ok'); ko('確かめの文・2打目では変わらない', [/佐伯 の勤務/.test(await ji('.tanm .err')), await dare('n19')], [true, 'a']); await hako('確かめ');
+    await ma(); await demo.click(); await p.locator('.toast').waitFor(); const n19 = (await st(p)).bookings.find((x) => x.id === 'n19'); ko('変わるのは担当だけ', [n19.staffId, n19.start, n19.len, n19.price, n19.shimei, n19.memo, n19.status], ['b', 1170, 30, 4321, true, 'm', 'yoyaku']);
+    ko('窓は開いたまま・行が消え・休みが残る', [await p.locator('.pn .row.tr').count(), await yasu(), await p.locator('.pn .tan,.pn .tanm').count(), await p.locator('.toast span').textContent()], [19, 'true', 0, '見本 花子 様 の担当を 佐伯 に変えました']); await hako('変えた後');
+    // 知らせが出ている間に次の行を開いても、候補に重ならない
+    await ma(); await tan('n18').click(); ko('次の行の候補', await mieru('.tan'), 'ok'); await ma(); await tan('n18').click(); ko('もう1度で閉じる', await p.locator('.pn .tan').count(), 0);
+    // 別の窓で相手が休みになった＝行の下に断り。勤務は保存しない
+    await ma(); await tan('n17').click(); await ma(); await kaku(`s.shifts['${HI}|b'] = { off: true };`); await kae('b').click(); await p.locator('.tanm').waitFor(); ko('断りが行の下に見える', [await mieru('.tanm'), await ji('.tan .tanm'), await demo.count()], ['ok', '3月20日（土）は 佐伯 が休みです。', 0]); ko('断りでは何も変わらない', [await dare('n17'), Object.keys((await st(p)).shifts)], ['a', [HI + '|b']]); await hako('断り');
+    // スタッフを替えると消える
+    await ma(); await p.locator('.pn [data-f=staffId][data-v=b]').click(); await p.locator('.pn [data-f=staffId][data-v=a]').click(); ko('スタッフを替えると断りも消える', await p.locator('.pn .tan,.pn .tanm').count(), 0);
+    // 別の窓で時刻が変わった＝一覧の上に断り。開き直せば通り、前の文は残らない
+    await oku(NI); await tan('n17').click(); await ma(); await kaku(`s.bookings[17].len = 25;`); await kae('b').click(); await p.locator('.tanm').waitFor(); ko('変わっていた時の断りが見える', [await mieru('.tanm'), await ji('.tanm'), await p.locator('.pn .tan').count(), await dare('n17')], ['ok', 'この予約は別の所で変わりました。開き直してください。', 0, 'a']); await hako('変わっていた');
+    await ma(); await tan('n17').click(); ko('開き直すと文は消える', [await p.locator('.tanm').count(), await mieru('.tan')], [0, 'ok']); await ma(); await kae('b').click(); await p.locator('.toast').waitFor(); ko('開き直して通る', [await dare('n17'), await p.locator('.tanm').count()], ['b', 0]);
+    // 書けない時
+    await ma(); await tan('n16').click(); await ma(); await p.evaluate(() => { window.__s = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new Error('x'); }; }); await kae('b').click(); await p.locator('.tanm').waitFor(); await p.evaluate(() => { Storage.prototype.setItem = window.__s; }); ko('書けない時の文が見える', [await mieru('.tanm'), /保存できませんでした/.test(await ji('.tanm')), await dare('n16'), await p.locator('.pn .row.tr').count()], ['ok', true, 'a', 19]);
+    // 「まだ保存していません」が出ている時
+    await ma(); await tap(p, '休み'); await p.locator('.pn [data-a=open][data-id="n0"]').click(); await p.locator('.pf .note').waitFor(); await tan('n15').click(); ko('まだ保存していません の後でも開く', [await mieru('.tan'), await p.locator('.pf .note').count()], ['ok', 0]);
+    // 日をまたいで押す
+    await ma(); await p.clock.setFixedTime(new Date('2027-03-21T00:01:00+09:00')); await kae('b').click(); await p.locator('.tanm').waitFor(); ko('日をまたいだ時の断りが見える', [await mieru('.tanm'), await ji('.tanm'), await dare('n15'), await p.locator('.pn [data-a=tan]').count()], ['ok', '過ぎた日の予約は変えられません。', 'a', 0]); await p.clock.setFixedTime(new Date('2027-03-17T13:20:00+09:00'));
+    // 長い名前・来店済みには出さない・全部変えると休みにできる
+    await oku(Object.assign([['m1', 600, 60], ['m2', 720, 60, 'kita']], { na: 'あ'.repeat(40) })); ko('まだの予約だけに出す', [await tan('m1').count(), await tan('m2').count(), await p.locator('.pn [data-a=open]').count()], [1, 0, 2]); await tan('m1').click(); ko('長い名前でも候補が見える', await mieru('.tan .kbs'), 'ok'); await hako('長い名');
+    await ma(); await kae('b').click(); await p.locator('.toast').waitFor(); await ma(); await tap(p, '休み'); await tap(p, '保存する'); await p.locator('.pn').waitFor({ state: 'detached' }); ko('休みにできる', (await st(p)).shifts, { [HI + '|a']: { off: true } });
+    await c.close();
+  }
   async function bkKari(w, h) { // 新しい予約の仮の枠と、入れた後の目印（定め＝docs/kariwaku.md）
     const [p, c] = await mk(w, h), N = `${w} 仮の枠 `, K = 'salon-touch-1', HI = '2027-03-20', SP = w <= 599, ko = (n, a, b) => is(N + n, eq(a, b), JSON.stringify(a));
     const oku = async (l = [], ido = 'day') => {
@@ -2611,6 +2655,7 @@ try {
     ...kumi('fuda', ...habaE([[280, 653], [320, 568], [390, 844], [440, 956], [568, 320], [820, 1180], [1100, 820], [1366, 1000]], fudaE), ...habaE(FU2, fudaA), ...habaE(FU2, fudaT)),
     ...kumi('ugoki', ...habaE([[280, 653], [390, 844], [568, 320], [1366, 1000]], ugokiE), ...habaE(FU2, ugokiA), ...habaE(FU2, ugokiB)),
     ...kumi('kari', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1366, 1000]], bkKari)),
+    ...kumi('tan', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1366, 1000]], bkTan)),
     ...kumi('nobi', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1366, 1000]], bkNobi)),
     ...kumi('bkhi', ...habaE([[280, 653], [390, 844], [1366, 1000]], bkHizuke)),
     ...kumi('bunke', ...[[280, 653], [390, 844], [1366, 1000]].map((v) => () => bunke(...v))),

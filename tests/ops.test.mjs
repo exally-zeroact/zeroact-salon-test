@@ -182,6 +182,36 @@ t('状態だけを変える前に、見ていた予約と同じかを比べる�
     const c = structuredClone(k); f(c); const r = kae(c, 'konai', motoOf(c.bookings[0])); assert.ok(r.ok, r.msg); assert.ok(!kae(r.state, 'kita').ok);
   }
 });
+t('勤務の窓で担当を変える（定め＝docs/shift-tantou.md）', () => {
+  const s0 = base(); s0.staff = ['a', 'b', 'c'].map((id, i) => ({ id, name: ['青木', '佐伯', '水野'][i], start: 600, end: 1140, offDow: [] }));
+  const B = { id: 'k1', kind: 'cust', src: 'LINE', date: W, start: 600, len: 120, staffId: 'b', custId: 'c1', menuId: 'cut', menuName: 'カット', price: 5500, waitAt: 0, waitLen: 0, shimei: true, memo: '前髪', status: 'yoyaku' };
+  const mk = (b = {}, f) => { const s = structuredClone(s0); s.bookings = [{ ...B, ...b }]; f?.(s); return s; };
+  const kae = (s, o = {}) => apply(s, 'setTantou', { id: 'k1', staffId: 'c', moto: motoOf(s.bookings[0]), today: T, now: 600, ...o });
+  const dame = (s, o, re, x = {}) => { const mae = JSON.stringify(s), r = kae(s, o); assert.equal(r.ok, false); assert.match(r.msg, re); assert.equal(!!r.canForce, !!x.toi); assert.equal(!!r.kawatta, !!x.kawatta); assert.equal(JSON.stringify(s), mae); return r; };
+  // 1 staffId だけが変わる
+  const r1 = kae(mk()); assert.ok(r1.ok); assert.deepEqual(r1.state.bookings, [{ ...B, staffId: 'c' }]); assert.deepEqual({ ...r1.state, bookings: 0 }, { ...s0, bookings: 0 });
+  assert.deepEqual(kae(mk(), { staffId: 'b' }).state.bookings, [B]);
+  // 2 重なりと、待ちの中
+  const c1 = (o) => (s) => s.bookings.push({ ...B, id: 'k2', staffId: 'c', ...o });
+  dame(mk({}, c1({ start: 690, len: 60 })), {}, /./);
+  const machi = (on) => mk({ start: 660, len: 60 }, (s) => { s.shop.waitDouble = on; c1({ start: 600, len: 180, waitAt: 60, waitLen: 60 })(s); });
+  assert.equal(kae(machi(true)).state.bookings[0].staffId, 'c'); dame(machi(false), {}, /./);
+  // 3 休み・定休日・外した人・勤務の外
+  dame(mk({}, (s) => { s.shifts[W + '|c'] = { off: true }; }), {}, /水野 が休み/); dame(mk({}, (s) => { s.shop.closedDow = [3]; }), {}, /休み/); dame(mk({}, (s) => { s.staff[2].del = true; }), {}, /担当を選んで/); dame(mk(), { staffId: 'x' }, /担当を選んで/);
+  const hiru = mk({}, (s) => { s.staff[2].start = 720; }), q = dame(hiru, {}, /水野/, { toi: 1 }); dame(hiru, { force: ['別の文'] }, /水野/, { toi: 1 }); assert.deepEqual(kae(hiru, { force: [q.msg] }).state.bookings, [{ ...B, staffId: 'c' }]);
+  // 4 変えてはいけない物
+  dame(mk({}, (s) => s.sales.push({ id: 's1', bookingId: 'k1' })), {}, /会計済み/);
+  for (const status of ['kita', 'torikeshi', 'konai']) dame(mk({ status }), {}, /変えられません/);
+  dame(mk(), { today: '2027-03-18' }, /過ぎた日/); assert.ok(kae(mk(), { today: W }).ok); dame(mk(), { today: undefined }, /過ぎた日/);
+  dame(mk(), { id: 'nai' }, /見つかりません/, { kawatta: 1 }); dame(mk(), { moto: undefined }, /別の所で/, { kawatta: 1 }); dame(mk(), { moto: { ...motoOf(B), start: 630 } }, /別の所で/, { kawatta: 1 }); dame(mk(), { moto: { ...motoOf(B), staffId: 'a' } }, /別の所で/, { kawatta: 1 });
+  // 5 全部変えると休みにできる。1件残すと今の断り
+  const yasumi = (s) => apply(s, 'setShift', { date: W, staffId: 'b', val: { off: true }, today: T, now: 600 });
+  const futari = mk({}, (s) => s.bookings.push({ ...B, id: 'k3', start: 780, len: 60 })), h1 = kae(futari).state; assert.match(yasumi(h1).msg, /先に予約/);
+  const h2 = apply(h1, 'setTantou', { id: 'k3', staffId: 'a', moto: motoOf(h1.bookings[1]), today: T, now: 600 }).state; assert.ok(yasumi(h2).ok);
+  // 6 直す窓で担当だけ変えた時と、全部の欄が同じ。休憩も移せる
+  const s6 = run(run(base(), 'saveBooking', bk({ id: 'k1', shimei: true, memo: '前髪', today: T, now: 600 })), 'saveBooking', bk({ id: 'k5', kind: 'block', title: '昼休み', src: 'BLK', custId: null, menuId: null, start: 720, len: 60, today: T, now: 600 }));
+  for (const b of s6.bookings) assert.deepEqual(apply(s6, 'setTantou', { id: b.id, staffId: 'b', moto: motoOf(b), today: T, now: 600 }).state, run(s6, 'saveBooking', { ...b, isNew: false, staffId: 'b', today: T, now: 600 }));
+});
 t('来なかった を決める前に見せる事（定め＝docs/konai-2.md）', () => {
   const s = run(base(), 'saveBooking', bk({ id: 'k1' })), b = s.bookings[0], c0 = s.customers.find((c) => !c.del).id, now = b.start + 10, k = (f, o = {}) => { const c = structuredClone(s); c.bookings[0].custId = c0; f?.(c, c.bookings[0]); return konaiMae(c, 'k1', { today: b.date, now, ...o }); };
   const hoka = (o) => (c, x) => c.bookings.push({ ...x, id: 'k9', ...o }), e = b.start + b.len;
@@ -270,5 +300,5 @@ t('何時まで延ばせるか（定め＝docs/nobasu.md）', () => {
   for (const d of [{ date: '0202-03-17' }, { date: '1999-03-17' }, { date: '2100-03-17' }, { date: '' }, { date: '2027-03-16' }, { start: null }, { len: null }, { staffId: null }, { menuId: 'nai' }]) e(h([], { d }), '空');
   e(kata, 23); // 上の、空でない形の数
 });
-if (n < 27) process.exitCode = 1;
-console.log(`予約の決まり ${n}/27`);
+if (n < 29) process.exitCode = 1;
+console.log(`予約の決まり ${n}/29`);
