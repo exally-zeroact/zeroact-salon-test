@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { konaiMae, motoOf, apply, busy, workOf, num, raku, kaneji, norm, rowOf, addDays, dow, md, isDate, resiOf } from '../js/ops.js';
+import { habaOf, konaiMae, motoOf, apply, busy, workOf, num, raku, kaneji, norm, rowOf, addDays, dow, md, isDate, resiOf } from '../js/ops.js';
 import { sample } from '../js/sample.js';
 let n = 0; const t = (name, f) => { try { f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.message); process.exitCode = 1; } };
 const base = () => ({ v: 1, shop: { name: 'x', open: 600, close: 1200, closedDow: [2], waitDouble: true }, staff: [{ id: 'a', name: '青木', start: 600, end: 1200, offDow: [] }, { id: 'b', name: '佐伯', start: 600, end: 1200, offDow: [1] }],
@@ -189,5 +189,26 @@ t('来なかった を決める前に見せる事（定め＝docs/konai-2.md）'
   for (const f of [yasumi, hazusu, hoka({ start: b.start }), (c, x) => { nashi(c, x); hazusu(c); }]) assert.equal(k(f).modosu, 'dame');
   assert.equal(k(nashi).modosu, 'sugu'); assert.notEqual(k((c) => { c.customers.find((x) => x.id === c0).del = true; }).modosu, 'ato'); assert.equal(k((c, x) => { x.status = 'kita'; }).modosu, 'ato');
 });
-if (n < 23) process.exitCode = 1;
-console.log(`予約の決まり ${n}/24`);
+t('表と窓の時刻の幅＝店の時間・いつもの勤務・その日の勤務・表に出る予約を含む一番狭い幅（30分に広げる）', () => {
+  const D = '2027-03-20', D2 = '2027-03-21', ten = () => ({ shop: { open: 600, close: 1200, closedDow: [] }, shifts: {}, bookings: [], staff: [{ id: 'a', start: 600, end: 1200, offDow: [] }, { id: 'b', start: 630, end: 1140, offDow: [] }] });
+  const bk = (start, len, x) => ({ id: 'k' + start, date: D, status: 'yoyaku', staffId: 'a', start, len, ...x });
+  const h = (f, ds = [D], sids = ['a', 'b'], moto) => { const c = ten(); f(c); return habaOf(c, ds, sids, moto).join('-'); }, yo = (...a) => (c) => { c.bookings = [bk(...a)]; };
+  assert.equal(h(() => {}), '600-1200');
+  assert.equal(h((c) => { c.staff[1].end = 1290; }), '600-1290'); assert.equal(h((c) => { c.staff[1].start = 540; }), '540-1200');
+  assert.equal(h((c) => { c.shop.open = 570; c.shop.close = 1260; }), '570-1260'); assert.equal(h((c) => { c.staff[1].end = 1290; c.shifts[D + '|b'] = { off: true }; }), '600-1290'); // 休みの日も、いつもの勤務は数える
+  assert.equal(h((c) => { c.staff.push({ id: 'x', del: true, start: 480, end: 1320, offDow: [] }); c.shifts[D + '|x'] = { s: 420, e: 1380 }; }), '600-1200'); // 外した人
+  assert.equal(h(yo(480, 60)), '480-1200'); assert.equal(h(yo(1260, 60)), '600-1320');
+  assert.equal(h(yo(1170, 45)), '600-1230'); assert.equal(h(yo(1200, 50)), '600-1260'); assert.equal(h(yo(1230, 55)), '600-1290'); assert.equal(h(yo(1260, 15)), '600-1290'); // 半端な終わりは切り上げ
+  assert.equal(h(yo(1140, 60)), '600-1200'); assert.equal(h(yo(575, 30)), '570-1200'); // 30分ちょうどは広げない・初めは切り下げ
+  for (const x of [{ status: 'torikeshi' }, { status: 'konai' }, { date: D2 }, { staffId: 'x' }]) assert.equal(h(yo(480, 60, x)), '600-1200', JSON.stringify(x));
+  assert.equal(h(yo(480, 60, { status: 'kita' })), '480-1200'); assert.equal(h(yo(480, 60, { kind: 'block' })), '480-1200');
+  assert.equal(h(yo(480, 60), [D], ['b']), '600-1200'); assert.equal(h(yo(480, 60), [D], []), '600-1200'); // 週の表で見せていない人・新しい予約の初めの時刻
+  const nobi = (c) => { c.shifts[D + '|b'] = { s: 480, e: 1320 }; };
+  assert.equal(h(nobi), '480-1320'); assert.equal(h(nobi, [D2]), '600-1200'); assert.equal(h(nobi, [D2, D]), '480-1320'); assert.equal(h(nobi, [D], []), '480-1320');
+  assert.equal(h((c) => { c.shifts[D + '|b'] = { off: true }; c.shifts[D + '|a'] = { off: true }; }), '600-1200'); assert.equal(h((c) => { c.shop.closedDow = [dow(D)]; c.bookings = [bk(480, 60)]; }), '480-1200');
+  assert.equal(h((c) => { c.shifts[D + '|b'] = { s: '480', e: 1320 }; }), '600-1320'); assert.equal(h((c) => { c.shifts[D + '|b'] = { s: 480 }; c.staff[0].start = null; }), '480-1200'); // 読めない値だけ数えない
+  assert.equal(h((c) => { nobi(c); c.bookings = [bk(480, 60)]; }, ['']), '600-1200'); assert.equal(h(() => {}, [D], ['a'], { start: 510, len: 20 }), '510-1200'); assert.equal(h(() => {}, [D], ['a'], { start: 1230, len: 45 }), '600-1290');
+  assert.equal(h(yo(0, 30)), '0-1200'); assert.equal(h(yo(1410, 60)), '600-1440'); assert.equal(h(yo(-10, 30)), '0-1200');
+});
+if (n < 24) process.exitCode = 1;
+console.log(`予約の決まり ${n}/25`);

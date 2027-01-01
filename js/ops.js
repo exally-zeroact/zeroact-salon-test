@@ -45,6 +45,16 @@ export function workOf(st, date, staffId) {
   if (st.shop.closedDow.includes(dow(date)) || p.offDow.includes(dow(date))) return null;
   return { s: p.start, e: p.end };
 }
+// 予約の表と窓の、時刻の幅 [初め, 終わり]（30分のマスに広げる。定め＝docs/heiten-haba.md）
+// ds＝出す日。sids＝予約も入れる時の、表に列の在る人（入れない時は空）。moto＝窓で開いている、保存してある予約
+export function habaOf(st, ds, sids = [], moto = null) {
+  const l = [[st.shop.open, st.shop.close]], hi = ds.filter(isDate);
+  for (const p of st.staff) if (!p.del) { l.push([p.start, p.end]); for (const d of hi) { const w = workOf(st, d, p.id); if (w) l.push([w.s, w.e]); } }
+  if (sids.length) for (const b of st.bookings) if (hi.includes(b.date) && LIVE.includes(b.status) && sids.includes(b.staffId)) l.push([b.start, b.start + b.len]);
+  if (moto) l.push([moto.start, moto.start + moto.len]);
+  const t = (i) => l.map((x) => x[i]).filter(Number.isInteger);
+  return [Math.max(0, Math.floor(Math.min(...t(0)) / STEP) * STEP), Math.min(1440, Math.ceil(Math.max(...t(1)) / STEP) * STEP)];
+}
 // 手がふさがっている時間。待ち時間に別の予約を入れてよい店では、待ちを抜く
 export function busy(st, b) {
   const s = b.start, e = b.start + b.len;
