@@ -185,6 +185,12 @@ const deruTsuki = (s, p) => {
   const owari = new Map(); // 締め日と月ごとに、最後の期間の終わりを1回だけ数える
   return (d, k) => { const m = d.slice(0, 7), kime = k === 'point' ? p.kime : s.matome ? s.card : s[k], g = kime + '|' + m; if (!owari.has(g)) owari.set(g, nyukinKikan(kime, m).at(-1)[1]); return owari.get(g) >= d ? m : addDays(tsukiZ(m), 1).slice(0, 7); };
 };
+// その月に終わるポイントの期間の、全部の日で「後で入金がある」か（定め＝docs/uriage-h3b1.md の3）。1日でも違う・設定が無い・読めない＝偽
+export function pointZenbu(st, tsuki) {
+  const p = pointYomu(st); if (!p?.kime) return false;
+  const k = nyukinKikan(p.kime, tsuki), kara = k[0][0], made = k.at(-1)[1];
+  return pointHi(p, kara) && !p.ato.some(([d, v]) => !v && d > kara && d <= made);
+}
 // ポイントの入金の設定を保存する（定め＝docs/uriage-h3a2.md・遅らせる時は uriage-h3a3.md）。a＝{ ato, kara, kime, mita, mitometa, today }。通れば { ok, hajime }＝kara の日に効いている行の日（無ければ null）
 const onaji = (p, v) => !!v && typeof v === 'object' && JSON.stringify([p.kime, p.ato]) === JSON.stringify([v.kime, v.ato]);
 const nenIru = (today, l) => l.some((d) => d.slice(0, 4) !== today.slice(0, 4)); // 1つの文の中に今日と違う年が在れば、全部に年を付ける

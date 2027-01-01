@@ -159,6 +159,30 @@ t('v2b-1〜4 上の手数料：まだの行だけの月は「まだ」。済み�
   const ue = (s) => miru(s).ue; assert.deepEqual(ue(uru([['2027-03-20', 'card', 5000]])), ['¥5,000', 'まだ', '¥0', '¥5,000']);
   assert.equal(ue(e27())[1], '−¥23,661'); assert.equal(ue(iremita(uru([['2027-03-02', 'card', 700]]), 'n1', 'card', 1, 15, 700))[1], '¥0'); assert.equal(ue(base())[1], '¥0');
 });
+t('ポイント（定め＝docs/uriage-h3b1.md）：行は同じ形、売上が無い字は期間の全部の日が「後で入金」の月だけ', () => {
+  const P = (st, kime, ...ato) => ({ ...structuredClone(st), pointNyukin: { kime, ato } }), J = '2027-01-01', G = '2027-05-10', s = uru([['2027-03-10', 'point', 700], ['2027-03-11', 'card', 900]]);
+  assert.deepEqual(miru(P(s, '1', [J, true])).gyo, ['カード | 3月1日〜15日 | ¥900 | まだ | まだ | まだ | 全入金入金を打つ', 'ポイント | 3月1日〜31日 | ¥700 | まだ | まだ | まだ | 全入金入金を打つ']);
+  const SHIN = 'この月に終わる期間に、カードとQRとポイントの売上はありません。', ji = (st, m = '2027-04') => { const h = miru(st, m, G).html.replace(/<[^>]*>/g, ''); assert.notEqual(h.includes(NASHI), h.includes(SHIN)); return h.includes(SHIN); };
+  const ten = uru([['2027-04-10', 'point', 700]]), nai = base();
+  assert.ok(!ji(P(ten, '1', ['2027-04-15', true]))); assert.ok(!ji(P(ten, '1', [J, true], ['2027-04-05', false])));
+  const c = P(nai, '1', ['2027-04-01', true]); assert.deepEqual(['2027-02', '2027-03', '2027-04', '2027-05'].map((m) => ji(c, m)), [false, false, true, true]);
+  for (const [ato, v] of [[[[J, true], ['2027-04-30', false]], false], [[[J, true], ['2027-05-01', false]], true], [[['2027-04-02', true]], false], [[[J, true], ['2027-04-10', false], ['2027-04-11', true]], false], [[[J, true], ['2027-02-01', false], ['2027-04-01', true]], true]]) assert.equal(ji(P(nai, '1', ...ato)), v, JSON.stringify(ato));
+  // 日曜締めの4月＝3/29〜4/25
+  assert.deepEqual(['2027-03-29', '2027-03-30'].map((d) => ji(P(nai, 'w0', [d, true]))), [true, false]); assert.ok(ji(P(nai, 'w0', [J, true], ['2027-04-26', false])));
+  for (const st of [nai, P(nai, '1')]) assert.equal(miru(st, '2027-04', G).html, miru(nai, '2027-04', G).html); assert.ok(!ji(nai));
+  // 月に2つの期間（15日・月末）＝後の期間の中で戻しても、全部の日ではない
+  assert.deepEqual(['2027-04-20', '2027-05-01'].map((d) => ji(P(nai, '2', [J, true], [d, false]))), [false, true]);
+});
+t('入金を打つ時の支払いの釦（定め＝docs/uriage-h3b1.md の2）：ポイントは、設定が1度でも在る店か、記録か今の支払いがポイントの時だけ', () => {
+  const M3 = ['カード', 'QR決済', 'カード・QR決済'], M4 = [...M3, 'ポイント'], J = '2027-01-01';
+  const sg = (pointNyukin, moto = 'card', ima = 'card') => {
+    const d = { kata: ima, kara: '2027-03-01', made: '2027-03-31', uri: '¥700', yen: '', date: KYOU }, m = { kata: moto, kara: d.kara, made: d.made, mita: 700 }, st = { ...base(), ...(pointNyukin === undefined ? {} : { pointNyukin }) };
+    let deta; const P = { k: 'nyuuchi', d, m, hiraki: true, mitome: [] }; makeNyugamen({ S: () => st, P: () => P, today: () => KYOU, esc: String, yen: String, btn: () => '', sg: (l) => { deta = l.map(([, na]) => na); return ''; }, fl: (l, h) => h, inp: () => '', kane: () => '', ashi: (h) => h, top: () => '', R: () => ({}), kaneji: String }).kado(); return deta;
+  };
+  assert.deepEqual(sg(undefined), M3); assert.deepEqual(sg({ kime: '1', ato: [] }), M3); assert.deepEqual(sg({ kime: 'x', ato: [] }), M3); // 読めない設定でも止まらない
+  assert.deepEqual(sg({ kime: '1', ato: [[J, true]] }), M4); assert.deepEqual(sg({ kime: '1', ato: [[J, true], ['2027-02-01', false]] }), M4); // お店のポイントに戻した後も、前の分を打てる
+  assert.deepEqual(sg(undefined, 'point', 'card'), M4); assert.deepEqual(sg(undefined, 'card', 'point'), M4);
+});
 t('6 月の送りの端と、月の字の読み方', () => {
   assert.deepEqual(miru(base(), '2027-04').btn, ['‹→2027-03', '2027年4月×', '›×']); assert.deepEqual(miru(base(), '2000-01').btn, ['‹×', '2000年1月→2027-04', '›→2000-02']);
   for (const v of [undefined, '', '2027', '2027-03-05', '2027-05', '2027-13', '1999-12', '<b>']) assert.equal(nyukinTsuki(v, KYOU), '2027-04', String(v)); assert.equal(nyukinTsuki('2027-03', KYOU), '2027-03');
