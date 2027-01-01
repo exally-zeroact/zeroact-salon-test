@@ -1,5 +1,5 @@
 // お客さまの来店を数える・並べる。予約の来店と、予約なしの会計（定め＝docs/regi-2a4.md・regi-2a4b.md）。読むだけ
-import { isDate, hm, md } from './ops.js';
+import { isDate, hm, md, addDays } from './ops.js';
 import { nokoruGaku } from './regi.js';
 
 const fun = (v) => (Number.isInteger(v) && v >= 0 && v < 1440 ? v : -1); // 時刻だけ読めない物は、その日の一番早い物
@@ -19,6 +19,15 @@ export function raiten(st, today) {
   for (const b of st.bookings) if (b.kind !== 'block' && b.status === 'kita') kita(b.custId, { date: b.date, time: fun(b.start), staffId: b.staffId });
   for (const s of st.sales) if (s && !yoyakuNo(ids, s)) kita(s.custId, { date: s.date, time: fun(s.time), staffName: typeof s.staffName === 'string' ? s.staffName : '' });
   return (custId) => { const o = m.get(custId); return { kai: o?.hi.size ?? 0, hajime: o ? [...o.hi].sort()[0] : null, mae: o?.mae ?? null }; };
+}
+
+// 会計の来店が、前回からどれだけ空いたか。「3週間」の字。前回が無い・分からない時は ''（定め＝docs/zenkai.md）
+export function zenkaiKara(st, s) {
+  const b = s.bookingId && st.bookings.find((v) => v.id === s.bookingId), d = b ? b.date : s.date;
+  if (!s.custId || !isDate(d)) return '';
+  const z = raiten(st, addDays(d, -1))(s.custId).mae?.date; if (!z) return '';
+  const hi = Math.round((Date.parse(d) - Date.parse(z)) / 864e5), t = (v) => v.slice(0, 4) * 12 + +v.slice(5, 7), m = t(d) - t(z) - (d.slice(8) < z.slice(8) ? 1 : 0), y = Math.floor(m / 12);
+  return hi < 14 ? `${hi}日` : m < 3 ? `${Math.round(hi / 7)}週間` : `${y ? y + '年' : ''}${m % 12 ? (m % 12) + 'ヶ月' : ''}`;
 }
 
 // (お客さまの id, 日) → その日の来店が何回目か。来た日と、今日から先の「まだ」の予約の日を数える（定め＝docs/nankaime.md）。分からなければ null

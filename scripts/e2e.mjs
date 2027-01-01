@@ -1829,6 +1829,11 @@ try {
     const hako = async (n) => { const o = await p.evaluate(look); is(N + n + '・はみ出し', !o.length, o.join(' ／ ')); if (shots) await p.screenshot({ path: `${shots}/owarinao-${w}-${n}.png` }); };
     await p.goto('about:blank'); await p.goto(url + '#reji/z/' + s.id); await p.locator('.rz').waitFor(); const b = p.locator('.rz .top button');
     ko('頭の釦', await b.allTextContents(), ['会計を直す', '次の会計へ']); ko('釦は同じ段・高さ36', await b.evaluateAll((l) => { const r = l.map((e) => e.getBoundingClientRect()); return [r[0].top === r[1].top, ...r.map((v) => Math.round(v.height))]; }), [true, 36, 36]); await hako('終わり');
+    { // 前回から（定め＝docs/zenkai.md）
+      const oku = async (d) => { await p.evaluate(([d, c, id]) => { const k = 'salon-touch-1', s = JSON.parse(localStorage.getItem(k)); s.bookings = s.bookings.filter((v) => v.custId !== c); s.sales = s.sales.filter((v) => v.custId !== c || v.id === id || v.id === 'zen0'); const m = s.sales.find((v) => v.id === id); m.date = '2027-03-10'; m.bookingId = null; s.sales = s.sales.filter((v) => v.id !== 'zen0'); if (d) s.sales.unshift({ ...m, id: 'zen0', date: d }); localStorage.setItem(k, JSON.stringify(s)); }, [d, s.custId, s.id]); await p.reload(); await p.locator('.rz').waitFor(); return p.locator('.rzt p').allTextContents(); };
+      ko('前回の字', await oku('2027-02-17'), ['前回から3週間で来店されています。']); await hako('前回'); ko('初めての人には出さない', await oku(''), []);
+      await p.evaluate((v) => localStorage.setItem('salon-touch-1', v), JSON.stringify(s0)); await p.reload(); await p.locator('.rz').waitFor();
+    }
     await b.nth(0).click(); await pn.waitFor(); ko('その会計の窓が開く', [(await pn.locator('.knh b').textContent()).trim(), await hash()], [s.custName + ' 様', '#reji/n/' + s.date]); ko('開くだけで何も変わらない', await st(p), s0); await hako('窓');
     await ma(); await pn.locator('.x').click(); await pn.waitFor({ state: 'detached' }); await modoru(p); ko('閉じるとその日の一覧・その会計の行が見える', [await hash(), await p.evaluate((id) => { const r = document.querySelector(`#kn-hi [data-kid="${id}"]`).getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }, s.id)], ['#reji/n/' + s.date, true]);
     await p.goBack(); await p.locator('.rz').waitFor(); ko('戻ると終わった画面', await hash(), '#reji/z/' + s.id);

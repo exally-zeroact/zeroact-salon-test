@@ -1,6 +1,6 @@
 // 来店の数え方に、手で書いた期待値を当てる（定め＝docs/regi-2a4.md・regi-2a4b.md）
 import assert from 'node:assert/strict';
-import { raiten, kiroku, nankaime, hiJi, sugiJi, konaiKazu } from '../js/raiten.js';
+import { raiten, zenkaiKara, kiroku, nankaime, hiJi, sugiJi, konaiKazu } from '../js/raiten.js';
 import { okSale } from '../js/regi.js';
 let n = 0, all = 0; const t = (name, f) => { all++; try { f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const D0 = '2027-03-16', D = '2027-03-17', D2 = '2027-03-18'; // D＝今日
@@ -8,6 +8,16 @@ const bk = (o) => ({ id: 'k1', kind: 'cust', date: D, start: 840, staffId: 'a', 
 const sl = (o) => ({ id: 's1', type: 'uri', bookingId: null, custId: 'c1', date: D, time: 900, staffId: 'b', staffName: '佐伯', total: 3300, ...o });
 const mi = (bookings, sales, c = 'c1') => { const r = raiten({ bookings, sales }, D)(c); return [r.kai, r.mae?.date ?? null, r.mae ? r.mae.staffId ?? r.mae.staffName : null]; };
 
+t('前回からどれだけ空いたか', () => {
+  const z = (d, o = {}) => zenkaiKara({ bookings: [], sales: [sl({ id: 'z', date: d }), sl()] }, sl(o));
+  for (const [d, w] of [['2027-03-16', '1日'], ['2027-03-04', '13日'], ['2027-03-03', '2週間'], ['2027-02-28', '2週間'], ['2027-02-24', '3週間'], ['2027-02-20', '4週間'], ['2026-12-18', '13週間'], ['2026-12-17', '3ヶ月'], ['2026-04-17', '11ヶ月'], ['2026-03-17', '1年'], ['2026-01-10', '1年2ヶ月']]) assert.equal(z(d), w, d);
+  for (const d of [D, D2, '', 'x']) assert.equal(z(d), '', d); // 同じ日・後の日・読めない日は前回にしない
+  assert.equal(z('2027-02-24', { custId: null }), ''); assert.equal(z('2027-02-24', { custId: 'c2' }), ''); assert.equal(z('2027-02-24', { date: '' }), '');
+  const Z = (bookings, sales, s) => zenkaiKara({ bookings, sales }, s);
+  assert.equal(Z([bk({ id: 'k0', date: '2027-02-24' }), bk({ id: 'k9', date: '2027-03-10', status: 'yoyaku' })], [], sl()), '3週間'); // まだの予約は来店でない
+  assert.equal(Z([bk({ id: 'k0', date: '2027-02-24' }), bk()], [], sl({ bookingId: 'k1', date: D2 })), '3週間'); // 翌日に会計しても、来店の日から数える
+  assert.equal(Z([bk({ id: 'k0', date: '2027-02-10' }), bk({ id: 'k2', date: '2027-02-24' })], [], sl()), '3週間'); // 一番新しい来店から
+});
 t('何も無い人は0回', () => assert.deepEqual(mi([], []), [0, null, null]));
 t('予約なしの会計だけ＝1回・その日・担当', () => assert.deepEqual(mi([], [sl()]), [1, D, '佐伯']));
 t('同じ日に来店の予約と別の会計＝1回・遅い方が前', () => { assert.deepEqual(mi([bk()], [sl()]), [1, D, '佐伯']); assert.deepEqual(mi([bk()], [sl({ time: 700 })]), [1, D, 'a']); });
@@ -84,4 +94,4 @@ t('前回＝今日と先を入れない・予約なしの会計は入れる', ()
   const z = (b, s = []) => raiten({ bookings: b, sales: s }, D0)('c1').mae?.date ?? null;
   assert.equal(z([bk(), bk({ date: D2 })], [sl()]), null); assert.equal(z([bk({ date: '2027-02-17' }), bk()]), '2027-02-17'); assert.equal(z([bk({ date: '2027-02-17' })], [sl({ date: '2027-03-01' })]), '2027-03-01'); assert.equal(hiJi('2027-02-17', D), '2月17日（水）'); assert.equal(hiJi('2026-02-17', D), '2026年2月17日（火）');
 });
-console.log(`${n === all && all === 43 ? '✓' : '✗'} raiten ${n}/${all}`); if (all !== 43) process.exitCode = 1;
+console.log(`${n === all && all === 44 ? '✓' : '✗'} raiten ${n}/${all}`); if (all !== 44) process.exitCode = 1;
