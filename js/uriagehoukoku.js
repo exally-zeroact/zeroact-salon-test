@@ -1,7 +1,8 @@
-// 売上報告書の数を出す（絵12 v4）。書かない・st を変えない。定め＝docs/uriage-h1a.md（売上・内訳・受け取り・消費税・日ごと）・docs/uriage-h1b.md（レジの現金の動き）・docs/uriage-h1b2.md（使ったお金・締めていない日）・docs/uriage-h1b3.md（内訳と現金の表の違い）
+// 売上報告書の数を出す（絵12 v4）。書かない・st を変えない。定め＝docs/uriage-h1a.md（売上・内訳・受け取り・消費税・日ごと）・docs/uriage-h1b.md（レジの現金の動き）・docs/uriage-h1b2.md（使ったお金・締めていない日）・docs/uriage-h1b3.md（内訳と現金の表の違い）・docs/uriage-h1c.md（カード・QRの入金）
 import { isDate, addDays } from './ops.js';
 import { tsukiMatome, henkinWari, henkinModori, henkinOf, okSale } from './regi.js';
 import { shimeYomu, shimeKazu, tsukaiYomu, SHURUI, shuruiOf } from './shime.js';
+import { nyukinHyou, nyukinSettei, nyukinZure } from './nyukin.js';
 const ng = (naze) => ({ ok: false, naze });
 const KATA = ['genkin', 'card', 'qr', 'point'], wa = (l, k = 'yen') => l.reduce((n, g) => n + g[k], 0);
 // 入口の断り。期間はいつも1日〜末日で数え、紙に出す終わりの日 owari だけ今日で止める
@@ -133,4 +134,26 @@ export function genkinChigai(st, tsuki, today) {
     chigai[na] = l;
   }
   return { ok: true, chigai };
+}
+// カード・QRの入金（この月に終わる期間の分）。数は入金の画面と同じ nyukinHyou から取り、払い方ごとにまとめるだけ
+// uri＝tesu＋haitta＋mada。tesu＝正が引かれた額。null＝済みが全部「通帳の額が未記入」で分からない。mikinyu＝未記入の [件, 円]
+function nyukinGyo(l) {
+  const sumi = l.filter((g) => g.id !== null), mi = sumi.filter((g) => g.zen), wakaru = sumi.filter((g) => !g.zen), mada = wa(l.filter((g) => g.id === null), 'uri');
+  return { uri: wa(sumi, 'uri') + mada, tesu: mi.length && !wakaru.length ? null : wa(wakaru, 'uri') - wa(wakaru), haitta: wa(sumi), mada, mikinyu: [mi.length, wa(mi)] };
+}
+export function nyukinKami(st, tsuki, today) {
+  const q = kikan(tsuki, today);
+  if (!q.ok) return q;
+  const h = nyukinHyou(st, tsuki, today), t = tsukiMatome(st, q.a, q.z);
+  if (!h.ok) return ng(h.msg);
+  if (!t.ok) return ng(t.msg);
+  if (!t.kata) return ng('受け取りの合計が、売上と合いません。');
+  const z = nyukinZure(st, tsuki);
+  if (!z.ok) return ng(z.msg);
+  const { ok, ...zure } = z, itsumo = nyukinSettei(st.shop).matome ? ['cardqr'] : ['card', 'qr']; // 0でも出す行
+  const gyo = ['card', 'qr', 'cardqr'].map((kata) => [kata, h.gyo.filter((g) => g.kata === kata)]).filter(([kata, l]) => l.length || itsumo.includes(kata)).map(([kata, l]) => ({ kata, ...nyukinGyo(l) })), kei = nyukinGyo(h.gyo);
+  // 門：画面の合計と同じか・受け取りのカード＋QRと、訳の行でちょうど繋がるか
+  if (kei.uri !== h.uri || kei.haitta !== h.haitta || kei.mada !== h.mada || ['uri', 'haitta', 'mada'].some((k) => wa(gyo, k) !== kei[k])) return ng('入金の合計が、入金の画面と合いません。');
+  if (t.kata.card.yen + t.kata.qr.yen !== kei.uri - zure.mae - zure.saki + zure.ato + zure.sumi + zure.henkin) return ng('受け取りのカード・QRと、入金の売上が合いません。');
+  return { ok, gyo, kei, zure };
 }

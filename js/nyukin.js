@@ -1,7 +1,7 @@
 // カード・QRの入金の記録と口（定め＝docs/gekkei-d1a.md・絵27）。通帳の1行＝記録1本。売上・日締め・紙・集計・会計の中身は変えない
 // 升＝（日・払い方）。まだ＝升の売上 − 生きた記録がその升から取った額。手数料＝uri − yen だけ
 import { addDays, dow, isDate, toDate } from './ops.js';
-import { henkinModori, henkinOf, kaku, okSale, tsukiMatome } from './regi.js';
+import { henkinModori, henkinOf, henkinWari, kaku, okSale, tsukiMatome } from './regi.js';
 
 const HARAI = { card: ['card'], qr: ['qr'], cardqr: ['card', 'qr'] }, NMAX = 99999999, HABA = 92; // 両端を入れて93日
 const ng = (msg, f) => ({ ok: false, msg, ...(f && { f }) });
@@ -163,6 +163,8 @@ function miseru(iki, nokori, { kata, kara, made }) {
 const utsuKikan = (mise, made, tsuki) => ({ kara: mise.kara, made: mise.made.slice(0, 7) === tsuki ? mise.made : made });
 // 手数料の引き算。両方が1〜99,999,999の整数の時だけ（負＝入った額の方が多い）。ほかは null
 export const nyukinTesu = (uri, yen) => (int(uri, 1, NMAX) && int(yen, 1, NMAX) ? uri - yen : null);
+// 升（日・払い方）が、今の設定でどの月の表に出るか＝その日が入る期間の終わりの月
+const deruTsuki = (s) => (d, k) => { const m = d.slice(0, 7); return nyukinKikan(s.matome ? s.card : s[k], m).at(-1)[1] >= d ? m : addDays(tsukiZ(m), 1).slice(0, 7); };
 // 入金の表（定め＝docs/gekkei-d1b2a.md）。読むだけ。済み＝終わりの日がその月の生きた記録、まだ＝今の設定の期間ごとの升のまだの和
 export function nyukinHyou(st, tsuki, today) {
   if (typeof tsuki !== 'string' || !/^\d{4}-\d\d$/.test(tsuki) || !isDate(tsuki + '-01') || !isDate(today)) return ng(TOKEI);
@@ -171,7 +173,7 @@ export function nyukinHyou(st, tsuki, today) {
   const u = nyukinUri(st); if (!u.ok) return u;
   const iki = l.filter(ikiru), masu = madaMap(u.uri, iki);
   // 済みの行の、合わない分（負の升）が出ている月（定め＝docs/gekkei-d2b2.md）
-  const deru = (d, k) => { const m = d.slice(0, 7); return nyukinKikan(s.matome ? s.card : s[k], m).at(-1)[1] >= d ? m : addDays(tsukiZ(m), 1).slice(0, 7); };
+  const deru = deruTsuki(s);
   const doko = (wake) => [...new Set(wake.filter(([d, k]) => masu.get(kagi(d, k)) < 0).map(([d, k]) => deru(d, k)))].sort();
   const sumi = iki.filter((r) => r.made.slice(0, 7) === tsuki).map(({ id, kata, kara, made, uri, yen, date, wake, zen }) => ({ id, kata, kara, made, uri, tesu: zen ? null : uri - yen, yen, date, zen: !!zen, ichibu: false, uteru: false, tochuu: false, naze: [], aite: [], doko: doko(wake), utsu: null }));
   const mada = (s.matome ? [['cardqr', s.card]] : [['card', s.card], ['qr', s.qr]]).flatMap(([kata, kime]) => nyukinKikan(kime, tsuki).flatMap(([kara, made]) => {
@@ -189,4 +191,21 @@ export function nyukinHyou(st, tsuki, today) {
   for (const r of iki) for (const [d, , yen] of r.wake) okuri(d, r.made.slice(0, 7), yen);
   const t = tsukiMatome(st, tsuki + '-01', tsukiZ(tsuki));
   return { ok: true, uri, tesu, haitta, mikinyu: [mi.length, wa(mi.map((r) => r.yen))], mada: nokori, chigau: !t.ok || !t.kata || t.kata.card.yen + t.kata.qr.yen !== uri, gyo, ato: [...ato].filter((v) => v[1] >= 1).sort() };
+}
+// 受け取りのカード＋QR（日付で数える）と、入金の表の売上（期間の終わりの月で数える）が違う訳の実額（定め＝docs/uriage-h1c.md の7）。割り算も引き算の残りも使わない
+// mae・saki＝前の月まで・次の月からの日の売上で、この表に入る分／ato・sumi＝この月の日の売上で、次の月から・前の月までの表に出る分／henkin＝返金を引く日の違い（受け取りは hi、入金は返した日）
+export function nyukinZure(st, tsuki) {
+  const l = nyukinYomu(st), s = nyukinSettei(st.shop), u = nyukinUri(st);
+  if (l === null || s === null) return ng(YOMENAI);
+  if (!u.ok) return u;
+  const iki = l.filter(ikiru), deru = deruTsuki(s), z = { mae: 0, saki: 0, ato: 0, sumi: 0, henkin: 0 }, kono = (d) => d.slice(0, 7) === tsuki;
+  const oku = (d, m, yen) => { if (m === tsuki) { if (!kono(d)) z[d < tsuki ? 'mae' : 'saki'] += yen; } else if (kono(d)) z[m > tsuki ? 'ato' : 'sumi'] += yen; };
+  for (const [g, yen] of madaMap(u.uri, iki)) { const [d, k] = hodoku(g); oku(d, deru(d, k), yen); }
+  for (const r of iki) for (const [d, , yen] of r.wake) oku(d, r.made.slice(0, 7), yen);
+  const chigau = (kata, tasuHi, hikuHi, yen) => { if (HARAI.cardqr.includes(kata)) z.henkin += (kono(tasuHi) ? yen : 0) - (kono(hikuHi) ? yen : 0); };
+  for (const v of st.sales) {
+    for (const { h, yen, hi } of henkinWari(v)) chigau(h.kata, h.date, hi, yen);
+    for (const { h, yen } of henkinModori(v)) chigau(h.kata, h.date, h.torikeshi.date, yen); // お金が戻った返金は、受け取りには無い
+  }
+  return { ok: true, ...z };
 }

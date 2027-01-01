@@ -2,16 +2,17 @@
 import assert from 'node:assert/strict';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
-import { uriageKami, genkinKami, genkinChigai } from '../js/uriagehoukoku.js';
-import { ransu } from './uriage-ransu.mjs';
+import { uriageKami, genkinKami, genkinChigai, nyukinKami } from '../js/uriagehoukoku.js';
+import { ransu, cnt } from './uriage-ransu.mjs';
 const KUMI = 300, WAKE = 4; // 300の店を4つに分けて同時に数える（店の種は分け方で変わらない）
 function kazoeru(hajime) {
-  const mita = { hyou: 0, sa: 0, tsugi: 0, mise: 0 }, shu = {};
+  const mita = { hyou: 0, sa: 0, tsugi: 0, mise: 0 }, shu = {}, zure = {};
   for (let i = hajime; i < KUMI; i += WAKE) {
     mita.mise++;
     const { st, today } = ransu(1000 + i * 7919); let mae = null;
     for (const m of ['2027-02', '2027-03', '2027-04', '2027-05'].filter((v) => v <= today.slice(0, 7))) {
       const u = uriageKami(st, m, today); assert.ok(u.ok, `${i} ${m} ${u.naze}`);
+      const y = nyukinKami(st, m, today); assert.ok(y.ok, `${i} ${m} ${y.naze}`); assert.ok(y.gyo.every((g) => g.tesu === null || g.uri === g.tesu + g.haitta + g.mada)); for (const [k, v] of Object.entries(y.zure)) if (v) zure[k] = (zure[k] ?? 0) + 1;
       const r = genkinKami(st, m, today); assert.ok(r.ok, `${i} ${m} ${r.naze}`);
       const g = r.genkin; if (!g) continue;
       mita.hyou++; if (g.sa !== null) mita.sa++;
@@ -21,19 +22,21 @@ function kazoeru(hajime) {
       mae = sn.asu; if (g.nokotta !== null) assert.equal(g.nokotta, sn.asu);
     }
   }
-  return { mita, shu };
+  return { mita, shu, zure, cnt };
 }
 if (!isMainThread) parentPort.postMessage(kazoeru(workerData));
 else {
-  const mita = {}, shu = {}, tasu = (o, v) => { for (const [k, y] of Object.entries(v)) o[k] = (o[k] ?? 0) + y; };
+  const mita = {}, shu = {}, zure = {}, kuchi = {}, tasu = (o, v) => { for (const [k, y] of Object.entries(v)) o[k] = (o[k] ?? 0) + y; };
   try {
     const l = await Promise.all(Array.from({ length: WAKE }, (_, i) => new Promise((ok, dame) => { const w = new Worker(fileURLToPath(import.meta.url), { workerData: i }); let r = null; w.on('message', (v) => { r = v; }); w.on('error', dame); w.on('exit', () => (r ? ok(r) : dame(new Error('数えずに終わった：' + i)))); })));
-    for (const r of l) { tasu(mita, r.mita); tasu(shu, r.shu); }
+    for (const r of l) { tasu(mita, r.mita); tasu(shu, r.shu); tasu(zure, r.zure); tasu(kuchi, r.cnt); }
     assert.equal(mita.mise, KUMI);
     // 種類が全部出ている（出ていない種類は確かめた事にならない）
     for (const k of ['ato', 'mada', 'maeshime', 'kazoemae', 'mae', 'saki', 'modori']) assert.ok(shu['uri' + k] >= 10, '売上の' + k + 'が少ない：' + JSON.stringify(shu));
     for (const k of ['ato', 'mada', 'kazoemae', 'mae']) assert.ok(shu['tsukau' + k] >= 10, '使ったの' + k + 'が少ない：' + JSON.stringify(shu));
+    for (const k of ['mae', 'ato', 'henkin']) assert.ok(zure[k] >= 10, '入金の' + k + 'が少ない：' + JSON.stringify(zure)); // saki・sumi は手計算の試験に在る
+    for (const k of ['wakete', 'naosu', 'henkin', 'yame-ima', 'tsu', 'shime', 'shimeYame', 'utsusu', 'nyu']) assert.ok(kuchi[k] >= 100, '店の口 ' + k + ' が少ない：' + JSON.stringify(kuchi));
     assert.ok(mita.hyou > 300 && mita.sa > 100 && mita.tsugi > 100, JSON.stringify(mita));
-    console.log('売上報告書の乱数 ' + KUMI + '組 ' + JSON.stringify(mita));
+    console.log('売上報告書の乱数 ' + KUMI + '組 ' + JSON.stringify({ ...mita, shu, zure, kuchi }));
   } catch (e) { console.log('✗ 乱数\n' + e.stack); process.exitCode = 1; }
 }
