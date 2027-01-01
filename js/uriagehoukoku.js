@@ -77,9 +77,9 @@ export function genkinKami(st, tsuki, today) {
   const wakaru = ks.every((k) => k.sa !== null), ugo = ks.flatMap((k) => [k.gin, k.sumi ?? 0]);
   const ginIre = wakaru ? ugo.reduce((n, v) => n + Math.max(v, 0), 0) : null, ginTasu = wakaru ? ugo.reduce((n, v) => n + Math.max(-v, 0), 0) : null;
   const aru = wakaru ? moto + uri - tsukau + ire - dasu - ginIre + ginTasu : null;
-  const shimeta = sn.date === q.z || (today > q.z && !aita.hi.some((d) => d > sn.date && d <= q.z)), nokotta = shimeta ? sn.asu : null, sa = shimeta && wakaru ? nokotta - aru : null;
+  const nokotta = sn.asu, sa = wakaru ? nokotta - aru : null; // 最後の日締め（hi の日）までの額。月末を締めていない月も同じ（定め＝docs/uriage-h1b.md の6・7）
   if (sa !== null && sa !== tasu((k) => k.sa)) return ng('レジの現金の差額が、日締めと合いません。'); // 門：締めごとの差額の和と別の道で合わせる
-  return { ok: true, genkin: { moto, kazoeHajime: ks[0].kara, uri, tsukau, ire, dasu, ginIre, ginTasu, aru, shimeta, hi: sn.date, nokotta, sa } };
+  return { ok: true, genkin: { moto, kazoeHajime: ks[0].kara, uri, tsukau, ire, dasu, ginIre, ginTasu, aru, hi: sn.date, nokotta, sa } };
 }
 // 使ったお金の表。お金を使った日付で数える（取り消した行は数えない）。締めが読めなくても出す
 export function tsukattaKami(st, tsuki, today) {

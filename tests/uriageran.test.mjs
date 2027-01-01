@@ -19,7 +19,7 @@ function kazoeru(hajime) {
       const c = genkinChigai(st, m, today); assert.ok(c.ok, `${i} ${m} ${c.naze}`); for (const [w, l] of Object.entries(c.chigai)) for (const v of l) shu[w + v.shu] = (shu[w + v.shu] ?? 0) + 1;
       const sn = st.shime.filter((x) => !x.torikeshi && x.date.startsWith(m)).at(-1);
       if (mae !== null) { mita.tsugi++; assert.equal(g.moto, mae); assert.equal(g.kazoeHajime, null); }
-      mae = sn.asu; if (g.nokotta !== null) assert.equal(g.nokotta, sn.asu);
+      mae = sn.asu; assert.deepEqual([g.nokotta, g.hi], [sn.asu, sn.date]); if (g.sa !== null) assert.equal(g.moto + g.uri - g.tsukau + g.ire - g.dasu - g.ginIre + g.ginTasu + g.sa, sn.asu);
     }
   }
   return { mita, shu, zure, cnt };

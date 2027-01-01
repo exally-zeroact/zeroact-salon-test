@@ -123,7 +123,7 @@ const KARI = { moto: 10000, kara: '2027-03-01' };
 
 t('現金：絵の月（50,000／684,800／21,244／635,156／78,400／78,100／−300）と次の月の月初め', () => {
   const q = eMonth(); assert.deepEqual(gaku(q), [50000, 684800, 21244, 0, 0, 635156, 0, 78400, 78100, -300]);
-  const g = gen(q); assert.deepEqual([g.kazoeHajime, g.shimeta, g.hi], ['2027-03-01', true, '2027-03-31']);
+  const g = gen(q); assert.deepEqual([g.kazoeHajime, g.hi], ['2027-03-01', '2027-03-31']);
   q.uru('2027-04-02', 1000); q.shime('2027-04-02', 79100, 79100); // 6/10 から見た4月＝4/2 の後に開いていた日が無い
   assert.deepEqual(gaku(q, '2027-04'), [78100, 1000, 0, 0, 0, 0, 0, 79100, 79100, 0]); assert.equal(gen(q, '2027-04').kazoeHajime, null);
 });
@@ -149,12 +149,12 @@ t('現金：締め直し（もう銀行へ2万・今度は300足す）は、入�
   assert.deepEqual(gaku(q), [10000, 30000, 0, 0, 0, 20000, 300, 20300, 20300, 0]);
   // もう動かした額を打っていない締め（分からない額は null・残った額は出す）
   q.st = structuredClone(q.st); q.st.shime.at(-1).sumi = null;
-  assert.deepEqual(gaku(q), [10000, 30000, 0, 0, 0, null, null, null, 20300, null]); assert.equal(gen(q).shimeta, true);
+  assert.deepEqual(gaku(q), [10000, 30000, 0, 0, 0, null, null, null, 20300, null]);
 });
 t('現金：末日の締めを取り消したまま＝締めが無いのと同じ。翌月の日付で締め直すと翌月の表へ', () => {
   const q = mise(); q.uru('2027-03-10', 1000); q.shime('2027-03-10', 11000, 11000, KARI); q.uru('2027-03-31', 2000); const id = q.shime('2027-03-31', 13000, 13000); q.yame('2027-04-01', id);
-  const naka = [10000, 1000, 0, 0, 0, 0, 0, 11000, null, null];
-  assert.deepEqual(gaku(q), naka); assert.deepEqual([gen(q).shimeta, gen(q).hi], [false, '2027-03-10']);
+  const naka = [10000, 1000, 0, 0, 0, 0, 0, 11000, 11000, 0];
+  assert.deepEqual(gaku(q), naka); assert.equal(gen(q).hi, '2027-03-10');
   q.shime('2027-04-02', 13000, 13000, { sumi: 0 }); assert.deepEqual(gaku(q), naka); assert.deepEqual(gaku(q, '2027-04').slice(0, 2), [11000, 2000]);
   const r = mise(); r.uru('2027-03-31', 2000); r.yame('2027-03-31', r.shime('2027-03-31', 12000, 12000, KARI)); assert.equal(gen(r), null);
 });
@@ -174,17 +174,6 @@ t('現金：数え始めが前の月・月の途中（数え始める前の現�
   const q = mise(); q.uru('2027-02-26', 500); q.shime('2027-03-02', 10500, 10500, { moto: 10000, kara: '2027-02-25' }); assert.deepEqual([gen(q).kazoeHajime, gen(q).uri], ['2027-02-25', 500]);
   const r = mise(); r.uru('2027-03-05', 300000); r.uru('2027-03-10', 800); r.shime('2027-03-31', 10800, 10800, { moto: 10000, kara: '2027-03-10' });
   assert.deepEqual(gaku(r), [10000, 800, 0, 0, 0, 0, 0, 10800, 10800, 0]); assert.equal(gen(r).kazoeHajime, '2027-03-10');
-});
-t('現金：月末を締めたか（定休と領収書は妨げない・カードの返金だけの日は妨げる・当月は末日の締めだけ）', () => {
-  const q = mise(), id = q.uru('2027-03-30', 2000, 'card'); q.shime('2027-03-30', 10000, 10000, KARI);
-  const s = (now) => gen(q, M, now).shimeta;
-  assert.deepEqual([s('2027-03-30'), s('2027-03-31'), s('2027-04-01')], [false, false, true]);
-  q.ire('2027-03-31', 'tsukau', 100); assert.equal(s('2027-04-01'), true);
-  q.uru('2027-04-01', 50); assert.equal(s('2027-04-02'), true); // 翌月の会計も妨げない
-  q.kaesu('2027-03-31', id, 300, 'card'); assert.equal(s('2027-04-01'), false); assert.deepEqual([gen(q).nokotta, gen(q).sa, gen(q).aru], [null, null, 10000]);
-  q.shime('2027-03-31', 9900, 9900); assert.equal(s('2027-03-31'), true);
-  const w = mise(), i = w.uru('2027-03-29', 900, 'card'); w.shime('2027-03-29', 10000, 10000, KARI); w.kaesu('2027-03-30', i, 300, 'card'); w.modoru('2027-04-02', i); assert.equal(gen(w).shimeta, false); // お金が戻った返金も、返した日は開いていた
-  const v = mise(), j = v.uru('2027-03-20', 900, 'card'); v.kaesu('2027-03-20', j, 300, 'card'); v.shime('2027-03-29', 10000, 10000, KARI); assert.equal(gen(v).shimeta, true); v.modoru('2027-03-31', j); assert.equal(gen(v).shimeta, false); // お金が戻った日も開いていた
 });
 t('現金：その月の締めが無い＝null。壊れた記録と入口は断る', () => {
   const q = mise(); assert.equal(gen(q), null); q.uru('2027-03-05', 1000); assert.equal(gen(q), null); q.shime('2027-04-01', 11000, 11000, KARI); assert.equal(gen(q), null);
@@ -236,6 +225,26 @@ t('締めていない日：壊れた会計・返金・締めと入口は断る',
 });
 // ── 内訳の現金と、現金の表の違い（H1b3）。[種類, 月, 額] ──
 const chi = (q, m = M, now = NOW) => { const mae = JSON.stringify(q.st), r = genkinChigai(q.st, m, now); assert.ok(r.ok, r.naze); assert.equal(JSON.stringify(q.st), mae); return r.chigai && [r.chigai.uri, r.chigai.tsukau].map((l) => l.map((g) => [g.shu, g.tsuki, g.yen])); };
+t('現金：月末を締め忘れた月も、最後の日締めまでの残った額と差額を出す。翌月の月初めと同じ', () => {
+  const q = mise(), A = '2027-04', Y = '2027-05'; q.uru('2027-03-15', 10000); q.shime('2027-03-15', 59700, 59700, { moto: 50000, kara: '2027-03-01' }); // あるはず 60,000・数えた額 59,700
+  assert.deepEqual([gaku(q, M, '2027-03-15'), gen(q, M, '2027-03-15').hi], [[50000, 10000, 0, 0, 0, 0, 0, 60000, 59700, -300], '2027-03-15']); // 月の途中の紙
+  q.uru('2027-03-17', 10300); q.shime('2027-03-17', 70000, 50000); // 銀行へ 20,000・差額 0
+  const san = [50000, 20300, 0, 0, 0, 20000, 0, 50300, 50000, -300], mita = () => [gaku(q), gen(q).hi];
+  assert.deepEqual(mita(), [san, '2027-03-17']);
+  q.uru('2027-03-31', 5000); assert.deepEqual(mita(), [san, '2027-03-17']); assert.deepEqual(chi(q)[0], [['mada', null, 5000]]); // 締めていない分は混ぜない
+  const mae = structuredClone(q.st);
+  q.shime('2027-04-01', 55000, 55000); assert.deepEqual(mita(), [san, '2027-03-17']); assert.deepEqual(chi(q)[0], [['ato', A, 5000]]);
+  assert.deepEqual([gaku(q, A), gen(q, A).kazoeHajime], [[50000, 5000, 0, 0, 0, 0, 0, 55000, 55000, 0], null]);
+  // 4月に入ってから 3/31 の日付で締めた＝3月の残った額と4月の月初めが一緒に変わる
+  q.st = mae; q.shime('2027-03-31', 54900, 54900, { today: '2027-04-01' }); assert.deepEqual(mita(), [[50000, 25300, 0, 0, 0, 20000, 0, 55300, 54900, -400], '2027-03-31']); assert.deepEqual(chi(q)[0], []);
+  q.shime('2027-04-02', 54900, 54900); assert.equal(gen(q, A).moto, 54900);
+  // 締めが0回の月・2か月続けて0回＝その月は出さず、次の月初めは前の最後の日締めの残った額
+  for (const [uru, tsugi] of [['2027-04-30', Y], ['2027-05-31', '2027-06']]) {
+    const w = mise(); w.uru('2027-03-17', 300); w.shime('2027-03-17', 10200, 10200, KARI); w.uru(uru, 700); w.shime(tsugi + '-02', 10900, 10900);
+    assert.deepEqual(gaku(w), [10000, 300, 0, 0, 0, 0, 0, 10300, 10200, -100]); assert.equal(gen(w, A), null); if (tsugi !== Y) assert.equal(gen(w, Y), null);
+    assert.deepEqual(gaku(w, tsugi), [10200, 700, 0, 0, 0, 0, 0, 10900, 10900, 0]);
+  }
+});
 const K1 = { moto: 10000, kara: '2027-03-01' };
 t('違い：絵の月は行なし・締めの無い月は null', () => { const q = eMonth(); assert.deepEqual(chi(q), [[], []]); assert.equal(chi(q, '2027-04'), null); });
 t('違い：3/31 を締めた後の現金1,000と領収書200＝締める前は「まだ」、4月に締めたら3月は ato・4月は mae', () => {
