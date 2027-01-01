@@ -146,6 +146,7 @@ export function nyukinKami(st, tsuki, today) {
   if (!q.ok) return q;
   const h = nyukinHyou(st, tsuki, today), t = tsukiMatome(st, q.a, q.z);
   if (!h.ok) return ng(h.msg);
+  if (st.pointNyukin !== undefined) return ng('ポイントの入金がある店の報告書は、まだ出せません。'); // 表に出す件（H3c）で外す。下の門だけでは、ポイントの行の和が0の月を通す
   if (!t.ok) return ng(t.msg);
   if (!t.kata) return ng('受け取りの合計が、売上と合いません。');
   const z = nyukinZure(st, tsuki);
