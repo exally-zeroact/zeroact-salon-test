@@ -264,18 +264,30 @@ export function nyukinHyou(st, tsuki, today) {
 }
 // 受け取りのカード＋QR（日付で数える）と、入金の表の売上（期間の終わりの月で数える）が違う訳の実額（定め＝docs/uriage-h1c.md の7）。割り算も引き算の残りも使わない
 // mae・saki＝前の月まで・次の月からの日の売上で、この表に入る分／ato・sumi＝この月の日の売上で、次の月から・前の月までの表に出る分／henkin＝返金を引く日の違い（受け取りは hi、入金は返した日）
-export function nyukinZure(st, tsuki) {
+export function nyukinZure(st, tsuki) { const r = zureNaka(st, tsuki); return r.ok ? { ok: true, ...r.z } : r; }
+// z＝全部の払い方・pz＝そのうちポイントの分（紙にポイントの名を出すかを決めるだけ）
+function zureNaka(st, tsuki) {
   const l = nyukinYomu(st), s = nyukinSettei(st.shop), u = nyukinUri(st), p = pointYomu(st);
   if (l === null || s === null) return ng(YOMENAI);
   if (!u.ok) return u;
-  const iki = l.filter(ikiru), deru = deruTsuki(s, p), z = { mae: 0, saki: 0, ato: 0, sumi: 0, henkin: 0 }, kono = (d) => d.slice(0, 7) === tsuki;
-  const oku = (d, m, yen) => { if (m === tsuki) { if (!kono(d)) z[d < tsuki ? 'mae' : 'saki'] += yen; } else if (kono(d)) z[m > tsuki ? 'ato' : 'sumi'] += yen; };
-  for (const [g, yen] of madaMap(u.uri, iki)) { const [d, k] = hodoku(g); oku(d, deru(d, k), yen); }
-  for (const r of iki) for (const [d, , yen] of r.wake) oku(d, r.made.slice(0, 7), yen);
-  const chigau = (v, kata, tasuHi, hikuHi, yen) => { if (kazoeru(p, v).includes(kata)) z.henkin += (kono(tasuHi) ? yen : 0) - (kono(hikuHi) ? yen : 0); };
+  const iki = l.filter(ikiru), deru = deruTsuki(s, p), z = { mae: 0, saki: 0, ato: 0, sumi: 0, henkin: 0 }, pz = { ...z }, kono = (d) => d.slice(0, 7) === tsuki;
+  const tasuZ = (na, k, yen) => { z[na] += yen; if (k === 'point') pz[na] += yen; };
+  const oku = (d, k, m, yen) => { if (m === tsuki) { if (!kono(d)) tasuZ(d < tsuki ? 'mae' : 'saki', k, yen); } else if (kono(d)) tasuZ(m > tsuki ? 'ato' : 'sumi', k, yen); };
+  for (const [g, yen] of madaMap(u.uri, iki)) { const [d, k] = hodoku(g); oku(d, k, deru(d, k), yen); }
+  for (const r of iki) for (const [d, k, yen] of r.wake) oku(d, k, r.made.slice(0, 7), yen);
+  const chigau = (v, kata, tasuHi, hikuHi, yen) => { if (kazoeru(p, v).includes(kata)) tasuZ('henkin', kata, (kono(tasuHi) ? yen : 0) - (kono(hikuHi) ? yen : 0)); };
   for (const v of st.sales) {
     for (const { h, yen, hi } of henkinWari(v)) chigau(v, h.kata, h.date, hi, yen);
     for (const { h, yen } of henkinModori(v)) chigau(v, h.kata, h.date, h.torikeshi.date, yen); // お金が戻った返金は、受け取りには無い
   }
-  return { ok: true, ...z };
+  return { ok: true, z, pz };
+}
+// 売上報告書の受け取りのポイントを、会計の日の設定で2つに分ける（定め＝docs/uriage-h3c.md）。設定を読めない＝null
+// ari＝紙に「後で入金がある」ポイントの行を出す月か・zenbu＝その月の全部の日が真か。入金の記録や締め日を読めない時は、設定と受け取りだけで決める
+export function pointTsuki(st, tsuki, today) {
+  const p = pointYomu(st); if (!p) return null;
+  const a = tsuki + '-01', z = tsukiZ(tsuki), wake = (v) => tsukiMatome({ ...st, sales: st.sales.filter((s) => pointHi(p, s.date) === v) }, a, z).kata.point;
+  const ato = wake(true), mise = wake(false), hajime = pointHi(p, a), naka = p.ato.filter(([d]) => d > a && d <= z);
+  const gyoAru = () => { const h = nyukinHyou(st, tsuki, today); return h.ok && h.gyo.some((g) => g.kata === 'point'); }, zureAru = () => { const r = zureNaka(st, tsuki); return r.ok && Object.values(r.pz).some((v) => v !== 0); };
+  return { ato, mise, zenbu: hajime && !naka.length, ari: hajime || naka.some((v) => v[1]) || ato.count !== 0 || ato.yen !== 0 || gyoAru() || zureAru() };
 }

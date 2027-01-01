@@ -98,8 +98,7 @@ t('締め日がカードと違う・まとめての店・全入金・月また�
   utsu(r, KYOU, 'point', '2027-03-28', '2027-04-03', 700); assert.deepEqual(Z(r.st, '2027-04'), { mae: 700, saki: 0, ato: 0, sumi: 0, henkin: 0 });
 });
 
-  const DENAI = 'ポイントの入金がある店の報告書は、まだ出せません。';
-t('報告書は断る・和が0の月', () => {
+t('行の和が0の月', () => {
   for (const [hi, chigau, henkin] of [['kaeshita', false, 0], ['moto', true, 1000]]) {
     const q = mise(hi); settei(q, false, '1'); const a = q.uru('2027-02-28', 1000, 'point'), b = q.uru('2027-03-02', 1000, 'point'); q.uru('2027-03-29', 1000, 'point');
     q.kaesu('2027-03-03', b, 1000, 'point'); q.kaesu('2027-03-04', a, 1000, 'point');
@@ -107,7 +106,7 @@ t('報告書は断る・和が0の月', () => {
     point(q, 'w6', ['2027-01-01', true]); const h = H(q.st, '2027-03');
     assert.deepEqual([pg(h), h.uri, h.chigau], [[['2027-02-28', '2027-03-06', 0]], 0, chigau]);
     assert.deepEqual(Z(q.st, '2027-03'), { mae: 1000, saki: 0, ato: 1000, sumi: 0, henkin });
-    for (const st of [q.st, { ...q.st, pointNyukin: { kime: '1', ato: [] } }]) { const r = nyukinKami(st, '2027-03', KYOU); assert.deepEqual([r.ok, r.naze], [false, DENAI]); }
+    const r = nyukinKami(q.st, '2027-03', KYOU); assert.deepEqual([r.ok, r.gyo.map((g) => [g.kata, g.uri])], [true, [['card', 0], ['qr', 0], ['point', 0]]]); // 紙の字は uriagepointkami.test.mjs
   }
 });
 
