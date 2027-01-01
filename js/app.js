@@ -31,6 +31,8 @@ const sugi = (b) => b.date < today || (b.date === today && b.start + b.len <= no
 // 灰色＝会計済み。時間が過ぎただけの予約は色を残す（会計を忘れた予約が灰色に紛れないように）。施術中＝ホームの「今いるお客さま」と同じ人
 const sumi = (b) => b.kind !== 'block' && paid(S, b.id), chu = (b) => b.kind !== 'block' && b.date === today && b.status === 'kita' && !sumi(b);
 const yasuJi = (d) => (S.shop.closedDow.includes(dow(d)) ? '定休日' : '休み');
+// 予約の表の見出しに付ける字（定め＝docs/heiten-yasumi.md）。出勤の日は何も足さない
+const yasuHd = (d, sid) => (workOf(S, d, sid) ? '' : ` <small>${yasuJi(d)}</small>`);
 const closed = (d) => staff().every((s) => !workOf(S, d, s.id));
 const I = { shukei: '<path d="M6 11v8M12 5v14M18 14v5"/>', home: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>', cal: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>', kar: '<circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/>', reji: '<rect x="5" y="4" width="14" height="16" rx="2"/><path d="M8 8h8M8 12h2M12 12h4M8 16h2M12 16h4"/>', set: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>' };
 
@@ -99,17 +101,18 @@ function column(d, sid, a, z, me) {
   for (const b of l) { if (b.start >= gEnd) flush(); let i = ends.findIndex((e) => e <= b.start); if (i < 0) i = ends.length; ends[i] = b.start + b.len; lane.set(b, { i, n: 1 }); grp.push(b); gEnd = Math.max(gEnd, b.start + b.len); }
   flush();
   let h = '';
-  if (!w) h += `<div class="off">${yasuJi(d)}</div>`;
+  if (!w) h += '<div class="off"></div>';
   else h += times(a, z - STEP).map((m) => `<button type="button" class="cell" data-a="new" data-d="${d}" data-s="${sid}" data-t="${m}" aria-label="${md(d)} ${hm(m)} ${esc(stName(sid))} に予約を入れる"></button>`).join('') + (w.s > a ? `<div class="out" style="top:0;height:${y(w.s)}"></div>` : '') + (w.e < z ? `<div class="out" style="top:${y(w.e)};bottom:0"></div>` : '');
   // 今の線は予約より先に置く＝予約の下を通す（名前の上に重なると取り消し線に見える）
   if (d === today && now > a && now < z) h += `<div class="now" style="top:${y(now)}"></div>`;
   h += l.map((b) => { const { i, n } = lane.get(b), wt = b.kind !== 'block' && b.waitLen ? `<i class="wt" style="top:calc(var(--px)*${b.waitAt / STEP});height:calc(var(--px)*${Math.min(b.waitLen, b.len - b.waitAt) / STEP})">待ち</i>` : '';
     return `<button type="button" class="ev ${sumi(b) ? 'done' : b.src} ${P?.d?.id === b.id ? 'pick' : ''}" data-a="open" data-id="${b.id}" style="top:${y(b.start)};height:calc(var(--px)*${b.len / STEP} - 1px);left:calc(${100 * i / n}% + 3px);width:calc(${100 / n}% - 6px)">${wt}<b>${b.kind === 'block' ? '' : `<i class="mk">${MK[b.src] ?? ''}</i>${b.shimei ? '<i class="mk pc">指</i>' : ''}`}${who(b)}${sumi(b) ? '<small>済</small>' : chu(b) ? '<small class="chu">施術中</small>' : ''}</b><span>${b.kind === 'block' ? `${hm(b.start)}〜${hm(b.start + b.len)}` : esc(b.menuName)}</span>${b.len > 60 && !(wt && b.waitAt < 60) ? `<span>${hm(b.start)}〜${hm(b.start + b.len)}</span>` : ''}</button>`; }).join('');
-  return `<div class="col ${me ? 'me' : ''}">${h}</div>`;
+  // 休みの列は中に高さを作る物が無い＝残った予約が見えなくなるので、幅の分の高さをここで決める
+  return `<div class="col ${me ? 'me' : ''}"${w ? '' : ` style="min-height:${y(z)}"`}>${h}</div>`;
 }
 const legend = '<div class="leg"><span><i class="mk">L</i>LINE</span><span><i class="mk">H</i>ホットペッパー</span><span><i class="mk">電</i>電話</span><span><i class="mk">店</i>店頭</span><span class="pc">指＝指名</span><span>薄い所＝薬を置いて待つ時間</span><span>灰色＝会計済み</span></div>';
 // me＝スマホの幅で見せる1人（列は全員ぶん描き、css で絞る＝端末を回しても崩れない）
-const grid = (cols, heads, cls = '', me = null) => { const [a, z] = range(), g = `grid-template-columns:var(--tw) repeat(${cols.length},minmax(0,1fr))`; return `<div class="cal ${cls} ${me ? 'hitori' : ''}" style="--tw:${cls ? '58px' : 'clamp(38px,5vw,58px)'}"><div class="hd" style="${g}"><span></span>${heads.join('')}</div><div class="tg" style="${g}"><div class="tms">${times(a, z).map((m) => `<i style="top:calc(var(--px)*${(m - a) / STEP})">${hm(m)}</i>`).join('')}${now > a && now < z && cols.some(([d]) => d === today) ? `<span class="nw" style="top:calc(var(--px)*${(now - a) / STEP})"></span>` : ''}</div>${cols.map(([d, s]) => column(d, s, a, z, s === me)).join('')}</div></div>`; };
+const grid = (cols, heads, cls = '', me = null) => { const [a, z] = range(), g = `grid-template-columns:var(--tw) repeat(${cols.length},minmax(0,1fr))`; return `<div class="cal ${cls} ${me ? 'hitori' : ''}${me && cols.some(([d, s]) => s === me && !workOf(S, d, s)) ? ' yasu' : ''}" style="--tw:${cls ? '58px' : 'clamp(38px,5vw,58px)'}"><div class="hd" style="${g}"><span></span>${heads.join('')}</div><div class="tg" style="${g}"><div class="tms">${times(a, z).map((m) => `<i style="top:calc(var(--px)*${(m - a) / STEP})">${hm(m)}</i>`).join('')}${now > a && now < z && cols.some(([d]) => d === today) ? `<span class="nw" style="top:calc(var(--px)*${(now - a) / STEP})"></span>` : ''}</div>${cols.map(([d, s]) => column(d, s, a, z, s === me)).join('')}</div></div>`; };
 V.cal = () => {
   const d = R.d, m = R.m, n = { day: 1, week: 7 }[m];
   const mv = (k) => (m === 'month' ? addDays(addDays(d.slice(0, 7) + '-15', k * 30).slice(0, 7) + '-01', 0) : addDays(d, k * n));
@@ -117,9 +120,9 @@ V.cal = () => {
   const yj = `<span class="yj">${btn('‹', 'cal', { d: mv(-1) })}${btn('今日', 'cal', { d: today })}${btn('›', 'cal', { d: mv(1) })}</span>`;
   const sid = staff().some((s) => s.id === ui.st) ? ui.st : staff()[0].id, stSeg = seg(staff().map((s) => [s.id, s.name]), sid, 'who');
   const h = top_(t + yj, (m === 'week' ? stSeg : '') + seg([['day', '1日'], ['week', '1週間'], ['month', '1ヶ月']], m, 'mode') + addB());
-  if (m === 'day') return h + (staff().length > 1 ? `<div class="erabu">${stSeg}</div>` : '') + legend + grid(staff().map((s) => [d, s.id]), staff().map((s) => `<span>${esc(s.name)} <small>${guests(d).filter((b) => b.staffId === s.id).length}件</small></span>`), '', sid);
+  if (m === 'day') return h + (staff().length > 1 ? `<div class="erabu">${stSeg}</div>` : '') + legend + grid(staff().map((s) => [d, s.id]), staff().map((s) => `<span${s.id === sid ? ' class="me"' : ''}>${esc(s.name)} <small>${guests(d).filter((b) => b.staffId === s.id).length}件</small>${yasuHd(d, s.id)}</span>`), '', sid);
   if (m === 'week') { const ds = Array.from({ length: 7 }, (_, i) => addDays(mon, i));
-    return h + legend + grid(ds.map((x) => [x, sid]), ds.map((x) => `<button type="button" class="${x === today ? 'today' : ''}" data-a="goday" data-d="${x}">${+x.slice(8)} <small>${W[dow(x)]}</small></button>`), 'pc') + `<div class="stack ph0">${ds.map((x) => { const l = day(x).filter((b) => b.staffId === sid); return `<section class="card"><h3>${md(x)}<small>${workOf(S, x, sid) ? l.length + '件' : '休み'}</small></h3>${l.map((b) => `<button type="button" class="row" data-a="open" data-id="${b.id}"><b>${hm(b.start)}</b><div class="g"><b>${who(b)}</b><p>${esc(b.menuName ?? '')}</p></div>${tag(b)}</button>`).join('')}</section>`; }).join('')}</div>`; }
+    return h + legend + grid(ds.map((x) => [x, sid]), ds.map((x) => `<button type="button" class="${x === today ? 'today' : ''}" data-a="goday" data-d="${x}">${+x.slice(8)} <small>${W[dow(x)]}</small>${yasuHd(x, sid)}</button>`), 'pc') + `<div class="stack ph0">${ds.map((x) => { const l = day(x).filter((b) => b.staffId === sid); return `<section class="card"><h3>${md(x)}<small>${workOf(S, x, sid) ? l.length + '件' : '休み'}</small></h3>${l.map((b) => `<button type="button" class="row" data-a="open" data-id="${b.id}"><b>${hm(b.start)}</b><div class="g"><b>${who(b)}</b><p>${esc(b.menuName ?? '')}</p></div>${tag(b)}</button>`).join('')}</section>`; }).join('')}</div>`; }
   return h + '<div class="leg pc"><span>灰色＝会計済み</span></div>' + month(d, (x) => { const l = guests(x); return { a: 'goday', h: l.slice(0, 4).map((b) => `<span class="e ${sumi(b) ? 'done' : b.src}"><i class="mk">${MK[b.src] ?? ''}</i>${hm(b.start)} ${esc(nameOf(S, b))}</span>`).join('') + (l.length > 4 ? `<span class="e">ほか${l.length - 4}件</span>` : ''), n: closed(x) ? yasuJi(x) : l.length + '件', m: closed(x) ? '休' : '' }; });
 };
 function month(d, f) {
