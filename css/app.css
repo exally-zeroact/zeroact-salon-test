@@ -58,6 +58,8 @@ main{flex:1;min-width:0;padding:0 28px 40px}
 .mh,.mr{display:grid;grid-template-columns:minmax(0,1fr) 56px 128px 92px 52px 10px;gap:12px;align-items:center;padding:9px 22px;width:100%}.mr{border-top:1px solid var(--line)}.mr b{font-weight:500;font-size:16px}.mr .y{text-align:right}
 .ks{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.ks .b{flex:1;min-width:44px}
 .sb{position:relative}.sb svg{position:absolute;left:14px;top:12px;width:18px;height:18px;color:var(--sub);pointer-events:none}.sb .ip{padding:0 60px 0 42px;border-color:var(--edge)}.sb .ip:focus{border-color:var(--key)}.sb input::-webkit-search-cancel-button{-webkit-appearance:none;display:none}.sb button{position:absolute;right:0;top:0;height:42px;padding:0 14px;font-size:14px;color:var(--sub)}.sb input:placeholder-shown~button{display:none}
+/* 窓の中の探す欄：枠はほかの欄と同じ色。空の間は「消す」が無いので、その分も案内の字に使う（狭い画面で切れない） */
+.pn .sb .ip{border-color:var(--key)}.pn .sb .ip:placeholder-shown{padding-right:12px}@media(max-width:320px){.pn .sb .ip::placeholder{font-size:14px}}
 mark{background:var(--gr);color:var(--ink);border-radius:4px}.qn{margin:12px 2px 8px}
 .sp{display:none}
 /* レジ */
