@@ -205,7 +205,7 @@ ${btn(ask === 'yame' ? (nasi() ? '本当にやめる' : '本当にやめる（�
     const hen = henkinMise(s), henji = hen && !hen.gyo.length ? '' : hgyouS(s) + (hen ? l('差し引き', hen.nokori) : ''); // 返金が無ければ何も出さない
     const naose = dashinaoseru(s, misesha(o)), dbtn = !hen ? '' : (naose ? btn('今のお店の情報で出し直す', 'kdashi', { id: s.id }) : '') + (modoseru(s) ? (e.ok ? `<p>${nen(e.dashi)}に出し直しました。</p>` : '') + btn('会計した時の物に戻す', 'kmodosu', { id: s.id }) : '') + (hazuseru(s) ? btn('登録番号を外す', 'khazusu', { id: s.id }) : '');
     const suru = ry ? `<section class="card rzp"><h3>レシート・領収書</h3>${btn('領収書を印刷する', 'kinsatsu') + btn('レシートに戻す', 'kreshi')}${INSHI}</section>` : !e.ok ? dbtn && `<section class="card rzp"><h3>レシート・領収書</h3>${dbtn}</section>` : `<section class="card rzp"><h3>レシート・領収書</h3>${btn('レシートを印刷する', 'kinsatsu')}<p class="mut">${s.bookingId || s.custId ? 'あとからでも、予約やカルテから出せます。' : 'あとからでも、「会計を直す」から出せます。'}</p>${INSHI}${rbtn}${dbtn}</section>`;
-    return `<div class="rz">${top_('会計が終わりました', btn('次の会計へ', 'kmachi', {}, 'k'))}<section class="card rzk"><div class="rzn"><b>${s.custName ? esc(s.custName) + ' 様' : '名前なし'}</b><span class="mut">担当 ${esc(s.staffName)}・${md(s.date)} ${hm(s.time)}</span></div><div class="g2"><div><span>合計（税込）</span><b class="kei">${yen(s.total)}</b></div>${oto}</div>${uchi}${henji}</section>
+    return `<div class="rz">${top_('会計が終わりました', btn('会計を直す', 'knsugu', { id: s.id }) + btn('次の会計へ', 'kmachi', {}, 'k'))}<section class="card rzk"><div class="rzn"><b>${s.custName ? esc(s.custName) + ' 様' : '名前なし'}</b><span class="mut">担当 ${esc(s.staffName)}・${md(s.date)} ${hm(s.time)}</span></div><div class="g2"><div><span>合計（税込）</span><b class="kei">${yen(s.total)}</b></div>${oto}</div>${uchi}${henji}</section>
 ${suru}<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao && !ry ? '設定を直すと、次の会計から載ります。' : ''}</p>${nao && !ry ? btn('設定を開く', 'nav', { v: 'set/shop' }) : ''}</div>` : ''}${kami}</section>
 <section class="card rzt${suru ? '' : ' un'}"><h3>次の予約</h3>${btn('次の予約を入れる', 'new', s.custId && x.custs().some((c) => c.id === s.custId) ? { c: s.custId } : {})}</section></div>`;
   };
@@ -491,6 +491,7 @@ ${suru}<section class="rzr">${shirase ? `<div class="note"><p>${shirase}${nao &&
     knmotto: () => { atoMiru.n += 20; x.draw(!!x.P()); },
     knhairu: () => { x.go('reji/n'); x.tomeru(MACHI); }, // 同じ所に出る「レジへ戻る」を2打目で押さない
     knaku: (d) => { const r = madoHajime(x.S(), d.id); if (!r.ok) return x.toast(r.msg); naoAkeru(r); x.tomeru(MACHI); },
+    knsugu: (d) => { const r = madoHajime(x.S(), d.id); if (!r.ok) return x.toast(r.msg); x.go('reji/n/' + r.m.moto.date); document.querySelector(`#kn-hi [data-kid="${CSS.escape(d.id)}"]`)?.scrollIntoView({ block: 'center' }); naoAkeru(r); x.tomeru(MACHI); }, // 終わった画面から直に（定め＝docs/owari-naosu.md）
     knkosu: (d) => gyoKae(madoKosu(x.P().d, +d.i, +d.v), false),
     kntana: () => { x.P().tasu = true; gyoKae(x.P().d); },
     kntasu: (d) => gyoKae(madoTasu(x.S(), x.P().d, d.v)),

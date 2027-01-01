@@ -1824,6 +1824,17 @@ try {
     await hito('b'); ko('19時までの人', await han.allTextContents(), ['前半 10:00〜14:30', '後半 14:30〜19:00']); await hito('c'); ko('半分に切れない人には出さない', [await han.count(), await p.locator('.pn').getByText('半日', { exact: true }).count()], [0, 0]);
     await c.close();
   }
+  async function owariNaosu(w, h) { // 終わった画面から直す窓へ（定め＝docs/owari-naosu.md）
+    const [p, c] = await mk(w, h), N = `${w} 終わりから直す `, ko = (n, a, b) => is(N + n, eq(a, b), JSON.stringify(a)), ma = () => p.waitForTimeout(860), s0 = await st(p), s = s0.sales.find((v) => v.custName && v.lines?.length && !v.henkin && !v.naoshi), pn = p.locator('.pn'), hash = () => p.evaluate(() => location.hash);
+    const hako = async (n) => { const o = await p.evaluate(look); is(N + n + '・はみ出し', !o.length, o.join(' ／ ')); if (shots) await p.screenshot({ path: `${shots}/owarinao-${w}-${n}.png` }); };
+    await p.goto('about:blank'); await p.goto(url + '#reji/z/' + s.id); await p.locator('.rz').waitFor(); const b = p.locator('.rz .top button');
+    ko('頭の釦', await b.allTextContents(), ['会計を直す', '次の会計へ']); ko('釦は同じ段・高さ36', await b.evaluateAll((l) => { const r = l.map((e) => e.getBoundingClientRect()); return [r[0].top === r[1].top, ...r.map((v) => Math.round(v.height))]; }), [true, 36, 36]); await hako('終わり');
+    await b.nth(0).click(); await pn.waitFor(); ko('その会計の窓が開く', [(await pn.locator('.knh b').textContent()).trim(), await hash()], [s.custName + ' 様', '#reji/n/' + s.date]); ko('開くだけで何も変わらない', await st(p), s0); await hako('窓');
+    await ma(); await pn.locator('.x').click(); await pn.waitFor({ state: 'detached' }); await modoru(p); ko('閉じるとその日の一覧・その会計の行が見える', [await hash(), await p.evaluate((id) => { const r = document.querySelector(`#kn-hi [data-kid="${id}"]`).getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }, s.id)], ['#reji/n/' + s.date, true]);
+    await p.goBack(); await p.locator('.rz').waitFor(); ko('戻ると終わった画面', await hash(), '#reji/z/' + s.id);
+    await ma(); await b.nth(1).click(); await p.locator('.rz').waitFor({ state: 'detached' }); ko('次の会計へは今のまま', (await hash()).startsWith('#reji/z'), false);
+    await c.close();
+  }
   async function bkKari(w, h) { // 新しい予約の仮の枠と、入れた後の目印（定め＝docs/kariwaku.md）
     const [p, c] = await mk(w, h), N = `${w} 仮の枠 `, K = 'salon-touch-1', HI = '2027-03-20', SP = w <= 599, ko = (n, a, b) => is(N + n, eq(a, b), JSON.stringify(a));
     const oku = async (l = [], ido = 'day') => {
@@ -2696,6 +2707,7 @@ try {
     ...kumi('ugoki', ...habaE([[280, 653], [390, 844], [568, 320], [1366, 1000]], ugokiE), ...habaE(FU2, ugokiA), ...habaE(FU2, ugokiB)),
     ...kumi('kari', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1366, 1000]], bkKari)),
     ...kumi('soto', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1366, 1000]], bkSoto)),
+    ...kumi('owarinao', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1366, 1000]], owariNaosu)),
     ...kumi('han', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1366, 1000]], bkHan)),
     ...kumi('tan', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1366, 1000]], bkTan)),
     ...kumi('nobi', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1366, 1000]], bkNobi)),

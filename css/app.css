@@ -222,3 +222,4 @@ html.ren{scroll-padding-top:60px}@media(min-width:900px){html.ren nav{top:52px;h
 @media(min-width:360px) and (max-width:389px),(min-width:900px) and (max-width:1023px){.nku b{font-size:20px}}/* 22px の「¥108,999,999」は約148。この幅の1つ分は約141 */
 @media(max-width:359px){.nku{grid-template-columns:minmax(0,1fr)}}
 .row.tr{flex-wrap:wrap}.row.tr .g{flex:1 1 150px}.kbs{display:flex;flex-wrap:wrap;gap:10px}.row.tr>.kbs{margin-left:auto}.tan{flex:1 1 100%;min-width:0;display:grid;gap:10px}.tan .b{max-width:100%;overflow-wrap:anywhere}.tan p{margin:0}.tanm{display:grid;gap:10px;justify-items:start}.tanm .err{width:100%}
+/* 終わった画面の頭（docs/owari-naosu.md） */@media(max-width:599px){.rz .top h2{width:100%}.rz .top .b{flex:1}}
