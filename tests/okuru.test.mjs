@@ -1,6 +1,6 @@
 // 月次の紙の渡し方のうち、画面の要らない所（定め＝docs/gekkei-b3c.md）。押す・渡すは scripts/e2e.mjs
 import assert from 'node:assert/strict';
-import { namae as namaeShu, bun as bunShu, naiBun, kikai, kawatta, KAMI } from '../js/okuru.js';
+import { dasuNa, susumeru, namae as namaeShu, bun as bunShu, naiBun, kikai, kawatta, KAMI } from '../js/okuru.js';
 import { mise } from './uriage-mise.mjs';
 const namae = (...a) => namaeShu(...a, 'gekkei'), bun = (...a) => bunShu(...a, 'gekkei');
 let n = 0, all = 0; const t = (name, f) => { all++; try { f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
@@ -9,6 +9,15 @@ t('名前', () => {
   assert.equal(namae('サンプルサロン', '2027-02', '2027-03-17', true), '練習_20270228_サンプルサロン_月次集計.pdf');
   assert.equal(namae(' a/b:c\n*?"<>|d. ', '2027-03', '2027-03-31', false), '20270331_a_b_c_d_月次集計.pdf');
   for (const x of ['', '  ', '..', undefined, null]) assert.equal(namae(x, '2027-03', '2027-03-31', false), '20270331_月次集計.pdf');
+});
+t('直した名', () => {
+  const S = '20270317_サンプルサロン_月次集計', d = (x) => dasuNa(x, S);
+  assert.equal(susumeru('サンプルサロン', '2027-03', '2027-03-17', false, 'gekkei'), S); assert.equal(d(S), S + '.pdf'); assert.equal(d('3月の控え'), '3月の控え.pdf');
+  for (const x of ['', '   ', '..', '. .', undefined, null, '.pdf', ' .PDF ']) assert.equal(d(x), S + '.pdf', String(x));
+  assert.equal(d('a/b:c'), 'a_b_c.pdf'); assert.equal(d('x.PDF'), 'x.pdf'); assert.equal(d('x.pdf '), 'x.pdf'); assert.equal(d('x.pdf.pdf'), 'x.pdf.pdf'); assert.equal(d('x.xlsx'), 'x.xlsx.pdf'); assert.equal(d('見本pdf'), '見本pdf.pdf');
+  const mise = susumeru('店/', '2027-03', '2027-03-17', false, 'gekkei'); assert.equal(mise, '20270317_店_月次集計'); assert.equal(dasuNa(mise, mise), '20270317_店_月次集計.pdf');
+  assert.equal(d('あ'.repeat(200)), 'あ'.repeat(78) + '.pdf'); assert.equal(d('a'.repeat(236)), 'a'.repeat(236) + '.pdf'); assert.equal(d('a'.repeat(237)), 'a'.repeat(236) + '.pdf');
+  assert.equal(d('a'.repeat(233) + '😀'), 'a'.repeat(233) + '.pdf'); assert.equal(d('a'.repeat(232) + '😀'), 'a'.repeat(232) + '😀.pdf'); assert.equal(d('a'.repeat(234) + '. b'), 'a'.repeat(234) + '.pdf');
 });
 t('共有の字', () => { assert.equal(bun('サンプルサロン', '2027-03', false), '月次集計 2027年3月 サンプルサロン'); assert.equal(bun('', '2027-12', true), '【練習】月次集計 2027年12月'); });
 t('売上報告書の名と字', () => {

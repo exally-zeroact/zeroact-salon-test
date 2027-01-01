@@ -258,7 +258,7 @@ PN.jowari = () => ['開店の準備を終わる', '<p>この札はもう出ま�
 
 const kasu = { S: () => S, P: () => P, today: () => today, now: () => now, yoko: () => yoko(), esc, btn, seg, sg, fl, inp, kane, tag, top_, uid, yen, who, stName, menus, custs, resHtml, toast: (t, ms) => toast(t, undefined, ms), dirty: () => dirty(), go: (h, rep) => go(h, rep), open: (p) => open(p), shut: () => shut(), draw: (k) => draw(k), run: (o, a) => run(o, a), tomeru: (ms) => tomeru(ms), kamiA4: (h) => kami(h, true), yominaosu: () => { try { S = store.load(today, now); return true; } catch { broken(); return false; } }, tokei: () => { ({ today, now } = clock()); return today; }, kaeji: (t, v) => kaeji(t, v) };
 const reji = makeReji(kasu), hj = makeShime(kasu), ds = makeDashiire({ ...kasu, hiraku: () => hj.hiraku() }), ug = makeUgoki({ ...kasu, hiraku: () => hj.hiraku() });
-const kamiDasu = makeOkuru({ S: () => S, today: () => clock().today, renshu: RENSHU, ikiru: () => !kowareta && !hanare(), draw: () => { const y = scrollY; draw(true); scrollTo(0, y); }, hanashite: () => new Promise((r) => { hanashitara(r); }), esc, btn }); // 月次集計と売上報告書の紙を作って渡す（定め＝docs/gekkei-b3c.md）
+const kamiDasu = makeOkuru({ S: () => S, today: () => clock().today, renshu: RENSHU, ikiru: () => !kowareta && !hanare(), draw: () => { const y = scrollY; draw(true); scrollTo(0, y); }, hanashite: () => new Promise((r) => { hanashitara(r); }), henkan: () => new Promise((r) => { henkanGo(r); }), esc, btn }); // 月次集計と売上報告書の紙を作って渡す（定め＝docs/gekkei-b3c.md）
 const sk = makeShukei({ kami: kamiDasu, iri: (m) => (RENSHU ? '' : btn('カード・QRの入金', 'skiri', { m }, 'skiri')), S: () => S, today: () => today, esc, yen, btn, seg, top: top_, yasumi: closed, tsugi: (id) => !!nextOf({ id }) }); V.shukei = () => sk.view(R);
 const nk = makeNyugamen({ ...kasu, top: top_, R: () => R, kaneji, ashi: (h) => ashi(h) }); V.nyukin = () => nk.view(R);
 V.reji = () => (R.s ? hj.view(R.s) : reji.view(R)); Object.assign(PN, reji.PN, ds.PN, hj.PN, ug.PN);
@@ -283,6 +283,7 @@ const ashi = (x) => P.leave ? `<p class="note" role="alert">まだ保存して�
 let kowareta = false; // 読めない画面を出した。下ろさない＝出る道は頁の読み直しだけ（定め＝docs/yomenai-gamen.md）
 function draw(keep) {
   if (kowareta) return; // 時計・戻る・［元に戻す］が、古い数の画面に戻さない
+  const skna = !P && document.activeElement?.id === 'skna' && [document.activeElement.selectionStart, document.activeElement.selectionEnd]; // 紙の名前の欄に居たら、終わりに戻す
   kami(''); kamiDasu.mawari(R.v, R.m);
   ({ today, now } = clock()); if (R.v !== 'home') kakusu(); if (kona && !(R.v === 'kar' && R.id === kona.cust)) kona = null;
   const sc = keep && $('.pb')?.scrollTop, f = keep && document.activeElement?.id;
@@ -293,7 +294,13 @@ function draw(keep) {
   app.innerHTML = `${RENSHU ? `<div class="renb" ${P && !na ? 'inert' : ''}><p><b>練習中</b>　<span>本物には入りません</span></p>${btn('練習を終わる', 'rowari')}</div>` : ''}${SEN === 'prod' ? '' : '<div class="band">テスト版　名前は作り物・入れた物はこの端末の中だけ</div>'}<div id="shell"><nav aria-label="画面"><h1>${esc(S.shop.name)}</h1>${nav}</nav><main ${yo ? 'class="yoko"' : P && !na ? 'inert' : ''}>${V[R.v]()}${na ? pn : ''}</main></div>${na ? '' : pn}`;
   kami(reji.insatsu(R)); if (R.s) hj.egaita(); document.body.style.overflow = P && !na ? 'hidden' : '';
   if (na && !yo) { if (keep) { scrollTo(0, sy); if (f) document.getElementById(f)?.focus({ preventScroll: true }); } else nk.hirakeru(); } else if (P) { if (keep) { $('.pb').scrollTop = sc; if (f) document.getElementById(f)?.focus({ preventScroll: yo }); } else $('.pn .x').focus({ preventScroll: true }); }
+  henkanToku(); const e = skna && !P && document.getElementById('skna'); if (e) { e.focus({ preventScroll: true }); e.setSelectionRange(...skna); }
 }
+// 紙の名前の欄で、かなを変換している間は、後から来る描き直しを待たせる（定め＝docs/namae-ran.md 8）。描き直すと変換が切れる
+let henkan = false; const henkanMachi = [], henkanGo = (f) => { if (henkan && document.activeElement?.id === 'skna') henkanMachi.push(f); else f(); };
+const henkanToku = () => { henkan = false; if (henkanMachi.length) setTimeout(() => { for (const f of henkanMachi.splice(0)) f(); }, 0); }; // 描き直した後も解く。欄が消えると、変換の終わりの知らせが来ない事がある
+app.addEventListener('compositionstart', (e) => { if (e.target.id === 'skna') henkan = true; });
+app.addEventListener('compositionend', (e) => { if (e.target.id !== 'skna') return; kamiDasu.utsu(e.target.value); henkanToku(); });
 const toast = (t, undo, ms = undo ? 8000 : 2600) => { $('.toast')?.remove(); const e = document.createElement('div'); e.className = 'toast'; e.setAttribute('role', 'status'); e.innerHTML = `<span>${esc(t)}</span>${undo ? '<button type="button">元に戻す</button>' : ''}`; if (undo) e.querySelector('button').onclick = () => { e.remove(); undo(); }; document.body.append(e); setTimeout(() => e.remove(), ms); };
 
 /* 行き来（ブラウザの戻るで窓が閉じる・打ちかけは黙って捨てない） */
@@ -465,6 +472,7 @@ app.addEventListener('input', (e) => {
   if (t.id === 'q') { ui.q = t.value; $('#cl').innerHTML = custList(); return; }
   if (t.dataset.kg) return reji.input(t);
   if (t.dataset.hj) return e.isComposing ? hj.matsu(t) : hj.input(t); // 日締めの欄
+  if (t.id === 'skna') return kamiDasu.utsu(t.value);
   if (!P || !t.dataset.f) return;
   if (P.k === 'kshin') return reji.utta(t.dataset.f, t.value);
   const v = t.dataset.n ? +t.value : t.dataset.kane !== undefined ? raku(t.value) : t.value; if (P.d[t.dataset.f] === v) return;
@@ -474,9 +482,9 @@ app.addEventListener('input', (e) => {
 });
 app.addEventListener('change', (e) => { const t = e.target; if (P && t.tagName === 'SELECT') draw(true); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && P && !e.isComposing) A.close(); });
-store.onOther(() => { if (hanare()) return; try { S = store.load(today, now); } catch { return broken(); } if (kowareta) { app.replaceChildren(); return location.reload(); } if (P?.k === 'knao') reji.nao(); if (P?.k === 'nyuuchi') return nk.koushin(); if (!P && !reji.hoka() && !hj.kaeru()) draw(); else if (yoko() && P.k !== 'khen') ugokasazu(P.m.moto.id, () => reji.hidari(R.n)); });
+store.onOther(() => { if (hanare()) return; try { S = store.load(today, now); } catch { return broken(); } if (kowareta) { app.replaceChildren(); return location.reload(); } if (P?.k === 'knao') reji.nao(); if (P?.k === 'nyuuchi') return nk.koushin(); if (!P && !reji.hoka() && !hj.kaeru()) henkanGo(() => { if (!P && !reji.hoka() && !hj.kaeru()) draw(); }); else if (yoko() && P.k !== 'khen') ugokasazu(P.m.moto.id, () => reji.hidari(R.n)); });
 hiro.addEventListener('change', () => { if (!kaiId()) return; draw(true); document.querySelector('#kn-hi .ake')?.scrollIntoView({ block: 'nearest' }); });
-setInterval(() => hanashitara(() => { sugiKae(); if (!P && document.activeElement?.id !== 'q' && !reji.chu(R) && !hj.kaeru()) { const y = scrollY; draw(); scrollTo(0, y); } }), 60000);
+setInterval(() => hanashitara(() => { sugiKae(); if (!P && !['q', 'skna'].includes(document.activeElement?.id) && !reji.chu(R) && !hj.kaeru()) { const y = scrollY; draw(); scrollTo(0, y); } }), 60000);
 
 // 練習と本物は、同じタブで同時に使わせない。閉じられない全面の画面（定め＝docs/kaiten-c.md）。下書きは消さない・読まない
 function zenmen(k) {
