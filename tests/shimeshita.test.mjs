@@ -10,7 +10,7 @@ const D0 = '2027-03-13', D = '2027-03-14', D2 = '2027-03-15', D3 = '2027-03-16',
 const base = () => ({ v: 1, shop: { name: 'x', open: 600, close: 1200, closedDow: [], waitDouble: true }, staff: [{ id: 'a', name: '青木', start: 600, end: 1200, offDow: [] }], menus: [], customers: [], bookings: [], shifts: {}, sales: [], shime: [], tsukai: [] });
 const run = (s, op, a) => { const r = apply(s, op, a); assert.ok(r.ok, r.msg); return r.state; };
 const URI = (st, id, yen, today = D, kata = 'genkin') => run(st, 'finishSale', { id, bookingId: null, custId: null, staffId: 'a', lines: [{ src: 'fee', name: '指名料', price: yen, qty: 1, kbn: 'sejutsu', staffId: 'a' }], pays: { genkin: 0, card: 0, qr: 0, point: 0, [kata]: yen }, azukari: kata === 'genkin' ? yen : null, shown: yen, today, now: 900 });
-const TSU = (st, id, yen, today = D) => run(st, 'tsukaiIre', { id, kind: 'tsukau', date: today, na: '洗剤', mise: '', ritsu: 10, yen, today, now: 700 });
+const TSU = (st, id, yen, today = D) => run(st, 'tsukaiIre', { id, kind: 'tsukau', date: today, na: '洗剤', mise: '', shurui: 'kai', ritsu: 10, yen, today, now: 700 });
 const SM = (st, id, o) => { const u = { date: D, kara: null, moto: null, sumi: null, tan: { card: null, qr: null }, ...o }; return run(st, 'shimeru', { ...u, id, hitoId: 'a', hitoko: '', today: o.today ?? u.date, now: 1100, mita: shimeKazu(st, st.shime.length, u) }); };
 const YAME = (st, id, today = D2) => run(st, 'shimeYame', { id, hitoId: 'a', today, now: 600 });
 const F = (st, H, hi, today, ji, id = 'h1') => fureru(st, H, { id, hi, today }, ji);
@@ -151,7 +151,7 @@ t('渡す物：13個ちょうど。そのまま締まり、人・ひとこと・
   const H0 = F(s, null, D, D, {}); assert.equal(apply(s, 'shimeru', wataseru(H0, utsuKazu(s, H0, D, D), D, 1290)).f, 'moto');
 });
 t('出し入れを足しても、締める日と数え始めた日は動かない（定め＝docs/regi-4c2n.md）', () => {
-  const NAI = (d) => `${d}までの分は数えていません。入れる時は、数え始めた日を変えてください。`, IRE = (st, id, yen, date, today, now) => run(st, 'tsukaiIre', { id, kind: 'tsukau', date, na: '洗剤', mise: '', ritsu: 10, yen, today, now });
+  const NAI = (d) => `${d}までの分は数えていません。入れる時は、数え始めた日を変えてください。`, IRE = (st, id, yen, date, today, now) => run(st, 'tsukaiIre', { id, kind: 'tsukau', date, na: '洗剤', mise: '', shurui: 'kai', ritsu: 10, yen, today, now });
   // 番地 ban で開いた時の [締める日・数え始めた日・現金の売上・使った・あるはずの額・知らせ]
   const MI = (st, today, ban = null) => { const m = M(st, ban, null, today); assert.equal(m.nani, 'utsu'); const r = R(st, null, m.hi, today), k = shimeKazu(st, st.shime.length, { date: m.hi, kara: r.ran.kara, moto: r.ran.kara === null ? null : 50000, sumi: null, kazoe: null, asu: null }); assert.ok(k.ok, k.msg); return [m.hi, r.ran.kara, k.genkin.iri, k.genkin.tsu, k.aru, r.bun]; };
   const u = URI(base(), 'u1', 49500), U1 = [D, 49500, 1280, 98220, ''];
@@ -228,7 +228,7 @@ t('‹ › の行き先（docs/regi-4c3c.md 1〜10・手書き）', () => {
 });
 // 気づかせる札（定め＝docs/regi-4c4b.md・頭の数字は docs/regi-4c4b-shiken.md の番号）
 const FU = (st, hi, oboe = []) => { const k = shimeKazu(st, st.shime.length, { date: hi, kara: null, moto: null, sumi: null, kazoe: null, asu: null }); assert.ok(k.ok, k.msg); const mae = JSON.stringify([st, k]), f = fudaKazu(st, k, hi, new Set(oboe)); assert.equal(JSON.stringify([st, k]), mae); return f; };
-const IRE = (st, id, kind, yen, date, today = D2, na = '電球') => run(st, 'tsukaiIre', { id, kind, date, na, mise: '', ritsu: kind === 'tsukau' ? 10 : null, yen, today, now: 700 });
+const IRE = (st, id, kind, yen, date, today = D2, na = '電球') => run(st, 'tsukaiIre', { id, kind, date, na, mise: '', shurui: 'kai', ritsu: kind === 'tsukau' ? 10 : null, yen, today, now: 700 });
 const JI = (f) => f.fuda.map((v) => [v.atama, v.bun]);
 const YOYAKU = (yen, kata, custName = '') => { const s = structuredClone(URI(AS(), 'u9', yen, D2, kata)); Object.assign(s.sales.at(-1), { bookingId: 'b1', custName }); s.bookings.push({ id: 'b1', date: D }); return s; };
 t('札：出し入れ（1・4・5・6・11・13）', () => {
@@ -255,7 +255,7 @@ t('札：会計（2・12・14）と枚数（7）', () => {
   assert.deepEqual([JI(FU(q, N)), FU(q, N).fuda[0].d], [[['使った　電球　¥300（2026年12月31日）', '2026年12月31日の日締めで数えた時に、もうレジから出ていたお金ですか。']], '2026年12月31日']);
 });
 // 「お金の動き」の窓の写し（docs/regi-4c4c2.md・番号は docs/regi-4c4c-shiken.md）
-const TSU2 = (st, id, o) => run(st, 'tsukaiIre', { id, kind: 'tsukau', date: D, na: '洗剤', mise: '', ritsu: 10, yen: 1280, today: D2, now: 700, ...o }), URP = (st, id, pays, today) => { const yen = Object.values(pays).reduce((v, w) => v + w, 0); return run(st, 'finishSale', { id, bookingId: null, custId: null, staffId: 'a', lines: [{ src: 'fee', name: '指名料', price: yen, qty: 1, kbn: 'sejutsu', staffId: 'a' }], pays, azukari: pays.genkin || null, shown: yen, today, now: 860 }); }, GYO = (m) => m.l.map((g) => g.atama + '｜' + g.kane), SAKI = (m) => m.saki.map((v) => v.kai + v.d);
+const TSU2 = (st, id, o) => run(st, 'tsukaiIre', { id, kind: 'tsukau', date: D, na: '洗剤', mise: '', shurui: 'kai', ritsu: 10, yen: 1280, today: D2, now: 700, ...o }), URP = (st, id, pays, today) => { const yen = Object.values(pays).reduce((v, w) => v + w, 0); return run(st, 'finishSale', { id, bookingId: null, custId: null, staffId: 'a', lines: [{ src: 'fee', name: '指名料', price: yen, qty: 1, kbn: 'sejutsu', staffId: 'a' }], pays, azukari: pays.genkin || null, shown: yen, today, now: 860 }); }, GYO = (m) => m.l.map((g) => g.atama + '｜' + g.kane), SAKI = (m) => m.saki.map((v) => v.kai + v.d);
 t('窓の写し：打ち忘れた物を後の日に入れた行（1）', () => {
   const a = TSU2(SM(URI(base(), 'u1', 44000), 's0', { kara: D, moto: 50000, kazoe: 94000, asu: 50000 }), 't'), m = madoHajime(a, 1, null, D2);
   assert.deepEqual(m, { ok: true, l: [{ nani: 'tsu', id: 't', ban: undefined, smn: 1, atama: '3月14日（3月15日に入れた）　使った　洗剤', kane: '現金 −¥1,280', chui: '' }], saki: [{ kai: 0, d: '3月14日' }], shimeKai: [1, 1], ima: 1, shime: null });

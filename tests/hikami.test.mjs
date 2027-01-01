@@ -14,7 +14,7 @@ const uri = (pays, today = D, custId = null, now = 900) => { const p = { genkin:
 const K = (id) => henkinKazu(st.sales.find((s) => s.id === id));
 const hen = (id, yen, kata, today) => run('henkinSuru', { id, kazu: K(id), nao: 0, hitoId: 'a', wake: 'henpin', gyo: [{ ban: 0, yen }], kata, tanmatsu: true, shown: yen, today, now: 1000 });
 const modoru = (id, today) => run('henkinYame', { id, kazu: K(id), nao: 0, hitoId: 'a', tanmatsu: true, itsu: 'ima', today, now: 1100 });
-const tsu = (kind, na, yen, today = D) => run('tsukaiIre', { id: 't' + ++ban, kind, date: today, na, mise: '', ritsu: kind === 'tsukau' ? 10 : null, yen, today, now: 700 });
+const tsu = (kind, na, yen, today = D) => run('tsukaiIre', { id: 't' + ++ban, kind, date: today, na, mise: '', shurui: 'kai', ritsu: kind === 'tsukau' ? 10 : null, yen, today, now: 700 });
 const shime = (date = D, { card = null, qr = null, ...o } = {}) => { const h = !st.shime.length, u = { id: 's' + ++ban, date, kara: h ? date : null, moto: h ? 50000 : null, sumi: null, kazoe: 50000, asu: 50000, tan: { card, qr }, hitoId: 'a', hitoko: '', today: date, now: 1182, ...o }; run('shimeru', { ...u, mita: shimeKazu(st, st.shime.length, u) }); };
 const kami = (b = 0) => { const mae = JSON.stringify(st), d = hikami(st, b); assert.equal(JSON.stringify(st), mae); assert.ok(d.ok, d.msg); return d; };
 const card = (d) => d.chigai?.gyo[1].slice(1);

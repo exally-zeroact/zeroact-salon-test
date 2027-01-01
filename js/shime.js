@@ -3,6 +3,8 @@ import { isDate } from './ops.js';
 import { henkinModori, henkinWari, hiKata, okSale, tsukiKei, UTSUTTA, utsutta } from './regi.js';
 const MAX = 9999999, PAYS = ['genkin', 'card', 'qr', 'point'];
 export const KIND = ['tsukau', 'ireru', 'dasu'], RITSU = [10, 8, 1, 0]; // 使った・途中で足した・途中で抜いた／0＝税なし
+// 使ったお金の種類（定め＝docs/tsukai-shurui.md）。鍵の無い行は、欄が出来る前に打った物＝ほか。使ったお金でない行は null
+export const SHURUI = ['kai', 'kotsu', 'hoka'], shuruiOf = (r) => (r.kind === 'tsukau' ? r.shurui ?? 'hoka' : null);
 const ng = (msg, f) => ({ ok: false, msg, ...(f && { f }) });
 const int = (v, a, z) => Number.isInteger(v) && v >= a && v <= z;
 const ji = (v, a, z) => typeof v === 'string' && v === v.trim() && int([...v].length, a, z); // 字の数。前後に空白の無い物だけ
@@ -19,7 +21,7 @@ export const ritsuYoi = (ritsu, date) => RITSU.includes(ritsu) && (ritsu !== 1 |
 
 function okGyo(r) {
   if (!r || typeof r !== 'object' || typeof r.id !== 'string' || !r.id || !KIND.includes(r.kind) || !isDate(r.date) || !ji(r.na, 1, 30) || !int(r.yen, 1, MAX)) return false;
-  if (r.kind === 'tsukau' ? !ji(r.mise, 0, 30) || !ritsuYoi(r.ritsu, r.date) : r.mise !== '' || r.ritsu !== null) return false;
+  if (r.kind === 'tsukau' ? !ji(r.mise, 0, 30) || !ritsuYoi(r.ritsu, r.date) || (r.shurui !== undefined && !SHURUI.includes(r.shurui)) : r.mise !== '' || r.ritsu !== null || r.shurui !== undefined) return false;
   return Number.isSafeInteger(r.smn) && r.smn >= 0 && isDate(r.iretaDate) && int(r.iretaTime, 0, 1439) && (ikiru(r) || itsu(r.torikeshi));
 }
 // 出し入れの全部の行。null＝読めない。直した行 moto は、前に在る・取り消した行を、1回だけ指す
@@ -41,10 +43,11 @@ function nakami(a) {
   if (!na) return ng('何のお金かを入れてください。', 'na');
   if (!ji(na, 1, 30)) return ng('何のお金かは、30字までで入れてください。', 'na');
   if (!ji(mise, 0, 30)) return ng('お店の名前は、30字までで入れてください。', 'mise');
+  if (tsukau && !SHURUI.includes(a.shurui)) return ng('種類を選んでください。', 'shurui');
   if (tsukau && !RITSU.includes(a.ritsu)) return ng('税率を選んでください。', 'ritsu');
   if (tsukau && !ritsuYoi(a.ritsu, a.date)) return ng('1%は、2027年4月1日から2029年3月31日までの領収書だけです。', 'ritsu');
   if (!int(a.yen, 1, MAX)) return ng('額は1円から9,999,999円までで入れてください。', 'yen');
-  return { ok: true, r: { id: a.id, kind: a.kind, date: a.date, na, mise, ritsu: tsukau ? a.ritsu : null, yen: a.yen } };
+  return { ok: true, r: { id: a.id, kind: a.kind, date: a.date, na, mise, ritsu: tsukau ? a.ritsu : null, yen: a.yen, ...(tsukau && { shurui: a.shurui }) } };
 }
 export function tsukaiIre(st, a) {
   const l = tsukaiYomu(st);
