@@ -1,4 +1,4 @@
-import { apply, motoOf, chigau, konaiMae, addDays, dow, hm, md, isDate, norm, telKey, rowOf, workOf, habaOf, nameOf, LIVE, STEP, raku, kaneji, num, resiOf, tsuriOf } from './ops.js';
+import { apply, motoOf, chigau, konaiMae, addDays, dow, hm, md, isDate, norm, telKey, rowOf, workOf, nameOf, LIVE, STEP, raku, kaneji, num, resiOf, tsuriOf } from './ops.js';
 import { store, clock, RENSHU, hanare, hanareru as saru } from './store.js';
 import { LINE as SEN } from './supa-config.js';
 import { paid, daySales, mikomi, ryogakuOf } from './regi.js';
@@ -31,8 +31,6 @@ const sugi = (b) => b.date < today || (b.date === today && b.start + b.len <= no
 // 灰色＝会計済み。時間が過ぎただけの予約は色を残す（会計を忘れた予約が灰色に紛れないように）。施術中＝ホームの「今いるお客さま」と同じ人
 const sumi = (b) => b.kind !== 'block' && paid(S, b.id), chu = (b) => b.kind !== 'block' && b.date === today && b.status === 'kita' && !sumi(b);
 const yasuJi = (d) => (S.shop.closedDow.includes(dow(d)) ? '定休日' : '休み');
-// 予約の表の見出しに付ける字（定め＝docs/heiten-yasumi.md）。出勤の日は何も足さない
-const yasuHd = (d, sid) => (workOf(S, d, sid) ? '' : ` <small>${yasuJi(d)}</small>`);
 const closed = (d) => staff().every((s) => !workOf(S, d, s.id));
 const I = { shukei: '<path d="M6 11v8M12 5v14M18 14v5"/>', home: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>', cal: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>', kar: '<circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/>', reji: '<rect x="5" y="4" width="14" height="16" rx="2"/><path d="M8 8h8M8 12h2M12 12h4M8 16h2M12 16h4"/>', set: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>' };
 
@@ -45,8 +43,7 @@ const fl = (l, x, id) => `<div class="fl">${id ? `<label for="${id}">${l}</label
 const inp = (f, l, o = '') => fl(l, `<input class="ip" id="f-${f}" data-f="${f}" value="${esc(P.d[f])}" autocomplete="off" ${o}>`, 'f-' + f);
 const area = (f, l) => fl(l, `<textarea class="ip" id="f-${f}" data-f="${f}">${esc(P.d[f])}</textarea>`, 'f-' + f);
 const erabu = (f, l, opts) => { const v = P.d[f]; return fl(l, `<select class="ip" id="f-${f}" data-f="${f}">${v ? '' : '<option value="" disabled selected>選んでください</option>'}${opts.map(([k, t]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${t}</option>`).join('')}</select>`, 'f-' + f); }; // 値は字のまま。空の時だけ「選んでください」
-const opts_ = (v, opts) => (opts.includes(v) ? opts : [...opts, v].sort((x, y) => x - y)).map((m) => `<option value="${m}" ${m === v ? 'selected' : ''}>${hm(m)}</option>`).join('');
-const sel = (f, l, opts) => fl(l, `<select class="ip" id="f-${f}" data-f="${f}" data-n="1">${opts_(P.d[f], opts)}</select>`, 'f-' + f);
+const sel = (f, l, opts) => { const v = P.d[f], a = opts.includes(v) ? opts : [...opts, v].sort((x, y) => x - y); return fl(l, `<select class="ip" id="f-${f}" data-f="${f}" data-n="1">${a.map((m) => `<option value="${m}" ${m === v ? 'selected' : ''}>${hm(m)}</option>`).join('')}</select>`, 'f-' + f); };
 const sw = (f, on, l) => `<button type="button" class="sw" role="switch" aria-checked="${!!on}" aria-label="${esc(l)}" data-a="flip" data-f="${f}"></button>`;
 const swRow = (f, t, p) => `<div class="row f"><div class="g"><b>${t}</b>${p ? `<p>${p}</p>` : ''}</div>${sw(f, P.d[f], t)}</div>`;
 const times = (a, b) => { const l = []; for (let m = a; m <= b; m += STEP) l.push(m); return l; };
@@ -93,6 +90,7 @@ ${S.shop.junbi === true && !RENSHU ? JUNBI() : ''}${l.length ? `${late.length ? 
 <section class="card c3"><div><p class="mut">今日の予約</p><p><b>${l.length}件</b><span class="nb">（会計済み ${l.filter((b) => paid(S, b.id)).length}件）</span></p></div>${gakuran('uri')}${gakuran('miko')}${kaiNashi() ? '<p class="mut kn0">会計をすると、ここに出ます。</p>' : ''}</section></div>
 <div class="stack"><section class="card qc pc"><h3>お客さまに友だち追加してもらう</h3><p class="mut">押した時だけ、QRが出ます。</p>${btn('QRを出す', 'qr', {}, 'big')}</section><section class="card"><h3>1週間の予約数</h3><div class="bars">${Array.from({ length: 7 }, (_, i) => { const d = addDays(today, i), n = guests(d).length, c = closed(d); return `<button type="button" class="${i ? '' : 't'}" data-a="goday" data-d="${d}" aria-label="${md(d)} ${c ? '休み' : n + '件'}">${c ? '休' : n}<i style="height:${c ? 0 : Math.round(n / max * 70) + 2}px"></i>${+d.slice(8)}<br>${W[dow(d)]}</button>`; }).join('')}</div></section>${l.length ? '' : KOMATTA()}</div></div>`;
 };
+const range = () => { let a = S.shop.open, z = S.shop.close; for (const s of S.staff) { a = Math.min(a, s.start); z = Math.max(z, s.end); } return [a, z]; };
 // 1列ぶん。b の重なり（待ちに入れた予約）は横に並べる
 function column(d, sid, a, z, me) {
   const w = workOf(S, d, sid), y = (m) => `calc(var(--px)*${(m - a) / STEP})`, l = day(d).filter((b) => b.staffId === sid), ends = [];
@@ -101,18 +99,17 @@ function column(d, sid, a, z, me) {
   for (const b of l) { if (b.start >= gEnd) flush(); let i = ends.findIndex((e) => e <= b.start); if (i < 0) i = ends.length; ends[i] = b.start + b.len; lane.set(b, { i, n: 1 }); grp.push(b); gEnd = Math.max(gEnd, b.start + b.len); }
   flush();
   let h = '';
-  if (!w) h += '<div class="off"></div>';
+  if (!w) h += `<div class="off">${yasuJi(d)}</div>`;
   else h += times(a, z - STEP).map((m) => `<button type="button" class="cell" data-a="new" data-d="${d}" data-s="${sid}" data-t="${m}" aria-label="${md(d)} ${hm(m)} ${esc(stName(sid))} に予約を入れる"></button>`).join('') + (w.s > a ? `<div class="out" style="top:0;height:${y(w.s)}"></div>` : '') + (w.e < z ? `<div class="out" style="top:${y(w.e)};bottom:0"></div>` : '');
   // 今の線は予約より先に置く＝予約の下を通す（名前の上に重なると取り消し線に見える）
   if (d === today && now > a && now < z) h += `<div class="now" style="top:${y(now)}"></div>`;
   h += l.map((b) => { const { i, n } = lane.get(b), wt = b.kind !== 'block' && b.waitLen ? `<i class="wt" style="top:calc(var(--px)*${b.waitAt / STEP});height:calc(var(--px)*${Math.min(b.waitLen, b.len - b.waitAt) / STEP})">待ち</i>` : '';
     return `<button type="button" class="ev ${sumi(b) ? 'done' : b.src} ${P?.d?.id === b.id ? 'pick' : ''}" data-a="open" data-id="${b.id}" style="top:${y(b.start)};height:calc(var(--px)*${b.len / STEP} - 1px);left:calc(${100 * i / n}% + 3px);width:calc(${100 / n}% - 6px)">${wt}<b>${b.kind === 'block' ? '' : `<i class="mk">${MK[b.src] ?? ''}</i>${b.shimei ? '<i class="mk pc">指</i>' : ''}`}${who(b)}${sumi(b) ? '<small>済</small>' : chu(b) ? '<small class="chu">施術中</small>' : ''}</b><span>${b.kind === 'block' ? `${hm(b.start)}〜${hm(b.start + b.len)}` : esc(b.menuName)}</span>${b.len > 60 && !(wt && b.waitAt < 60) ? `<span>${hm(b.start)}〜${hm(b.start + b.len)}</span>` : ''}</button>`; }).join('');
-  // 休みの列は中に高さを作る物が無い＝残った予約が見えなくなるので、幅の分の高さをここで決める
-  return `<div class="col ${me ? 'me' : ''}"${w ? '' : ` style="min-height:${y(z)}"`}>${h}</div>`;
+  return `<div class="col ${me ? 'me' : ''}">${h}</div>`;
 }
 const legend = '<div class="leg"><span><i class="mk">L</i>LINE</span><span><i class="mk">H</i>ホットペッパー</span><span><i class="mk">電</i>電話</span><span><i class="mk">店</i>店頭</span><span class="pc">指＝指名</span><span>薄い所＝薬を置いて待つ時間</span><span>灰色＝会計済み</span></div>';
 // me＝スマホの幅で見せる1人（列は全員ぶん描き、css で絞る＝端末を回しても崩れない）
-const grid = (cols, heads, cls = '', me = null) => { const [a, z] = habaOf(S, [...new Set(cols.map((c) => c[0]))], [...new Set(cols.map((c) => c[1]))]), g = `grid-template-columns:var(--tw) repeat(${cols.length},minmax(0,1fr))`; return `<div class="cal ${cls} ${me ? 'hitori' : ''}${me && cols.some(([d, s]) => s === me && !workOf(S, d, s)) ? ' yasu' : ''}" style="--tw:${cls ? '58px' : 'clamp(38px,5vw,58px)'}"><div class="hd" style="${g}"><span></span>${heads.join('')}</div><div class="tg" style="${g}"><div class="tms">${times(a, z).map((m) => `<i style="top:calc(var(--px)*${(m - a) / STEP})">${hm(m)}</i>`).join('')}${now > a && now < z && cols.some(([d]) => d === today) ? `<span class="nw" style="top:calc(var(--px)*${(now - a) / STEP})"></span>` : ''}</div>${cols.map(([d, s]) => column(d, s, a, z, s === me)).join('')}</div></div>`; };
+const grid = (cols, heads, cls = '', me = null) => { const [a, z] = range(), g = `grid-template-columns:var(--tw) repeat(${cols.length},minmax(0,1fr))`; return `<div class="cal ${cls} ${me ? 'hitori' : ''}" style="--tw:${cls ? '58px' : 'clamp(38px,5vw,58px)'}"><div class="hd" style="${g}"><span></span>${heads.join('')}</div><div class="tg" style="${g}"><div class="tms">${times(a, z).map((m) => `<i style="top:calc(var(--px)*${(m - a) / STEP})">${hm(m)}</i>`).join('')}${now > a && now < z && cols.some(([d]) => d === today) ? `<span class="nw" style="top:calc(var(--px)*${(now - a) / STEP})"></span>` : ''}</div>${cols.map(([d, s]) => column(d, s, a, z, s === me)).join('')}</div></div>`; };
 V.cal = () => {
   const d = R.d, m = R.m, n = { day: 1, week: 7 }[m];
   const mv = (k) => (m === 'month' ? addDays(addDays(d.slice(0, 7) + '-15', k * 30).slice(0, 7) + '-01', 0) : addDays(d, k * n));
@@ -120,9 +117,9 @@ V.cal = () => {
   const yj = `<span class="yj">${btn('‹', 'cal', { d: mv(-1) })}${btn('今日', 'cal', { d: today })}${btn('›', 'cal', { d: mv(1) })}</span>`;
   const sid = staff().some((s) => s.id === ui.st) ? ui.st : staff()[0].id, stSeg = seg(staff().map((s) => [s.id, s.name]), sid, 'who');
   const h = top_(t + yj, (m === 'week' ? stSeg : '') + seg([['day', '1日'], ['week', '1週間'], ['month', '1ヶ月']], m, 'mode') + addB());
-  if (m === 'day') return h + (staff().length > 1 ? `<div class="erabu">${stSeg}</div>` : '') + legend + grid(staff().map((s) => [d, s.id]), staff().map((s) => `<span${s.id === sid ? ' class="me"' : ''}>${esc(s.name)} <small>${guests(d).filter((b) => b.staffId === s.id).length}件</small>${yasuHd(d, s.id)}</span>`), '', sid);
+  if (m === 'day') return h + (staff().length > 1 ? `<div class="erabu">${stSeg}</div>` : '') + legend + grid(staff().map((s) => [d, s.id]), staff().map((s) => `<span>${esc(s.name)} <small>${guests(d).filter((b) => b.staffId === s.id).length}件</small></span>`), '', sid);
   if (m === 'week') { const ds = Array.from({ length: 7 }, (_, i) => addDays(mon, i));
-    return h + legend + grid(ds.map((x) => [x, sid]), ds.map((x) => `<button type="button" class="${x === today ? 'today' : ''}" data-a="goday" data-d="${x}">${+x.slice(8)} <small>${W[dow(x)]}</small>${yasuHd(x, sid)}</button>`), 'pc') + `<div class="stack ph0">${ds.map((x) => { const l = day(x).filter((b) => b.staffId === sid); return `<section class="card"><h3>${md(x)}<small>${workOf(S, x, sid) ? l.length + '件' : '休み'}</small></h3>${l.map((b) => `<button type="button" class="row" data-a="open" data-id="${b.id}"><b>${hm(b.start)}</b><div class="g"><b>${who(b)}</b><p>${esc(b.menuName ?? '')}</p></div>${tag(b)}</button>`).join('')}</section>`; }).join('')}</div>`; }
+    return h + legend + grid(ds.map((x) => [x, sid]), ds.map((x) => `<button type="button" class="${x === today ? 'today' : ''}" data-a="goday" data-d="${x}">${+x.slice(8)} <small>${W[dow(x)]}</small></button>`), 'pc') + `<div class="stack ph0">${ds.map((x) => { const l = day(x).filter((b) => b.staffId === sid); return `<section class="card"><h3>${md(x)}<small>${workOf(S, x, sid) ? l.length + '件' : '休み'}</small></h3>${l.map((b) => `<button type="button" class="row" data-a="open" data-id="${b.id}"><b>${hm(b.start)}</b><div class="g"><b>${who(b)}</b><p>${esc(b.menuName ?? '')}</p></div>${tag(b)}</button>`).join('')}</section>`; }).join('')}</div>`; }
   return h + '<div class="leg pc"><span>灰色＝会計済み</span></div>' + month(d, (x) => { const l = guests(x); return { a: 'goday', h: l.slice(0, 4).map((b) => `<span class="e ${sumi(b) ? 'done' : b.src}"><i class="mk">${MK[b.src] ?? ''}</i>${hm(b.start)} ${esc(nameOf(S, b))}</span>`).join('') + (l.length > 4 ? `<span class="e">ほか${l.length - 4}件</span>` : ''), n: closed(x) ? yasuJi(x) : l.length + '件', m: closed(x) ? '休' : '' }; });
 };
 function month(d, f) {
@@ -194,10 +191,8 @@ const sugiKae = () => { const e = P?.k === 'bk' && $('#sugi'); if (e && e.innerH
 // 前に来なかったお客さまの新しい予約に出す知らせ。止めない
 const maeHtml = () => '予約はそのまま入れられます。' + (isDate(P.d.date) && P.d.date > clock().today ? '前の日に確かめの電話をすると安心です。' : '');
 const maeFuda = (c) => { const n = konaiKazu(S, c.id, clock().today); return n.kai ? `<div class="maef"><p class="note"><b>来なかった事が${n.kai}回あります</b>${n.saigo ? '<br>' + esc(n.saigo) : ''}</p><p class="mut" id="maeji">${maeHtml()}</p></div>` : ''; };
-// 予約の窓の始まりの選び＝窓の日付の、表と同じ幅。保存してある予約をその日のまま開いている時は、その予約の時刻も入る
-const hajimari = () => { const d = P.d, o = !P.isNew && S.bookings.find((b) => b.id === d.id && b.date === d.date), [a, z] = habaOf(S, [d.date], staff().map((s) => s.id), o || null); return times(a, z - STEP); };
 PN.bk = () => {
-  const d = P.d, ms = menus().filter((m) => m.min || m.id === d.menuId), old = !P.isNew && S.bookings.find((b) => b.id === d.id), gone = old && S.menus.find((m) => m.id === old.menuId)?.del, blk = d.kind === 'block';
+  const d = P.d, ms = menus().filter((m) => m.min || m.id === d.menuId), old = !P.isNew && S.bookings.find((b) => b.id === d.id), gone = old && S.menus.find((m) => m.id === old.menuId)?.del, blk = d.kind === 'block', [a, z] = range();
   const c = d.custId && S.customers.find((x) => x.id === d.custId);
   const cust = P.isNew && d.mode === 'new' ? `${inp('nname', 'お名前', 'maxlength="40"')}${inp('nyomi', 'よみ（ひらがな）', 'maxlength="40"')}${inp('ntel', '電話', 'type="tel" inputmode="tel" maxlength="20"')}${btn('いるお客さまから探す', 'cmode', { v: 'find' }, 's')}`
     : c ? fl('お客さま', `<div class="row f" style="padding:0"><div class="g"><b>${esc(c.name)} 様</b><p>${esc(c.tel)}</p></div>${btn('カルテ', 'cust', { id: c.id }, 's')}${btn('変える', 'cpick', { v: '' }, 's')}</div>${c.note ? `<p class="note" style="margin-top:8px">${esc(c.note)}</p>` : ''}`)
@@ -208,7 +203,7 @@ PN.bk = () => {
   const end = d.start !== null && d.len ? d.start + d.len : null;
   const body = `${!P.isNew && P.sugita && P.moto.status === 'yoyaku' ? `<p class="note" id="sugi">${sugiHtml()}</p>` : ''}${P.isNew ? sg([['cust', 'お客さまの予約'], ['block', '休憩・予定']], d.kind, 'kind', 'w') : `<div class="row f" style="padding:0"><b class="g" style="font-size:18px">${blk ? esc(d.title) : who(old)}</b>${tag(old)}</div>${sita ? `<div class="row f nks0"><span class="g mut">${sita}</span>${tel ? `<a class="b s" href="tel:${tel}">電話する</a>` : ''}</div>` : ''}${blk ? '' : erabi(old)}`}
 ${blk ? inp('title', '名前', 'maxlength="30" placeholder="休憩"') : P.isNew ? fl('受けた所', sg([['TEL', '電話'], ['TEN', '店頭']], d.src, 'src')) : ''}
-<div class="g2">${inp('date', '日にち', 'type="date" required')}${sel('start', '始まり', hajimari())}</div>
+<div class="g2">${inp('date', '日にち', 'type="date" required')}${sel('start', '始まり', times(a, z - STEP))}</div>
 ${fl('担当', sg(staff().map((s) => [s.id, s.name]), d.staffId, 'staffId'))}
 ${blk ? '' : fl('メニュー', sg([...(gone ? [[old.menuId, old.menuName]] : []), ...ms.map((m) => [m.id, m.name])], d.menuId, 'menuId', 'w') + (Number.isInteger(gaku) ? `<p id="ryokin">料金 <b>${yen(gaku)}</b></p>` : ''))}
 ${fl(`かかる時間<span id="yasumi">${yasumi()}</span>`, `<div class="un">${btn('−30分', 'len', { v: -30 })}<b class="g" style="flex:1;text-align:center" id="when">${end ? `${hm(d.start)}〜${hm(end)}` : '—'}</b>${btn('＋30分', 'len', { v: 30 })}</div>`)}
@@ -407,7 +402,7 @@ const A = {
   nav: (x) => go(x.v), miru: (x) => { if (osareta === x.v) return; shirushi(x.v); deteru = deteru === x.v ? '' : x.v; kaeru(); },
   goday: (x) => go('cal/day/' + x.d), cal: (x) => go(`cal/${R.m}/${x.d}`, true), mode: (x) => go(`cal/${x.v}/${R.d}`, true), who: (x) => { ui.st = x.v; draw(); }, sm: (x) => go('set/staff/' + x.d, true), stab: (x) => go('set/' + x.v, true),
   nktsuki: (x) => go('nyukin/' + x.m, true), nkyomu: () => location.reload(), sktsuki: (x) => go('shukei/' + x.m), skiri: (x) => go('nyukin/' + x.m), skmode: (x) => go('shukei/' + x.v), skpdf: () => kamiDasu.tsukuru(R.m), skokuru: () => kamiDasu.okuru(), skhozon: () => kamiDasu.hozon(), skkesu: () => kamiDasu.tojiru(), sort: (x) => { ui.sort = x.v; draw(); }, krow: (x) => { ui.row = ui.row === x.v ? '' : x.v; draw(); }, qclr: () => { ui.q = ''; draw(); $('#q').focus(); }, cust: (x) => { if (dirty()) { P.leave = true; draw(true); } else go('kar/' + x.id); },
-  new: (x) => { const d = isDate(x.d) ? x.d : today; let s = x.t ? +x.t : null; if (s === null) { const [a, z] = habaOf(S, [d]), n = Math.ceil(now / STEP) * STEP; s = d === today && n >= a && n < z ? n : a; } open(newBk({ date: d, start: s, staffId: x.s ?? ($('.erabu')?.offsetParent ? $('.erabu .on').dataset.v : null), custId: x.c ?? null })); },
+  new: (x) => { const d = isDate(x.d) ? x.d : today; let s = x.t ? +x.t : null; if (s === null) { const [a, z] = range(), n = Math.ceil(now / STEP) * STEP; s = d === today && n >= a && n < z ? n : a; } open(newBk({ date: d, start: s, staffId: x.s ?? ($('.erabu')?.offsetParent ? $('.erabu .on').dataset.v : null), custId: x.c ?? null })); },
   open: (x) => { const b = S.bookings.find((y) => y.id === x.id); if (!b) return toast('この予約は見つかりません。'); if (dirty()) { P.leave = true; return draw(true); } const c = clock(), sugita = b.kind !== 'block' && isDate(b.date) && (b.date < c.today || (b.date === c.today && b.start < c.now)); open({ k: 'bk', moto: motoOf(b), sugita, d: { ...b, kind: b.kind, title: b.title ?? '', q: '', mode: 'find' } }); if ($('.pn [data-a=bstat]')) tomeru(800); }, // 予約の行の2打目で決めない
   bstat: (x) => { if (dirty()) { P.err = '直した所がまだ保存されていません。先に「この内容に変える」を押してください。'; P.force = false; return draw(true); } if (x.v === 'konai') return konaiHiraku(P.d.id, P.moto, 'bk'); A.stat({ id: P.d.id, v: x.v, moto: P.moto }); },
   konayame: () => { const { kara, d: { id } } = P; if (kara === 'bk' && S.bookings.some((b) => b.id === id)) A.open({ id }); else shut(); tomeru(800); }, konakime: () => konaKime(), konamodo: async () => { if (!kona?.o) return; await modosu(kona.id, kona.o, kona.moto); tomeru(800); },
@@ -467,7 +462,7 @@ app.addEventListener('input', (e) => {
   if (P.k === 'kshin') return reji.utta(t.dataset.f, t.value);
   const v = t.dataset.n ? +t.value : t.dataset.kane !== undefined ? raku(t.value) : t.value; if (P.d[t.dataset.f] === v) return;
   P.d[t.dataset.f] = v; clr(); document.querySelectorAll('.pf .err, .pf [data-a=force]').forEach((e) => e.remove()); // 古い断りの釦で、知らせずに入れない（定め＝docs/soredemo.md）
-  if (P.k === 'knao') reji.nao(); else if (P.k === 'khen') reji.hen(); else if (P.k === 'tsukai') ds.utta(t.dataset.f); else if (P.k === 'bk' && t.dataset.f === 'date') { bkHi(); $('#f-start').innerHTML = opts_(P.d.start, hajimari()); } else if (P.k === 'pointset') ashiKae(); else if (P.k === 'nyuuchi') nk.utta(t.dataset.f);
+  if (P.k === 'knao') reji.nao(); else if (P.k === 'khen') reji.hen(); else if (P.k === 'tsukai') ds.utta(t.dataset.f); else if (P.k === 'bk' && t.dataset.f === 'date') bkHi(); else if (P.k === 'pointset') ashiKae(); else if (P.k === 'nyuuchi') nk.utta(t.dataset.f);
   if (t.dataset.f === 'q') $('#res').innerHTML = resHtml(); // 打っている途中の字を消さないよう、結果だけ描き直す
 });
 app.addEventListener('change', (e) => { const t = e.target; if (P && t.tagName === 'SELECT') draw(true); });

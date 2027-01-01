@@ -45,16 +45,6 @@ export function workOf(st, date, staffId) {
   if (st.shop.closedDow.includes(dow(date)) || p.offDow.includes(dow(date))) return null;
   return { s: p.start, e: p.end };
 }
-// 予約の表と窓の、時刻の幅 [初め, 終わり]（30分のマスに広げる。定め＝docs/heiten-haba.md）
-// ds＝出す日。sids＝予約も入れる時の、表に列の在る人（入れない時は空）。moto＝窓で開いている、保存してある予約
-export function habaOf(st, ds, sids = [], moto = null) {
-  const l = [[st.shop.open, st.shop.close]], hi = ds.filter(isDate);
-  for (const p of st.staff) if (!p.del) { l.push([p.start, p.end]); for (const d of hi) { const w = workOf(st, d, p.id); if (w) l.push([w.s, w.e]); } }
-  if (sids.length) for (const b of st.bookings) if (hi.includes(b.date) && LIVE.includes(b.status) && sids.includes(b.staffId)) l.push([b.start, b.start + b.len]);
-  if (moto) l.push([moto.start, moto.start + moto.len]);
-  const t = (i) => l.map((x) => x[i]).filter(Number.isInteger);
-  return [Math.max(0, Math.floor(Math.min(...t(0)) / STEP) * STEP), Math.min(1440, Math.ceil(Math.max(...t(1)) / STEP) * STEP)];
-}
 // 手がふさがっている時間。待ち時間に別の予約を入れてよい店では、待ちを抜く
 export function busy(st, b) {
   const s = b.start, e = b.start + b.len;
@@ -94,11 +84,8 @@ function put(st, b, force) {
   if (!w) return ng(`${md(b.date)}は ${p.name} が休みです。`);
   const c = clash(st, b);
   if (c) return ng(`${hm(c.start)}〜${hm(c.start + c.len)} の ${nameOf(st, c)} と重なります。`);
-  // 勤務と店の時間の外（定め＝docs/heiten-toi.md）。訊くのは1回だけ＝勤務の字に出ていない店の外が在れば、1つの文に両方書く
-  const { open, close } = st.shop, e = b.start + b.len, mae = b.start < w.s, ato = e > w.e, saki = b.start < open, sue = e > close, mise = `お店の時間（${hm(open)}〜${hm(close)}）からはみ出します。`;
-  const ryo = (saki && w.s !== open) || (sue && w.e !== close), kin = `${p.name} の勤務（${hm(w.s)}〜${hm(w.e)}）`;
-  const hami = mae || ato ? kin + (ryo ? 'と、' + mise : 'からはみ出します。') : saki || sue ? mise : '';
-  if (hami && !mita(force, hami)) return ng(hami, { canForce: true });
+  const hami = `${p.name} の勤務（${hm(w.s)}〜${hm(w.e)}）からはみ出します。`;
+  if ((b.start < w.s || b.start + b.len > w.e) && !mita(force, hami)) return ng(hami, { canForce: true });
   return { ok: true };
 }
 const later = (st, today, f) => st.bookings.filter((b) => b.date >= today && b.status === 'yoyaku' && f(b)).sort((a, b) => (a.date + String(a.start).padStart(4, '0')).localeCompare(b.date + String(b.start).padStart(4, '0')));
