@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { uriageKami, kikan, genkinKami, tsukattaKami, shimeteNai, genkinChigai, nyukinKami } from '../js/uriagehoukoku.js';
 import { apply } from '../js/ops.js';
 import { goukei, henkinKazu, henkinOf } from '../js/regi.js';
-import { nyukinNokori, nyukinHyou } from '../js/nyukin.js';
-import { shimeKazu, kaiOf } from '../js/shime.js';
+import { nyukinHyou } from '../js/nyukin.js';
+import { kaiOf } from '../js/shime.js';
+import { base, mise, settei, utsu } from './uriage-mise.mjs';
 let n = 0, all = 0; const t = (name, f) => { all++; try { f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
-const base = (henkinHi = 'kaeshita') => ({ v: 1, shop: { name: 'x', open: 600, close: 1200, closedDow: [2], waitDouble: true, waribiki: 'wakeru', henkinHi }, staff: [{ id: 'a', name: '青木', start: 600, end: 1200, offDow: [] }], menus: [], customers: [], bookings: [], shifts: {}, sales: [], shime: [], tsukai: [] });
 // 会計の行は、保存された形のまま手で置く（メニューの登録を通さず額を自由に決めるため）。税と釣りだけ店の関数で付ける
 const G = (src, kbn, price, qty = 1) => ({ src, menuId: src === 'menu' ? 'm' : null, kbn, name: src, price, qty, staffId: src === 'disc' ? null : 'a', staffName: src === 'disc' ? null : '青木', rate: 10 });
 const S = (p, q) => G('menu', 'sejutsu', p, q), H = (p, q) => G('menu', 'shohin', p, q), SW = (p) => G('disc', 'sejutsu', -p), HW = (p) => G('disc', 'shohin', -p);
@@ -102,19 +102,6 @@ t('断り：読めない会計・返金・税率・区分が1件でも在れば�
   const h = kowasu((s) => { s.henkin = [{ yen: 'x' }]; }); assert.equal(h.ok, false); assert.ok(h.naze);
 });
 // ── レジの現金の動き（H1b）。店の口（ops）をそのまま通す ──
-const mise = (henkinHi) => {
-  let st = base(henkinHi), no = 0;
-  const op = (na, a) => { const r = apply(st, na, { hitoId: 'a', now: 700, ...a }); assert.ok(r.ok, na + '：' + r.msg); st = r.state; return a.id; };
-  const q = { get st() { return st; }, set st(v) { st = v; }, op,
-    uru: (today, yen, kata = 'genkin') => op('finishSale', { id: 'u' + ++no, bookingId: null, custId: null, staffId: 'a', lines: [{ src: 'fee', name: 's', price: yen, qty: 1, kbn: 'sejutsu', staffId: 'a' }], pays: { genkin: 0, card: 0, qr: 0, point: 0, [kata]: yen }, azukari: kata === 'genkin' ? yen : null, shown: yen, today }),
-    ire: (today, kind, yen, date = today) => op('tsukaiIre', { id: 't' + ++no, kind, date, na: 'x', mise: '', shurui: 'kai', ritsu: 10, yen, today }),
-    kaesu: (today, id, yen, kata = 'genkin') => { const s = st.sales.find((x) => x.id === id); op('henkinSuru', { id, kazu: henkinKazu(s), nao: 0, wake: 'gaku', gyo: [{ ban: 0, yen }], kata, tanmatsu: kata !== 'genkin', shown: yen, today }); },
-    modoru: (today, id) => { const s = st.sales.find((x) => x.id === id); op('henkinYame', { id, ban: 0, kazu: henkinKazu(s), nao: 0, tanmatsu: true, itsu: 'ima', today }); },
-    // kazoe＝数えた額、asu＝明日のお釣り
-    shime: (date, kazoe, asu, o = {}) => { const { today = date, ...k } = o, a = { date, kara: null, moto: null, sumi: null, kazoe, asu, tan: { card: null, qr: null }, ...k }; return op('shimeru', { id: 'z' + ++no, hitoko: '', ...a, mita: shimeKazu(st, st.shime.length, a), today, now: 1200 }); },
-    yame: (today, id) => op('shimeYame', { id, today }) };
-  return q;
-};
 const GEN = ['moto', 'uri', 'tsukau', 'ire', 'dasu', 'ginIre', 'ginTasu', 'aru', 'nokotta', 'sa'];
 const gen = (q, m = M, now = NOW) => { const mae = JSON.stringify(q.st), r = genkinKami(q.st, m, now); assert.ok(r.ok, r.naze); assert.equal(JSON.stringify(q.st), mae, 'st が変わった'); return r.genkin; };
 const gaku = (q, m, now) => { const g = gen(q, m, now); return GEN.map((k) => g[k]); };
@@ -301,13 +288,6 @@ const nyu = (q, m = M, now = NOW) => {
   const mae = JSON.stringify(q.st), r = nyukinKami(q.st, m, now), h = nyukinHyou(q.st, m, now); assert.ok(r.ok, r.naze); assert.equal(JSON.stringify(q.st), mae);
   assert.deepEqual([r.kei.uri, r.kei.haitta, r.kei.mada, r.kei.mikinyu], [h.uri, h.haitta, h.mada, h.mikinyu]); // 入金の画面と同じ
   const l = (g) => [g.uri, g.tesu, g.haitta, g.mada, ...g.mikinyu]; return { gyo: r.gyo.map((g) => [g.kata, ...l(g)]), kei: l(r.kei), zure: Object.fromEntries(Object.entries(r.zure).filter(([, v]) => v)) };
-};
-const settei = (q, matome, card, qr = card) => { q.st = structuredClone(q.st); q.st.shop.nyukin = { matome, card, qr }; };
-// 入金を打つ。uri＝何円分か・yen＝入った額（null＝全入金＝通帳の額が未記入）
-const utsu = (q, today, kata, kara, made, uri, yen) => {
-  const mita = nyukinNokori(q.st, { kata, kara, made }); assert.ok(mita.ok, mita.msg);
-  const a = { id: 'n' + ++no, kata, kara, made, uri, yen: yen ?? uri, date: made, mita: mita.nokori, ...(yen === null && { zen: true }), today, now: 900 }, r = apply(q.st, 'nyukinIre', a);
-  if (r.kiku) { q.op('nyukinIre', { ...a, mitometa: r.kiku }); return a.id; } assert.ok(r.ok, r.msg); q.st = r.state; return a.id;
 };
 const ZEN = ['2027-03-01', '2027-03-15'], KOU = ['2027-03-16', '2027-03-31'], TSUKI = ['2027-03-01', '2027-03-31'];
 t('入金：絵の月（カード 1,297,300／16,995／549,505／730,800、QR 698,300／6,666／326,634／365,000）', () => {

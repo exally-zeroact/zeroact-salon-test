@@ -42,3 +42,20 @@ export function kasanari(mai) {
     });
   }
 }
+// 違いの表を、紙に置かれた字の所だけで読み直す（作る側の数は見ない）。続きは1つに繋ぐ。1つ＝{na, x, y, mai, kire（組ごとの行の数）, gyo:[[名, 数]], kei:[名, 数]}
+export function yomiChigai(mai) {
+  const out = [], su = (s) => { assert.match(s, /^−?[\d,]+$/); return Number(s.replace(/,/g, '').replace('−', '-')); };
+  mai.forEach((l, m) => {
+    for (const a of l.filter((o) => /の違い(（続き）)?$/.test(o.ji ?? '')).sort((p, q) => p.y - q.y || p.x - q.x)) {
+      assert.ok(a.futo); const na = a.ji.replace('（続き）', ''); let t = out.find((v) => v.na === na);
+      if (a.ji === na) { assert.ok(!t, '見出しが2つ：' + na); out.push(t = { na, x: a.x, y: a.y, mai: m, kire: [], gyo: [], kei: null }); } else assert.ok(t && !t.kei && t.x === a.x, '続きの前が無い：' + na);
+      t.kire.push(0);
+      for (const o of l.filter((v) => v.yose === 'l' && v.x === a.x && v.y > a.y && v.ji).sort((p, q) => p.y - q.y)) {
+        const g = l.filter((v) => v.yose === 'r' && v.ji && v.x === a.x + 311 && Math.abs(v.y + v.taka / 2 - o.y - o.taka / 2) < 0.5); assert.equal(g.length, 1, na + '：' + o.ji); assert.equal(g[0].futo, o.futo);
+        if (o.futo) { t.kei = [o.ji, su(g[0].ji)]; break; } t.gyo.push([o.ji, su(g[0].ji)]); t.kire[t.kire.length - 1]++;
+      }
+    }
+  });
+  for (const t of out) { assert.ok(t.kei, '太字の行が無い：' + t.na); assert.equal(t.gyo.reduce((n, [, v]) => n + v, 0), t.kei[1], t.na + '：上から足すと太字と違う'); }
+  return out;
+}

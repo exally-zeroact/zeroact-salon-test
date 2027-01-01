@@ -95,10 +95,6 @@ t('何も無い月＝1文だけ。使ったお金・締め・入金のどれか1
   const u = mise(); u.st.shop.name = ''; assert.equal(ji(kami(u))[1], '—　2027年3月1日〜31日');
   assert.equal(dasu(q, '2027-05').msg, '先の月の売上報告書は出せません。');
 });
-t('違いの在る月は、訳の表が入るまで断る（現金・入金）', () => {
-  const D = { ok: false, msg: 'この月の売上報告書は、まだ出せません。' }, q = kosoku(); q.uru('2027-03-31', { genkin: 5000 }); assert.deepEqual(dasu(q), D);
-  const w = mise(); w.st.shop.nyukin = { matome: false, card: 'w5', qr: '1' }; w.uru('2027-03-31', { card: 5000 }); assert.deepEqual(dasu(w), D); // 週の締めで、3/31 の分は4月に終わる期間に入る
-});
 t('練習の印・渡し忘れ・長い店名・壊れた字の幅', () => {
   const q = eMonth(); assert.ok(kami(q, M, NOW, true).every((l) => l.some((o) => o.ji === '練習' && o.suke))); assert.ok(!kami(q)[0].some((o) => o.suke));
   assert.throws(() => uriageHoukoku(q.st, M, NOW, haba), /練習中かどうか/); assert.throws(() => uriageHoukoku(q.st, M, NOW, () => NaN, false), /幅が数でない/);
