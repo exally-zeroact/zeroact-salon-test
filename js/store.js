@@ -9,7 +9,7 @@ export const kagi = (k) => (RENSHU ? k + '-renshu' : k); // 途中の会計・�
 let hanareta = false, hi = '', ji = ''; // 頁を離れた印／始めた日／練習の中身
 export const hanareru = () => { hanareta = true; };
 export const hanare = () => hanareta;
-const SETTEI = ['saveMenu', 'delMenu', 'saveStaff', 'delStaff', 'setShift', 'saveShop', 'saveResi', 'saveTsuri', 'saveNyukin', 'owaruJunbi'];
+const SETTEI = ['saveMenu', 'delMenu', 'saveStaff', 'delStaff', 'setShift', 'saveShop', 'saveResi', 'saveTsuri', 'saveNyukin', 'savePointNyukin', 'owaruJunbi'];
 const okyaku = () => [['一子', 'いちこ'], ['二子', 'にこ'], ['三子', 'さんこ']].map(([n, y], i) => ({ id: 'ren' + i, name: '練習 ' + n, yomi: 'れんしゅう ' + y, tel: '', note: '', memo: '' }));
 // 今の時計（端末の日にちと、0時からの分）
 export const clock = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return { today: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, now: d.getHours() * 60 + d.getMinutes() }; };
@@ -51,7 +51,7 @@ export const store = {
   },
   // 本物を読み直して写す（本物には書かない）。読めなければ投げる。お客さまは写さない
   hajimeru(today, now) {
-    const { shop: { junbi, ...shop }, staff, menus, shifts } = store.load(today, now), s = { v: 1, shop, staff, menus, shifts, customers: okyaku(), bookings: [], sales: [], shime: [], tsukai: [] };
+    const { shop: { junbi, ...shop }, staff, menus, shifts, pointNyukin } = store.load(today, now), s = { v: 1, shop, staff, menus, shifts, customers: okyaku(), bookings: [], sales: [], shime: [], tsukai: [], ...(pointNyukin !== undefined && { pointNyukin }) };
     try { store.suteru(); sessionStorage.setItem(RKEY, JSON.stringify({ hi: clock().today, s })); return true; } catch { return false; }
   },
   suteru() { [RKEY, ...SHITA.map((k) => k + '-renshu')].forEach((k) => sessionStorage.removeItem(k)); },

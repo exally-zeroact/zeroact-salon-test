@@ -25,20 +25,22 @@ const kazoeru = (p, s) => (pointHi(p, s.date) ? ['card', 'qr', 'point'] : HARAI.
 // 受け取りのうち、後で入金がある分＝カード＋QR＋設定が真の日の会計のポイント。t＝その月の tsukiMatome
 const ukeAto = (st, p, t, tsuki) => t.kata.card.yen + t.kata.qr.yen + (p.ato.length ? tsukiMatome({ ...st, sales: st.sales.filter((s) => pointHi(p, s.date)) }, tsuki + '-01', tsukiZ(tsuki)).kata.point.yen : 0);
 
+// 会計1本の升を m に足す。ks＝数える払い方。返金が読めない＝false
+function masuTasu(m, s, ks) {
+  const l = henkinOf(s); if (l === null) return false;
+  for (const k of ks) if (s.pays[k]) tasu(m, kagi(s.date, k), s.pays[k]);
+  if (!l.length) return true;
+  const modori = henkinModori(s); // お金が戻った取り消し＝引いたまま、取り消した日に足し戻す
+  for (const h of l) if (ks.includes(h.kata) && (ikiru(h) || modori.some((v) => v.h === h))) tasu(m, kagi(h.date, h.kata), -wa(h.gyo.map((g) => g.yen)));
+  for (const { h, yen } of modori) if (ks.includes(h.kata)) tasu(m, kagi(h.torikeshi.date, h.kata), yen);
+  return true;
+}
 // 升ごとの売上。返金は返した払い方から、返した日に引く（店の設定 henkinHi は見ない）。{ ok, uri: Map('日|払い方' → 円) }
 export function nyukinUri(st) {
   if (!Array.isArray(st.sales) || !st.sales.every(okSale)) return ng('読めない会計があります。');
   const p = pointYomu(st); if (!p) return ng('ポイントの設定を読めません。');
   const uri = new Map();
-  for (const s of st.sales) {
-    const ks = kazoeru(p, s);
-    const l = henkinOf(s); if (l === null) return ng('読めない返金があります。');
-    for (const k of ks) if (s.pays[k]) tasu(uri, kagi(s.date, k), s.pays[k]);
-    if (!l.length) continue;
-    const modori = henkinModori(s); // お金が戻った取り消し＝引いたまま、取り消した日に足し戻す
-    for (const h of l) if (ks.includes(h.kata) && (ikiru(h) || modori.some((v) => v.h === h))) tasu(uri, kagi(h.date, h.kata), -wa(h.gyo.map((g) => g.yen)));
-    for (const { h, yen } of modori) if (ks.includes(h.kata)) tasu(uri, kagi(h.torikeshi.date, h.kata), yen);
-  }
+  for (const s of st.sales) if (!masuTasu(uri, s, kazoeru(p, s))) return ng('読めない返金があります。');
   return { ok: true, uri };
 }
 
@@ -179,7 +181,48 @@ const utsuKikan = (mise, made, tsuki) => ({ kara: mise.kara, made: mise.made.sli
 // 手数料の引き算。両方が1〜99,999,999の整数の時だけ（負＝入った額の方が多い）。ほかは null
 export const nyukinTesu = (uri, yen) => (int(uri, 1, NMAX) && int(yen, 1, NMAX) ? uri - yen : null);
 // 升（日・払い方）が、今の設定でどの月の表に出るか＝その日が入る期間の終わりの月
-const deruTsuki = (s, p) => (d, k) => { const m = d.slice(0, 7); return nyukinKikan(k === 'point' ? p.kime : s.matome ? s.card : s[k], m).at(-1)[1] >= d ? m : addDays(tsukiZ(m), 1).slice(0, 7); };
+const deruTsuki = (s, p) => {
+  const owari = new Map(); // 締め日と月ごとに、最後の期間の終わりを1回だけ数える
+  return (d, k) => { const m = d.slice(0, 7), kime = k === 'point' ? p.kime : s.matome ? s.card : s[k], g = kime + '|' + m; if (!owari.has(g)) owari.set(g, nyukinKikan(kime, m).at(-1)[1]); return owari.get(g) >= d ? m : addDays(tsukiZ(m), 1).slice(0, 7); };
+};
+// ポイントの入金の設定を保存する（定め＝docs/uriage-h3a2.md）。a＝{ ato, kara, kime, mita, mitometa, today }。通れば { ok, hajime }＝kara の日に効いている行の日（無ければ null）
+const onaji = (p, v) => !!v && typeof v === 'object' && JSON.stringify([p.kime, p.ato]) === JSON.stringify([v.kime, v.ato]);
+const nenIru = (today, l) => l.some((d) => d.slice(0, 4) !== today.slice(0, 4)); // 1つの文の中に今日と違う年が在れば、全部に年を付ける
+export function savePoint(st, a) {
+  if (!isDate(a.today)) return ng(TOKEI);
+  if (typeof a.ato !== 'boolean') return ng('ポイントの入金を選んでください。');
+  if (a.ato && !KIME.includes(a.kime)) return ng('締め日を選んでください。');
+  if (!isDate(a.kara) || a.kara < '2000' || a.kara > a.today) return ng('いつの売上からかを選んでください。');
+  const l = nyukinYomu(st); if (l === null) return ng(YOMENAI);
+  const mae = pointYomu(st); if (!mae) return ng('ポイントの設定を読めません。');
+  const nokosu = mae.ato.filter((v) => v[0] < a.kara);
+  const ima = { kime: a.ato ? a.kime : mae.kime, ato: a.ato === (nokosu.at(-1)?.[1] ?? false) ? nokosu : [...nokosu, [a.kara, a.ato]] };
+  const ok = { ok: true, hajime: ima.ato.at(-1)?.[0] ?? null };
+  if (onaji(ima, mae)) return ok; // 2度押し・2台で同じ物
+  if (st.pointNyukin === undefined ? a.mita !== null : !onaji(mae, a.mita)) return ng('開いている間に、ポイントの設定が変わりました。');
+  const go = { ...st, pointNyukin: ima }; if (!pointYomu(go)) return ng('ポイントの設定を読めません。');
+  const s = nyukinSettei(st.shop); if (s === null) return ng('入金の期間の設定を読めません。選び直してください。');
+  const u = nyukinUri(st), v = nyukinUri(go); if (!u.ok) return u; if (!v.ok) return v;
+  const iki = l.filter(ikiru);
+  if (!a.ato) { // お店のポイントに替わる会計の升を、入金の記録が取っていれば断る
+    const toru = new Set(iki.flatMap((r) => r.wake.map(([d, k]) => kagi(d, k)))); let hi = '';
+    for (const k of st.sales) if (k.date > hi && pointHi(mae, k.date) && !pointHi(ima, k.date)) { const m = new Map(); masuTasu(m, k, HARAI.point); if ([...m].some(([g, yen]) => yen !== 0 && toru.has(g))) hi = k.date; }
+    if (hi) {
+      const tsugi = addDays(hi, 1), dame = tsugi > a.today, nen = nenIru(a.today, dame ? [hi] : [hi, tsugi]), ji = (d) => (nen ? d.slice(0, 4) + '/' : '') + +d.slice(5, 7) + '/' + +d.slice(8);
+      return ng(`${ji(hi)} までの売上の入金が打ってあります。${dame ? '先にその入金を取り消してください。' : ji(tsugi) + ' からの日を選んでください。'}`);
+    }
+  }
+  if (a.kara < a.today) { // 前の日付で、まだの額が変わる月が在れば確かめる
+    const tsuki = (uri, p) => { const m = new Map(), deru = deruTsuki(s, p); for (const [g, yen] of madaMap(uri, iki)) if (yen) tasu(m, deru(...hodoku(g)), yen); return m; };
+    const A = tsuki(u.uri, mae), B = tsuki(v.uri, ima), chigau = [...new Set([...A.keys(), ...B.keys()])].filter((m) => (A.get(m) ?? 0) !== (B.get(m) ?? 0)).sort();
+    if (chigau.length) {
+      const hashi = [...new Set([chigau[0], chigau.at(-1)])], nen = nenIru(a.today, hashi), gaku = (M) => kaku(wa(chigau.map((m) => M.get(m) ?? 0)));
+      const bun = `${hashi.map((m) => (nen ? m.slice(0, 4) + '年' : '') + +m.slice(5) + '月').join('〜')}の まだの額が ${gaku(A)}→${gaku(B)} に変わります。`;
+      if (!Array.isArray(a.mitometa) || !a.mitometa.includes(bun)) return { ...ng(bun), kiku: [bun] };
+    }
+  }
+  st.pointNyukin = ima; return ok;
+}
 // 入金の表（定め＝docs/gekkei-d1b2a.md）。読むだけ。済み＝終わりの日がその月の生きた記録、まだ＝今の設定の期間ごとの升のまだの和
 export function nyukinHyou(st, tsuki, today) {
   if (typeof tsuki !== 'string' || !/^\d{4}-\d\d$/.test(tsuki) || !isDate(tsuki + '-01') || !isDate(today)) return ng(TOKEI);

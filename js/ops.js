@@ -2,7 +2,7 @@
 // 倉庫につなぐ時（作る順番の3）は、この ops を倉庫の関数に置き換える＝画面は変えない。
 import { DARE, dashinaosu, finishSale, hazusu, henkinErabi, henkinSuru, henkinYame, HI, kbnOf, modosu, naosu, paid, RYOGAKU, ryoshuDasu, WARI } from './regi.js';
 import { kaiUtsusu, shimeru, shimeYame, tsukaiIre, tsukaiNaosu, tsukaiYame } from './shime.js';
-import { nyukinIre, nyukinNaosu, nyukinSettei, nyukinYame } from './nyukin.js';
+import { nyukinIre, nyukinNaosu, nyukinSettei, nyukinYame, savePoint } from './nyukin.js';
 export const STEP = 30;
 export const LIVE = ['yoyaku', 'kita']; // 時間を使う予約（取り消し・来なかった は使わない）
 const DAY = 86400000;
@@ -280,6 +280,7 @@ export const OPS = {
     if (!nyukin) return ng('入金の期間を選んでください。');
     st.shop = { ...st.shop, nyukin }; return { ok: true };
   },
+  savePointNyukin: (st, a) => savePoint(st, a), // ポイントの入金（定め＝docs/uriage-h3a2.md）。店の中（shop）には置かない
   saveTsuri(st, a) { // 最初のお釣り（定め＝docs/kaiten-b.md）
     if (st.shop.junbi !== true) return ng('開店の準備は終わっています。');
     if (tsuriOf({ tsuri: a.tsuri }) === null) return ng('最初のお釣りを、0円から9,999,999円までで入れてください。');
