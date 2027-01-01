@@ -9,6 +9,13 @@ const bk = (o) => ({ id: 'k1', isNew: true, date: W, start: 840, len: 120, staff
 const run = (s, op, a) => { const r = apply(s, op, a); assert.ok(r.ok, r.msg); return r.state; };
 const no = (s, op, a, re) => { const r = apply(s, op, a); assert.equal(r.ok, false); assert.match(r.msg, re); return r; };
 t('日付', () => { assert.equal(dow(W), 3); assert.equal(addDays('2027-02-28', 1), '2027-03-01'); assert.equal(addDays('2027-12-31', 1), '2028-01-01'); assert.equal(md(W), '3月17日（水）'); assert.ok(!isDate('2027-02-30')); });
+t('日付の確かめ', () => {
+  for (const s of ['2027-02-28', '2028-02-29', '2000-02-29', '2027-12-31', '2027-04-30']) assert.equal(isDate(s), true, s);
+  for (const s of ['2027-02-29', '2100-02-29', '2027-04-31', '2027-13-01', '2027-00-10', '2027-01-00', '2027-1-1', '2027-01-01 ', '2027-01-01\n', '２０２７-01-01', '', null, undefined, 20270101, ['2027-01-01']]) assert.equal(isDate(s), false, String(s));
+  const moto = (s) => { const d = new Date(s + 'T00:00:00Z'); return !isNaN(d) && d.toISOString().slice(0, 10) === s; }, p = (v, k) => String(v).padStart(k, '0'); let kazu = 0; // 暦の正解＝Date
+  for (const y of [0, 1900, 2000, 2026, 2027, 2028, 2100, 9999]) for (let m = 0; m <= 13; m++) for (let d = 0; d <= 32; d++) { const s = p(y, 4) + '-' + p(m, 2) + '-' + p(d, 2); assert.equal(isDate(s), moto(s), s); kazu++; }
+  assert.equal(kazu, 3696);
+});
 t('数の読み', () => { assert.equal(num('１３，２００円'), 13200); assert.equal(num('¥5,500'), 5500); assert.equal(num(''), null); assert.equal(num('-5'), null); assert.equal(num('5.5'), null); assert.equal(num('abc'), null); assert.deepEqual(['20000', '¥20,000', '２００００', '05', '0', '', '999', '1000000'].map(kaneji), ['¥20,000', '¥20,000', '¥20,000', '¥5', '¥0', '', '¥999', '¥1,000,000']); assert.deepEqual(['¥20,000', 'あ', '-5', ''].map(raku), ['20000', 'あ', '-5', '']); });
 t('検索の字と行', () => { assert.equal(norm('イシカワ ミサキ'), 'いしかわみさき'); assert.equal(rowOf('がとう'), 'か'); assert.equal(rowOf('イシ'), 'あ'); assert.equal(rowOf(''), 'ほか'); });
 t('店の時間の外も、1回だけ訊いて入れる（定め＝docs/heiten-toi.md）', () => {
@@ -210,5 +217,5 @@ t('表と窓の時刻の幅＝店の時間・いつもの勤務・その日の�
   assert.equal(h((c) => { nobi(c); c.bookings = [bk(480, 60)]; }, ['']), '600-1200'); assert.equal(h(() => {}, [D], ['a'], { start: 510, len: 20 }), '510-1200'); assert.equal(h(() => {}, [D], ['a'], { start: 1230, len: 45 }), '600-1290');
   assert.equal(h(yo(0, 30)), '0-1200'); assert.equal(h(yo(1410, 60)), '600-1440'); assert.equal(h(yo(-10, 30)), '0-1200');
 });
-if (n < 24) process.exitCode = 1;
-console.log(`予約の決まり ${n}/25`);
+if (n < 25) process.exitCode = 1;
+console.log(`予約の決まり ${n}/26`);

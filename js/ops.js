@@ -7,7 +7,13 @@ export const STEP = 30;
 export const LIVE = ['yoyaku', 'kita']; // 時間を使う予約（取り消し・来なかった は使わない）
 const DAY = 86400000;
 export const toDate = (s) => new Date(s + 'T00:00:00Z');
-export const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(toDate(s)) && toDate(s).toISOString().slice(0, 10) === s;
+const TSUKI_HI = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+// 会計を読むたびに何万回も呼ぶので、Date を作らずに数で見る（答えは Date で見るのと同じ＝tests/ops.test.mjs）
+export const isDate = (s) => {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const y = +s.slice(0, 4), m = +s.slice(5, 7), d = +s.slice(8), uru = y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0);
+  return d >= 1 && d <= (m === 2 && uru ? 29 : TSUKI_HI[m - 1] ?? 0);
+};
 export const addDays = (s, n) => new Date(+toDate(s) + n * DAY).toISOString().slice(0, 10);
 export const dow = (s) => toDate(s).getUTCDay();
 export const hm = (m) => Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0');
