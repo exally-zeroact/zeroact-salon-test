@@ -4,10 +4,10 @@ import { readFileSync } from 'node:fs';
 import { narabe } from '../js/gekkeikami.js';
 import { habaTsukuru } from '../js/kamibuhin.js';
 import { hibou } from '../js/hibou.js';
-import { egaku } from '../js/gekkeipdf.js';
+import { egaku as egakuDai } from '../js/gekkeipdf.js';
 import { PDFLib, fontkit, MOTO, A, modosu, bangou } from './yomimodosu.mjs';
 let n = 0, all = 0; const t = async (name, f) => { all++; try { await f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
-const haba = habaTsukuru(A);
+const haba = habaTsukuru(A), egaku = (a, mai) => egakuDai(a, mai, '月次集計');
 // 絵10の月
 const E10 = JSON.parse(readFileSync(new URL('./e10-ichi.json', import.meta.url), 'utf8')), hi = {};
 for (const [x, , w, h] of E10.bou) if (w < 18) hi[`2027-03-${String(Math.round((x - 64) / 21.61) + 1).padStart(2, '0')}`] = { yen: Math.round(((h / 92) * 132000) / 100) * 100, count: 1 };
@@ -77,5 +77,7 @@ await t('5 読めない物が在れば止まる', async () => {
 });
 await t('6 大きさと、書き残す事', async () => {
   assert.ok(P10.bytes.length < 120 * 1024, String(P10.bytes.length)); const { doc } = await modosu(P10.bytes); assert.equal(doc.getTitle(), '月次集計'); assert.deepEqual([doc.getAuthor(), doc.getCreationDate(), doc.getModificationDate(), doc.getSubject(), doc.getKeywords()], Array(5).fill(undefined));
+  assert.equal((await modosu((await egakuDai(A, M10, '売上報告書')).bytes)).doc.getTitle(), '売上報告書');
+  for (const dai of [undefined, null, '', 5]) await assert.rejects(egakuDai(A, M10, dai), /紙の題が無い/); // 渡し忘れを黙って通さない
 });
 console.log(`gekkeipdf ${n}/${all}`); if (!process.exitCode && all !== 9) { console.log('試験の本数が違う'); process.exitCode = 1; }

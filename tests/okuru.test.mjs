@@ -1,6 +1,8 @@
 // 月次の紙の渡し方のうち、画面の要らない所（定め＝docs/gekkei-b3c.md）。押す・渡すは scripts/e2e.mjs
 import assert from 'node:assert/strict';
-import { namae, bun, naiBun, kikai } from '../js/okuru.js';
+import { namae as namaeShu, bun as bunShu, naiBun, kikai, kawatta, KAMI } from '../js/okuru.js';
+import { mise } from './uriage-mise.mjs';
+const namae = (...a) => namaeShu(...a, 'gekkei'), bun = (...a) => bunShu(...a, 'gekkei');
 let n = 0, all = 0; const t = (name, f) => { all++; try { f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 t('名前', () => {
   assert.equal(namae('サンプルサロン', '2027-03', '2027-03-17', false), '20270317_サンプルサロン_月次集計.pdf');
@@ -9,6 +11,20 @@ t('名前', () => {
   for (const x of ['', '  ', '..', undefined, null]) assert.equal(namae(x, '2027-03', '2027-03-31', false), '20270331_月次集計.pdf');
 });
 t('共有の字', () => { assert.equal(bun('サンプルサロン', '2027-03', false), '月次集計 2027年3月 サンプルサロン'); assert.equal(bun('', '2027-12', true), '【練習】月次集計 2027年12月'); });
+t('売上報告書の名と字', () => {
+  assert.equal(namaeShu('サンプルサロン', '2027-03', '2027-03-17', false, 'uriage'), '20270317_サンプルサロン_売上報告書.pdf'); assert.equal(namaeShu('サンプルサロン', '2027-02', '2027-03-17', true, 'uriage'), '練習_20270228_サンプルサロン_売上報告書.pdf'); assert.equal(namaeShu('', '2027-03', '2027-03-31', false, 'uriage'), '20270331_売上報告書.pdf');
+  assert.equal(bunShu('サンプルサロン', '2027-03', false, 'uriage'), '売上報告書 2027年3月 サンプルサロン'); assert.equal(bunShu('', '2027-12', true, 'uriage'), '【練習】売上報告書 2027年12月');
+  for (const shu of [undefined, 'x']) assert.throws(() => namaeShu('a', '2027-03', '2027-03-31', false, shu)); // 渡し忘れを黙って通さない
+});
+t('変わった時の字', () => {
+  assert.equal(kawatta('gekkei', false), '月次集計が変わったので、この紙は出していません。もう一度「PDFで出す」を押してください。'); assert.equal(kawatta('gekkei', true), '月次集計が変わりました。保存したPDFは古い物です。もう一度「PDFで出す」を押してください。');
+  assert.equal(kawatta('uriage', false), '売上報告書が変わったので、この紙は出していません。もう一度「PDFで出す」を押してください。'); assert.equal(kawatta('uriage', true), '売上報告書が変わりました。保存したPDFは古い物です。もう一度「PDFで出す」を押してください。');
+});
+t('種類と紙の中身が合う', () => {
+  const q = mise(); q.uru('2027-03-02', 5500, 'genkin'); const ji = (shu) => { const r = KAMI[shu].kami(q.st, '2027-03', '2027-03-31', (s, size) => [...s].length * size, false); assert.ok(r.ok, r.msg); return r.mai.flat().map((o) => o.ji); };
+  assert.deepEqual(Object.entries(KAMI).map(([k, v]) => [k, v.na]), [['gekkei', '月次集計'], ['uriage', '売上報告書']]);
+  assert.ok(ji('uriage').includes('受け取りの内訳') && ji('uriage').includes('売上報告書')); assert.ok(!ji('gekkei').includes('受け取りの内訳') && !ji('gekkei').includes('売上報告書') && ji('gekkei').includes('月次集計'));
+});
 t('出せない字', () => { assert.equal(naiBun([]), ''); assert.equal(naiBun(['𠮷', '𠮷']), '紙に出せないか、形が変わる字があります：𠮷'); assert.equal(naiBun([...'あいうえおか']), '紙に出せないか、形が変わる字があります：あ い う え お ほか'); });
 t('端末', () => { const k = (userAgent, maxTouchPoints = 0) => kikai({ userAgent, maxTouchPoints });
   assert.equal(k('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', 5), 'ios'); assert.equal(k('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 5), 'ios'); assert.equal(k('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'), 'pc');

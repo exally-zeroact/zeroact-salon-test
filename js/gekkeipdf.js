@@ -19,8 +19,9 @@ const kado = ({ w, h, maru: r, ue }) => {
   return `M ${r} 0 H ${w - r} A ${r} ${r} 0 0 1 ${w} ${r} V ${h - b}${b ? ` A ${b} ${b} 0 0 1 ${w - b} ${h}` : ''} H ${b}${b ? ` A ${b} ${b} 0 0 1 0 ${h - b}` : ''} V ${r} A ${r} ${r} 0 0 1 ${r} 0 Z`;
 };
 
-// → {bytes, nai}。nai＝元のままでは出せなかった字（呼んだ側が客に知らせる）
-export async function egaku(a, mai) {
+// dai＝PDF の題（紙の種類の名）。→ {bytes, nai}。nai＝元のままでは出せなかった字（呼んだ側が客に知らせる）
+export async function egaku(a, mai, dai) {
+  if (typeof dai !== 'string' || !dai) throw new Error('紙の題が無い');
   if (!Array.isArray(mai) || !mai.length || !mai.every((m) => Array.isArray(m) && m.length)) throw new Error('紙の中身が空');
   mai.flat().forEach(tashika);
   const { PDFDocument, rgb, degrees } = a.PDFLib, haba = habaTsukuru(a), nai = new Set(), tsukau = [new Set(), new Set()];
@@ -29,7 +30,7 @@ export async function egaku(a, mai) {
     const r = naosu(o.ji, a, o.futo); r.nai.forEach((c) => nai.add(c)); for (const c of r.ji) tsukau[+o.futo].add(c);
     return { ...o, ji: r.ji };
   }));
-  const doc = await PDFDocument.create({ updateMetadata: false }); doc.registerFontkit(a.fontkit); doc.setTitle('月次集計'); // 日付・店・客の名は入れない
+  const doc = await PDFDocument.create({ updateMetadata: false }); doc.registerFontkit(a.fontkit); doc.setTitle(dai); // 日付・店・客の名は入れない
   // 使った字だけの字体にして埋める（小さくできなければ丸ごと。見た目は同じ）
   const ume = async (moto, fk, ji) => {
     if (!ji.size) return null;
