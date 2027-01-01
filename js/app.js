@@ -1,4 +1,4 @@
-import { apply, motoOf, chigau, konaiMae, addDays, dow, hm, md, isDate, norm, telKey, rowOf, workOf, habaOf, nameOf, LIVE, STEP, raku, kaneji, num, resiOf, tsuriOf } from './ops.js';
+import { apply, motoOf, chigau, konaiMae, addDays, dow, hm, md, isDate, norm, telKey, rowOf, workOf, nobasu, habaOf, nameOf, LIVE, STEP, raku, kaneji, num, resiOf, tsuriOf } from './ops.js';
 import { store, clock, RENSHU, hanare, hanareru as saru } from './store.js';
 import { LINE as SEN } from './supa-config.js';
 import { paid, daySales, mikomi, ryogakuOf } from './regi.js';
@@ -213,7 +213,7 @@ ${blk ? inp('title', '名前', 'maxlength="30" placeholder="休憩"') : P.isNew 
 <div class="g2">${inp('date', '日にち', 'type="date" required')}${sel('start', '始まり', hajimari())}</div>
 ${fl('担当', sg(staff().map((s) => [s.id, s.name]), d.staffId, 'staffId'))}
 ${blk ? '' : fl('メニュー', sg([...(gone ? [[old.menuId, old.menuName]] : []), ...ms.map((m) => [m.id, m.name])], d.menuId, 'menuId', 'w') + (Number.isInteger(gaku) ? `<p id="ryokin">料金 <b>${yen(gaku)}</b></p>` : ''))}
-${fl(`かかる時間<span id="yasumi">${yasumi()}</span>`, `<div class="un">${btn('−30分', 'len', { v: -30 })}<b class="g" style="flex:1;text-align:center" id="when">${end ? `${hm(d.start)}〜${hm(end)}` : '—'}</b>${btn('＋30分', 'len', { v: 30 })}</div>`)}
+${fl(`かかる時間<span id="yasumi">${yasumi()}</span>`, `<div class="un">${btn('−30分', 'len', { v: -30 })}<b class="g" style="flex:1;text-align:center" id="when">${end ? `${hm(d.start)}〜${hm(end)}` : '—'}</b>${btn('＋30分', 'len', { v: 30 })}</div>${old && !paid(S, old.id) && LIVE.includes(d.status) ? `<p id="nobi" class="mut">${nobiHtml()}</p>` : ''}`)}
 ${blk ? '' : cust + (P.isNew && c ? maeFuda(c) : '') + fl('指名', sg([['1', 'あり'], ['', 'なし']], d.shimei ? '1' : '', 'shimei'))}${area('memo', 'メモ')}${P.isNew || blk || !LIVE.includes(old.status) ? '' : paid(S, old.id) ? btn('会計を見る', 'kmita', { id: old.id }, 'big') : old.date <= today ? btn('会計へ', 'kaikei', { id: old.id }, 'big') : ''}`;
   return [P.isNew ? '予約を入れる' : blk ? '予定を直す' : '予約を直す', (old?.status === 'torikeshi' ? '<p class="note">取り消した予約です。戻す時は「まだ」を選んで保存します。</p>' : old?.status === 'konai' ? '<p class="note">来なかった事にした予約です。戻す時は「まだ」か「来店」を選んで保存します。</p>' : '') + body, (P.isNew || old.status === 'torikeshi' ? '' : btn(P.ask2 ? (blk ? 'この予定を消す' : '本当に取り消す') : blk ? '予定を消す' : '予約を取り消す', 'bcancel', {}, 'red')) + btn(P.isNew ? (blk ? '予定を入れる' : '予約を入れる') : 'この内容に変える', 'save', {}, 'k big')];
 };
@@ -228,8 +228,17 @@ const konaiHiraku = (id, moto, kara) => {
 };
 const yasumi = () => { const { staffId, date } = P.d; return staffId && isDate(date) && !workOf(S, date, staffId) ? '　この日は休みです。' : ''; };
 // 日付を打った時、窓は作り直さない（作り直すと、打つ所が年へ戻る）。同じ中身なら触らない＝押している最中の釦を消さない（定め＝docs/yoyaku-hizuke.md）
-const ashiKae = () => { const f = $('.pf'), e = document.createElement('div'); e.innerHTML = ashi(PN[P.k]()[2]); if (e.innerHTML !== f.innerHTML) f.innerHTML = e.innerHTML; };
-const bkHi = () => { $('#yasumi').textContent = yasumi(); if ($('#maeji')) $('#maeji').textContent = maeHtml(); ashiKae(); };
+const kae = (f, h) => { const e = document.createElement('div'); e.innerHTML = h; if (e.innerHTML !== f.innerHTML) f.innerHTML = e.innerHTML; };
+const ashiKae = () => kae($('.pf'), ashi(PN[P.k]()[2]));
+// 何時まで延ばせるか（定め＝docs/nobasu.md）。長い名は、名の所だけ省く
+const nobiHtml = () => {
+  const q = nobasu(S, P.d); if (!q) return '';
+  const { owari, kagiri, made, naze, x } = q, onaji = x?.start === kagiri, toki = x && (onaji ? `次は ${hm(x.start)} ` : `${hm(x.start)} から`);
+  const a = made > owari ? `${hm(made)} まで延ばせます。` : x ? 'これ以上は延ばせません。' : '';
+  const b = !x ? { kinmu: `勤務は ${hm(kagiri)} までです。`, mise: `お店は ${hm(kagiri)} までです。`, hata: '' }[naze] : x.kind !== 'block' && !x.custId ? toki + (onaji ? 'からの' : '') + '予約です。' : `<span>${toki}${onaji ? '' : ' '}</span><span class="nbn">${esc(nameOf(S, x))}</span><span>${x.kind === 'block' ? '' : ' 様'}です。</span>`;
+  return `<span>${a}</span><span>${b}</span>`;
+};
+const bkHi = () => { $('#yasumi').textContent = yasumi(); if ($('#maeji')) $('#maeji').textContent = maeHtml(); if ($('#nobi')) kae($('#nobi'), nobiHtml()); ashiKae(); };
 const resHtml = () => { const kai = P.k === 'kkyaku'; if (!norm(P.d.q) && !telKey(P.d.q)) return ''; const l = find(P.d.q); return l.slice(0, 6).map((c, i) => `<button type="button" class="row ${i ? '' : 'f'}" data-a="${kai ? 'kerabu' : 'cpick'}" data-v="${c.id}"><div class="g"><b>${esc(c.name)} 様</b><p>${esc(c.yomi)}　${esc(c.tel)}</p></div></button>`).join('') + (l.length > 6 ? `<p class="mut" style="padding:8px 0">ほか${l.length - 6}人。もう少し打つと絞れます。</p>` : '') || `<p class="mut" style="padding:10px 0">見つかりません。${kai ? '名前なしのまま会計できます。' : '「新しいお客さま」から足せます。'}</p>`; };
 PN.cust = () => [P.isNew ? 'お客さまを足す' : 'お客さまを直す', inp('name', 'お名前', 'maxlength="40"') + inp('yomi', 'よみ（ひらがな）', 'maxlength="40"') + inp('tel', '電話', 'type="tel" inputmode="tel" maxlength="20"') + area('note', '注意すること') + area('memo', '好み・メモ'), (P.isNew ? '' : btn(P.ask2 ? '本当に消す' : 'このお客さまを消す', 'cdel', {}, 'red')) + btn('保存する', 'save', {}, 'k big')];
 const kane = (f, l, n = 10, ph = '¥', o = '') => `<input class="ip kane" data-f="${f}" data-kane id="f-${f}" value="${esc(kaneji(P.d[f]))}" inputmode="numeric" maxlength="${n}" aria-label="${l}" autocomplete="off" placeholder="${ph}" ${o}>`;

@@ -85,7 +85,7 @@ main{padding:0 14px 90px}.top{padding:14px 0 12px}.top h2{font-size:20px;width:1
 .rw{flex-wrap:wrap}.rw .ac{flex:1 1 100%;min-width:0;flex-wrap:wrap;gap:8px 12px;padding-left:56px}.rw .ac .tag{margin-right:auto}}
 @media(min-width:900px){.ph0{display:none!important}}
 /* 横2列のホームは札が細い＝予約の行の釦を下の段へ */
-.nks0{padding:2px 0 0}#ryokin{margin-top:10px}#ryokin b{font-weight:600}
+.nks0{padding:2px 0 0}#nobi{display:flex;flex-wrap:wrap;align-content:flex-start;height:40px;line-height:20px;margin-top:8px;white-space:pre}#nobi>span{display:flex;max-width:100%}.nbn{min-width:0;overflow:hidden;text-overflow:ellipsis}#ryokin{margin-top:10px}#ryokin b{font-weight:600}
 .erabu{display:none}@media(max-width:599px){.erabu{display:block;padding-bottom:10px}.erabu .seg{flex-wrap:wrap;row-gap:12px}.erabu .seg button{flex:1 0 auto}.hitori:not(.yasu) .hd,.hitori .hd>:not(.me):not(:first-child),.hitori .col:not(.me){display:none}.hitori .hd{grid-template-columns:var(--tw) minmax(0,1fr)!important}.hitori .tg{grid-template-columns:var(--tw) minmax(0,1fr)!important}.hitori .mk.pc{display:inline-block!important}.leg .pc{display:inline!important}}
 @media(max-width:1199px){.day .e .mk{display:none}}/* 狭い月の表は印より名前＝色で見分ける */
 @media(min-width:900px) and (max-width:1199px){.two .rw{flex-wrap:wrap}.two .rw .ac{flex:1 1 100%;min-width:0;flex-wrap:wrap;gap:8px 12px;padding-left:56px}.two .rw .ac .tag{margin-right:auto}}

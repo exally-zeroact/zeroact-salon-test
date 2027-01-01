@@ -1708,6 +1708,38 @@ try {
     { const [b, c] = await mk(w, h); await b.goto(url + '#cal/day/2027-03-20'); await evOsu(b); await b.waitForTimeout(850); await tap(b, '予約を取り消す'); await b.waitForTimeout(850); await tap(b, '本当に取り消す'); const undo = b.locator('.toast button'); await undo.waitFor(); await b.waitForTimeout(850); await kaku(b, '{'); await undo.click(); await b.waitForTimeout(300); await ko('保存 元に戻す（同じタブ）', await ji(b), DAME); await c.close(); }
   };
   // 予約の窓で日付を打つ間、欄を作り直さない（定め＝docs/yoyaku-hizuke.md。頭の数字は期待値の番号）
+  // 予約を直す窓：何時まで延ばせるか（定め＝docs/nobasu.md）
+  async function bkNobi(w, h) {
+    const [p, c] = await mk(w, h), N = `${w} 延ばせる時刻 `, K = 'salon-touch-1', HI = '2027-03-20', ko = (n, a, b) => is(N + n, eq(a, b), JSON.stringify(a));
+    let moto = null; // 自分 j＝14:00〜16:00 の待ち無し、次＝x。担当 a は 10〜19時・毎日出る
+    const oku = async (x, na = '森下 彩', j = {}, sumi = false) => {
+      moto = await p.evaluate(([K, HI, x, na, j, moto, sumi]) => {
+        const s = JSON.parse(localStorage.getItem(K)), b = moto ?? s.bookings.find((b) => b.date === HI && b.status === 'yoyaku' && b.kind === 'cust' && b.custId), z = { ...b, staffId: 'a', shimei: false, waitAt: 0, waitLen: 0, memo: '' };
+        Object.assign(s.shop, { open: 600, close: 1200, closedDow: [2], waitDouble: true }); Object.assign(s.staff.find((t) => t.id === 'a'), { start: 600, end: 1140, offDow: [] }); s.shifts = {};
+        s.sales = s.sales.filter((q) => q.id !== 'ns'); if (sumi) s.sales.push({ ...s.sales.find((q) => q.bookingId), id: 'ns', bookingId: 'j' }); s.customers = s.customers.filter((q) => q.id !== 'nx'); s.customers.push({ ...s.customers.find((q) => q.id === b.custId), id: 'nx', name: na, yomi: '', tel: '' });
+        s.bookings = [{ ...z, id: 'j', start: 840, len: 120, ...j }, ...(x ? [{ ...z, id: 'x', custId: 'nx', start: 990, len: 60, ...x }] : [])];
+        localStorage.setItem(K, JSON.stringify(s)); return b;
+      }, [K, HI, x, na, j, moto, sumi]);
+      await p.goto(url + '#cal/day/' + HI); await p.reload(); await evOsu(p, '.ev[data-id=j]'); await p.locator('.pn').waitFor(); await p.waitForTimeout(850);
+    };
+    const ji = () => p.locator('#nobi').evaluate((e) => e.textContent), hi = (v) => p.fill('#f-date', v);
+    const y = () => p.evaluate(() => { const r = (q) => { const b = document.querySelector(q).getBoundingClientRect(); return [b.top, b.height]; }; return [r('#nobi')[1], r('.pn [data-f=shimei]')[0] - r('#nobi')[0]]; });
+    const mieru = () => p.evaluate(() => { const n = document.querySelector('#nobi'), r = n.getBoundingClientRect(), l = [...n.querySelectorAll('span')].map((e) => e.getBoundingClientRect()); return l.every((b) => b.left >= r.left - 0.5 && b.right <= r.right + 0.5 && b.bottom <= r.bottom + 0.5); });
+    const hami = async (n) => { const o = await p.evaluate(look); is(N + n + '・はみ出し', !o.length, o.join(' ／ ')); ko(n + '・2行に収まる', [(await y())[0], await mieru()], [40, true]); if (shots) { await p.locator('#nobi').scrollIntoViewIfNeeded(); await p.screenshot({ path: shots + '/nobi-' + w + '-' + n + '.png' }); } };
+    await oku({}); ko('次の予約まで', await ji(), '16:30 まで延ばせます。次は 16:30 森下 彩 様です。'); await hami('1'); const y0 = await y();
+    await tap(p, '＋30分'); ko('延ばした後', [await p.locator('#when').innerText(), await ji()], ['14:00〜16:30', 'これ以上は延ばせません。次は 16:30 森下 彩 様です。']); await p.waitForTimeout(850);
+    await tap(p, '＋30分'); ko('重なると空', await ji(), ''); await p.waitForTimeout(850); await tap(p, '−30分'); await p.waitForTimeout(850); await tap(p, '−30分');
+    const yy = []; for (const [v, t] of [['2027-03-19', '19:00 まで延ばせます。勤務は 19:00 までです。'], ['2027-03-23', ''], ['', ''], ['0202-03-19', ''], [HI, '16:30 まで延ばせます。次は 16:30 森下 彩 様です。']]) { await hi(v); ko('日付 ' + (v || '空'), await ji(), t); yy.push(await y()); }
+    ko('日付を替えても下が動かない', yy.every((a) => eq(a, y0)), true);
+    await p.waitForTimeout(850); await tap(p, '＋30分'); await p.waitForTimeout(850); await tap(p, 'この内容に変える'); await p.locator('.pn').waitFor({ state: 'detached' }); ko('言った時刻まで延ばして保存', await st(p).then((s) => s.bookings.find((b) => b.id === 'j').len), 150);
+    await oku({ waitLen: 30, len: 90 }); ko('次が待ちから', await ji(), '17:00 まで延ばせます。16:30 から 森下 彩 様です。');
+    await oku({ custId: null }); ko('お客さまが未定', await ji(), '16:30 まで延ばせます。次は 16:30 からの予約です。');
+    for (const [n, x, na, t] of [['長い名', {}, 'あ'.repeat(40), 'あ'.repeat(40) + ' 様です。'], ['英字', {}, 'W'.repeat(40), 'W'.repeat(40) + ' 様です。'], ['記号', { start: 960 }, 'A&B <b> \'C\'', 'A&B <b> \'C\' 様です。'], ['予定', { kind: 'block', title: '休'.repeat(30), custId: null, menuId: undefined }, 'x', '休'.repeat(30) + 'です。']]) {
+      await oku(x, na); ko(n, await ji(), (x.start ? 'これ以上は延ばせません。次は 16:00 ' : '16:30 まで延ばせます。次は 16:30 ') + t); await hami(n);
+    }
+    await oku({}, '森下 彩', {}, true); ko('会計済みには置かない', [await p.locator('.pn').getByRole('button', { name: '会計を見る', exact: true }).count(), await p.locator('#nobi').count()], [1, 0]);
+    await c.close();
+  }
   async function bkHizuke(w, h) {
     const [p, c] = await mk(w, h), N = `${w} 予約の日付 `, K = 'salon-touch-1', HI = '2027-03-20', ko = async (n, a, b) => is(N + n, eq(a, b), JSON.stringify(a));
     let moto = null; const oku = async (o = {}) => { moto = await p.evaluate(([K, HI, o, moto]) => { const s = JSON.parse(localStorage.getItem(K)), b = moto ?? s.bookings.find((b) => b.date === HI && b.status === 'yoyaku' && b.kind === 'cust' && b.custId); s.bookings = [{ ...b, staffId: 'a', start: 660, len: 60, shimei: false, ...o }]; localStorage.setItem(K, JSON.stringify(s)); return b; }, [K, HI, o, moto]); await p.goto(url + '#cal/day/' + HI); await p.reload(); await evOsu(p); await p.locator('.pn').waitFor(); await p.waitForTimeout(850); };
@@ -2540,6 +2572,7 @@ try {
     ...kumi('yomenai', ...habaE(FU2, yomenai)),
     ...kumi('fuda', ...habaE([[280, 653], [320, 568], [390, 844], [440, 956], [568, 320], [820, 1180], [1100, 820], [1366, 1000]], fudaE), ...habaE(FU2, fudaA), ...habaE(FU2, fudaT)),
     ...kumi('ugoki', ...habaE([[280, 653], [390, 844], [568, 320], [1366, 1000]], ugokiE), ...habaE(FU2, ugokiA), ...habaE(FU2, ugokiB)),
+    ...kumi('nobi', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1366, 1000]], bkNobi)),
     ...kumi('bkhi', ...habaE([[280, 653], [390, 844], [1366, 1000]], bkHizuke)),
     ...kumi('bunke', ...[[280, 653], [390, 844], [1366, 1000]].map((v) => () => bunke(...v))),
     ...kumi('kaisu', ...[[280, 653], [390, 844], [1366, 1000]].map((v) => () => kaisu(...v))),

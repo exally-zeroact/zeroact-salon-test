@@ -91,6 +91,29 @@ function katachi(b) {
   if (!Number.isInteger(b.start) || b.start < 0 || !Number.isInteger(b.len) || b.len < 5 || b.start + b.len > 1440) return ng('時間を確かめてください。');
   return null;
 }
+// 予約に入れるメニューの値。前と同じメニューなら、受けた時の値段と待ちのまま。選べないメニューは null
+const menuBun = (st, old, a) => {
+  const m = old && old.menuId === a.menuId ? { ...old, id: old.menuId, name: old.menuName } : st.menus.find((x) => x.id === a.menuId && !x.del);
+  return m ? { menuId: m.id, menuName: m.name, price: m.price, waitAt: m.waitAt, waitLen: m.waitLen } : null;
+};
+const nenOk = (d) => d >= '2000' && d < '2100';
+// 在る予約を何時まで延ばせるか（定め＝docs/nobasu.md）。null＝今のままで保存が断るか訊く。
+// kagiri＝限り（予約 x・勤務・店・端）の時刻、made＝30分の釦で届く時刻、owari＝今の終わり
+export function nobasu(st, d) {
+  const old = st.bookings.find((x) => x.id === d.id);
+  if (!old || !isDate(d.date) || !nenOk(d.date) || katachi(d)) return null;
+  const w = workOf(st, d.date, d.staffId), m = d.kind === 'block' ? {} : menuBun(st, old, d), { open, close } = st.shop, owari = d.start + d.len;
+  if (!w || !m) return null;
+  const sue = Math.min(w.e, close), hata = Math.min(d.start + 720, 1440);
+  if (d.start < w.s || d.start < open || owari > sue) return null;
+  const aite = st.bookings.filter((x) => x.id !== d.id && x.date === d.date && x.staffId === d.staffId && LIVE.includes(x.status)).sort((a, b) => a.start - b.start);
+  const ataru = (e) => aite.find((x) => hits(st, x, { start: d.start, len: e - d.start, waitAt: m.waitAt, waitLen: m.waitLen }));
+  if (ataru(owari)) return null;
+  const saki = Math.max(owari, Math.min(sue, hata));
+  let kagiri = owari, x = null;
+  while (!(x = ataru(kagiri + 1)) && kagiri < saki) kagiri++;
+  return { owari, kagiri, made: owari + Math.floor((kagiri - owari) / STEP) * STEP, naze: x ? 'yoyaku' : kagiri < sue ? 'hata' : w.e <= close ? 'kinmu' : 'mise', x: x || null };
+}
 function put(st, b, force) {
   const p = st.staff.find((x) => x.id === b.staffId);
   if (!p || p.del) return ng('担当を選んでください。');
@@ -158,12 +181,9 @@ export const OPS = {
     if (b.kind === 'block') {
       b.title = text(a.title, 30) || '休憩';
     } else {
-      if (old && old.menuId === a.menuId) Object.assign(b, { menuId: old.menuId, menuName: old.menuName, price: old.price, waitAt: old.waitAt, waitLen: old.waitLen }); // 受けた時の値段のまま
-      else {
-        const m = st.menus.find((x) => x.id === a.menuId && !x.del);
-        if (!m) return ng('メニューを選んでください。');
-        Object.assign(b, { menuId: m.id, menuName: m.name, price: m.price, waitAt: m.waitAt, waitLen: m.waitLen });
-      }
+      const m = menuBun(st, old, a);
+      if (!m) return ng('メニューを選んでください。');
+      Object.assign(b, m);
       if (a.newCust) {
         const r = OPS.saveCustomer(st, { ...a.newCust, isNew: true });
         if (!r.ok) return r;
@@ -173,7 +193,7 @@ export const OPS = {
         if (b.custId && !st.customers.some((c) => c.id === b.custId)) return ng('お客さまが見つかりません。');
       }
     }
-    if (isDate(b.date) && (b.date < '2000' || b.date >= '2100')) return ng('日にちの年を確かめてください。'); // 打ちかけの年（0002年など）は残さない（定め＝docs/yoyaku-nen.md）
+    if (isDate(b.date) && !nenOk(b.date)) return ng('日にちの年を確かめてください。'); // 打ちかけの年（0002年など）は残さない（定め＝docs/yoyaku-nen.md）
     if (LIVE.includes(b.status)) {
       const r = put(st, b, a.force);
       if (!r.ok) return r;

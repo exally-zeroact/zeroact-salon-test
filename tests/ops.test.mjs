@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { habaOf, konaiMae, motoOf, apply, busy, workOf, num, raku, kaneji, norm, rowOf, addDays, dow, md, isDate, resiOf } from '../js/ops.js';
+import { nobasu, hm, habaOf, konaiMae, motoOf, apply, busy, workOf, num, raku, kaneji, norm, rowOf, addDays, dow, md, isDate, resiOf } from '../js/ops.js';
 import { sample } from '../js/sample.js';
 let n = 0; const t = (name, f) => { try { f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.message); process.exitCode = 1; } };
 const base = () => ({ v: 1, shop: { name: 'x', open: 600, close: 1200, closedDow: [2], waitDouble: true }, staff: [{ id: 'a', name: '青木', start: 600, end: 1200, offDow: [] }, { id: 'b', name: '佐伯', start: 600, end: 1200, offDow: [1] }],
@@ -217,5 +217,46 @@ t('表と窓の時刻の幅＝店の時間・いつもの勤務・その日の�
   assert.equal(h((c) => { nobi(c); c.bookings = [bk(480, 60)]; }, ['']), '600-1200'); assert.equal(h(() => {}, [D], ['a'], { start: 510, len: 20 }), '510-1200'); assert.equal(h(() => {}, [D], ['a'], { start: 1230, len: 45 }), '600-1290');
   assert.equal(h(yo(0, 30)), '0-1200'); assert.equal(h(yo(1410, 60)), '600-1440'); assert.equal(h(yo(-10, 30)), '0-1200');
 });
-if (n < 25) process.exitCode = 1;
-console.log(`予約の決まり ${n}/26`);
+t('何時まで延ばせるか（定め＝docs/nobasu.md）', () => {
+  // 担当 10〜19時・店 10〜20時・自分 j は 14:00〜16:00（カット＋カラー＝60分後から30分の待ち）
+  const X = (start, len, o) => ({ id: 'x', kind: 'cust', date: W, start, len, staffId: 'a', menuId: 'cut', menuName: 'カット', price: 5500, waitAt: 0, waitLen: 0, custId: 'c1', src: 'TEL', shimei: false, memo: '', status: 'yoyaku', ...o });
+  const J = (o) => X(840, 120, { id: 'j', menuId: 'cc', menuName: 'カット＋カラー', price: 13200, waitAt: 60, waitLen: 30, ...o });
+  const ten = (xs, j, f) => { const c = base(); c.staff[0].end = 1140; c.bookings = [J(j), ...xs]; if (f) f(c); return c; };
+  let kata = 0;
+  // 字の元＝「届く時刻 限り 訳 相手の始まり」。在る形は全部、保存の口とも突き合わせる（9）
+  const h = (xs, { j, f, d } = {}) => {
+    const c = ten(xs, j, f), e = { ...c.bookings[0], ...d }, mae = JSON.stringify([c, e]), q = nobasu(c, e), hozon = (len) => apply(c, 'saveBooking', { ...e, len });
+    assert.equal(JSON.stringify([c, e]), mae, '渡した物を変えない');
+    if (!q) return '空';
+    kata++;
+    assert.ok(hozon(q.made - e.start).ok, '届く時刻まで延ばして保存できる');
+    const koe = hozon(q.kagiri + 1 - e.start);
+    if (q.naze === 'yoyaku') { assert.equal(koe.ok, false); assert.match(koe.msg, /重なります/); } else if (q.kagiri === 1440) assert.match(koe.msg, /時間を確かめて/); else if (q.naze === 'hata') assert.ok(koe.ok); /* 720分は釦だけの上限 */ else assert.equal(koe.canForce, true);
+    return [hm(q.made), hm(q.kagiri), q.naze, q.x ? hm(q.x.start) : '-'].join(' ');
+  };
+  const e = (a, b) => assert.equal(a, b);
+  e(h([X(990, 90)]), '16:30 16:30 yoyaku 16:30');
+  e(h([X(960, 60)]), '16:00 16:00 yoyaku 16:00'); e(h([X(975, 60)]), '16:00 16:15 yoyaku 16:15'); e(h([X(1005, 60)]), '16:30 16:45 yoyaku 16:45');
+  e(h([X(1080, 60), X(990, 30, { id: 'y' })]), '16:30 16:30 yoyaku 16:30'); // 後から入れた予約が先に来る
+  e(h([]), '19:00 19:00 kinmu -'); e(h([], { j: { start: 1080, len: 60 } }), '19:00 19:00 kinmu -');
+  e(h([], { f: (c) => { c.staff[0].end = 1260; } }), '20:00 20:00 mise -'); e(h([], { f: (c) => { c.staff[0].end = 1200; } }), '20:00 20:00 kinmu -');
+  e(h([], { f: (c) => { c.shifts[W + '|a'] = { s: 600, e: 1035 }; } }), '17:00 17:15 kinmu -'); // その日だけの勤務
+  e(h([X(1140, 60)]), '19:00 19:00 yoyaku 19:00'); // 勤務の終わりと同じ時刻の予約は、予約を言う
+  e(h([X(900, 30), X(1020, 60, { id: 'y' })]), '17:00 17:00 yoyaku 17:00');
+  e(h([X(900, 30), X(1020, 60, { id: 'y' })], { f: (c) => { c.shop.waitDouble = false; } }), '空');
+  e(h([X(900, 30)], { f: (c) => { c.menus[0].min = 120; }, d: { menuId: 'cut' } }), '空');
+  e(h([X(990, 90, { waitLen: 30 })]), '17:00 17:00 yoyaku 16:30'); // 次が待ちから始まる
+  e(h([X(930, 60)], { j: { len: 60, waitLen: 60 } }), '16:00 16:00 yoyaku 15:30'); // 今の終わりが自分の待ちの中
+  for (const o of [{ status: 'torikeshi' }, { status: 'konai' }, { staffId: 'b' }, { date: '2027-03-18' }]) e(h([X(990, 90, o)]), '19:00 19:00 kinmu -');
+  e(h([X(990, 90, { status: 'kita' })], { f: (c) => { c.sales = [{ id: 's', bookingId: 'x' }]; } }), '16:30 16:30 yoyaku 16:30');
+  e(h([X(990, 90)], { j: { kind: 'block', title: '休憩', waitAt: undefined, waitLen: undefined } }), '16:30 16:30 yoyaku 16:30');
+  const nagai = (c) => { c.shop.open = 0; c.shop.close = 1440; c.staff[0].start = 0; c.staff[0].end = 1440; };
+  e(h([], { j: { start: 60, len: 60 }, f: nagai }), '13:00 13:00 hata -'); e(h([], { j: { start: 60, len: 720 }, f: nagai }), '13:00 13:00 hata -'); e(h([], { f: nagai }), '24:00 24:00 kinmu -');
+  // 空：保存が断るか訊く形
+  e(h([], { j: { start: 600, len: 60 }, f: (c) => { c.staff[0].start = 660; } }), '空'); e(h([], { j: { start: 570, len: 60 }, f: (c) => { c.staff[0].start = 540; } }), '空');
+  e(h([], { j: { start: 1110, len: 60 } }), '空'); e(h([X(930, 60)]), '空');
+  for (const d of [{ date: '0202-03-17' }, { date: '1999-03-17' }, { date: '2100-03-17' }, { date: '' }, { date: '2027-03-16' }, { start: null }, { len: null }, { staffId: null }, { menuId: 'nai' }]) e(h([], { d }), '空');
+  e(kata, 23); // 上の、空でない形の数
+});
+if (n < 27) process.exitCode = 1;
+console.log(`予約の決まり ${n}/27`);
