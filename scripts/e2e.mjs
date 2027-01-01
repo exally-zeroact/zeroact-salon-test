@@ -1824,6 +1824,31 @@ try {
     await hito('b'); ko('19時までの人', await han.allTextContents(), ['前半 10:00〜14:30', '後半 14:30〜19:00']); await hito('c'); ko('半分に切れない人には出さない', [await han.count(), await p.locator('.pn').getByText('半日', { exact: true }).count()], [0, 0]);
     await c.close();
   }
+  async function sagasuRan(w, h) { // お客さまを探す欄（虫めがね・消す）。一覧・予約の窓・レジの窓で同じ部品
+    const [p, c] = await mk(w, h), N = `${w} 探す欄 `, ko = (n, a, b) => is(N + n, eq(a, b), JSON.stringify(a)), q = p.locator('#f-q'), kesu = p.locator('.pn .sb button'), pn = p.locator('.pn');
+    const hako = async (n) => { const o = await p.evaluate(look); is(N + n + '・はみ出し', !o.length, o.join(' ／ ')); if (shots) await p.screenshot({ path: `${shots}/sagasu-${w}-${n}.png` }); };
+    const katachi = () => p.evaluate(() => { const e = document.querySelector('.sb').cloneNode(true), i = e.querySelector('input'); for (const a of ['id', 'data-f', 'value', 'placeholder', 'aria-label']) i.removeAttribute(a); if (i.getAttribute('style') === '') i.removeAttribute('style'); /* 絵を撮ると空の style が残る */ e.querySelector('button').removeAttribute('data-a'); return e.outerHTML; });
+    // 探す欄と候補のほかの、窓の中の全部（欄の値・釦の字と選び）
+    const hoka = () => p.evaluate(() => [location.hash, ...[...document.querySelectorAll('.pn input,.pn select,.pn textarea')].filter((e) => e.id !== 'f-q').map((e) => e.id + '=' + e.value), ...[...document.querySelectorAll('.pn button')].filter((e) => !e.closest('.sb,#res')).map((e) => [e.textContent, e.className, e.getAttribute('aria-pressed')].join()), document.querySelector('#when')?.textContent]);
+    const ima = async () => [await q.inputValue(), await p.locator('#res').innerHTML(), await kesu.isVisible(), await p.evaluate(() => document.activeElement.id)], KARA = ['', '', false, 'f-q'];
+    const mado = async (n) => {
+      const s0 = await p.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }])), h0 = await hoka(); ko(n + '空の間は消すが無い', await kesu.isVisible(), false);
+      ko(n + '見出しは欄の上・絵は欄の中ほど・案内の字が入る', await p.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), i = r('#f-q'), s = r('.pn .sb svg'), l = r('label[for=f-q]'), e = document.querySelector('#f-q'), g = getComputedStyle(e), x = document.createElement('canvas').getContext('2d'); x.font = `${innerWidth <= 320 ? 14 : 16}px ${g.fontFamily}`; return [l.bottom <= i.top, s.left > i.left && Math.abs((s.top + s.bottom - i.top - i.bottom) / 2) <= 1, x.measureText(e.placeholder).width <= e.clientWidth - parseFloat(g.paddingLeft) - parseFloat(g.paddingRight)]; }), [true, true, true]); await hako(n + '空');
+      await q.fill('いし'); ko(n + '打つと候補と消すが出る', [await p.locator('#res button').count() > 0, await kesu.isVisible()], [true, true]); await hako(n + '打った');
+      await kesu.click(); ko(n + '消す＝空・候補なし・焦点は欄', await ima(), KARA); ko(n + '窓のほかは変わらない', await hoka(), h0);
+      await p.keyboard.type('ぬぬぬ'); ko(n + '打ち直すと前の候補は残らない', [await p.locator('#res button').count(), /見つかりません/.test(await p.locator('#res').innerText())], [0, true]); await kesu.click();
+      await q.evaluate((e) => { e.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })); e.value = 'いし'; e.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true })); }); const n1 = await p.locator('#res button').count(); await kesu.click(); await q.evaluate((e) => e.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: 'いし' }))); ko(n + '変換の途中で消しても戻らない', [n1 > 0, ...await ima()], [true, ...KARA]);
+      ko(n + '窓のほかと入れ物はそのまま', [await hoka(), await p.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }])) === s0], [h0, true]); return katachi();
+    };
+    await p.goto(url + '#kar'); await p.locator('#q').waitFor(); const k0 = await katachi();
+    await p.goto(url + '#cal/day/2027-03-20'); await p.evaluate(() => { const k = 'salon-touch-1', s = JSON.parse(localStorage.getItem(k)); s.bookings = s.bookings.filter((v) => v.date !== '2027-03-20'); localStorage.setItem(k, JSON.stringify(s)); }); await p.reload(); await p.locator('.cell').first().waitFor({ state: 'attached' }); await p.locator('.cell').first().evaluate((e) => e.click()); await pn.waitFor(); // 低い画面でも必ず空きを押せるよう、その日を空にしてから
+    await tap(p, 'カット'); await tap(p, 'あり'); await p.fill('#f-memo', '窓側');
+    ko('予約の窓も一覧と同じ部品', await mado('予約 '), k0);
+    const b0 = (await st(p)).bookings.length; await p.locator('.pf .k').click(); await pn.waitFor({ state: 'detached' }); const bs = (await st(p)).bookings, nb = bs.at(-1); ko('消した後に入れた予約', [bs.length - b0, nb.custId ?? null, nb.menuName, nb.shimei, nb.memo], [1, null, 'カット', true, '窓側']);
+    await modoru(p); await p.waitForTimeout(860); await p.goto(url + '#reji'); await p.getByRole('button', { name: '会計する', exact: true }).click(); await p.locator('#kj-atama [data-a=kkyaku]').click(); await pn.waitFor();
+    ko('レジの窓も一覧と同じ部品', await mado('レジ '), k0);
+    await c.close();
+  }
   async function owariNaosu(w, h) { // 終わった画面から直す窓へ（定め＝docs/owari-naosu.md）
     const [p, c] = await mk(w, h), N = `${w} 終わりから直す `, ko = (n, a, b) => is(N + n, eq(a, b), JSON.stringify(a)), ma = () => p.waitForTimeout(860), s0 = await st(p), s = s0.sales.find((v) => v.custName && v.lines?.length && !v.henkin && !v.naoshi), pn = p.locator('.pn'), hash = () => p.evaluate(() => location.hash);
     const hako = async (n) => { const o = await p.evaluate(look); is(N + n + '・はみ出し', !o.length, o.join(' ／ ')); if (shots) await p.screenshot({ path: `${shots}/owarinao-${w}-${n}.png` }); };
@@ -2713,6 +2738,7 @@ try {
     ...kumi('kari', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1366, 1000]], bkKari)),
     ...kumi('soto', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1366, 1000]], bkSoto)),
     ...kumi('owarinao', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1366, 1000]], owariNaosu)),
+    ...kumi('sagasu', ...habaE([[280, 653], [320, 568], [390, 844], [568, 320], [1366, 1000]], sagasuRan)),
     ...kumi('han', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1366, 1000]], bkHan)),
     ...kumi('tan', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1366, 1000]], bkTan)),
     ...kumi('nobi', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1366, 1000]], bkNobi)),
