@@ -93,12 +93,14 @@ ${S.shop.junbi === true && !RENSHU ? JUNBI() : ''}${l.length ? `${late.length ? 
 <section class="card c3"><div><p class="mut">今日の予約</p><p><b>${l.length}件</b><span class="nb">（会計済み ${l.filter((b) => paid(S, b.id)).length}件）</span></p></div>${gakuran('uri')}${gakuran('miko')}${kaiNashi() ? '<p class="mut kn0">会計をすると、ここに出ます。</p>' : ''}</section></div>
 <div class="stack"><section class="card qc pc"><h3>お客さまに友だち追加してもらう</h3><p class="mut">押した時だけ、QRが出ます。</p>${btn('QRを出す', 'qr', {}, 'big')}</section><section class="card"><h3>1週間の予約数</h3><div class="bars">${Array.from({ length: 7 }, (_, i) => { const d = addDays(today, i), n = guests(d).length, c = closed(d); return `<button type="button" class="${i ? '' : 't'}" data-a="goday" data-d="${d}" aria-label="${md(d)} ${c ? '休み' : n + '件'}">${c ? '休' : n}<i style="height:${c ? 0 : Math.round(n / max * 70) + 2}px"></i>${+d.slice(8)}<br>${W[dow(d)]}</button>`; }).join('')}</div></section>${l.length ? '' : KOMATTA()}</div></div>`;
 };
+// 短い予約も名前が読める高さで描く（定め＝docs/mijikai.md）。15分より短い物は15分の高さ
+const takasa = (b) => Math.max(b.len, 15), tsume = (b) => b.len < 30 ? 'mj' : b.len < 40 ? 'tm' : '';
 // 1列ぶん。b の重なり（待ちに入れた予約）は横に並べる
 function column(d, sid, a, z, me) {
   const w = workOf(S, d, sid), y = (m) => `calc(var(--px)*${(m - a) / STEP})`, l = day(d).filter((b) => b.staffId === sid), ends = [];
   let grp = [], gEnd = -1; const lane = new Map();
   const flush = () => { grp.forEach((b) => { lane.get(b).n = ends.length; }); grp = []; ends.length = 0; };
-  for (const b of l) { if (b.start >= gEnd) flush(); let i = ends.findIndex((e) => e <= b.start); if (i < 0) i = ends.length; ends[i] = b.start + b.len; lane.set(b, { i, n: 1 }); grp.push(b); gEnd = Math.max(gEnd, b.start + b.len); }
+  for (const b of l) { if (b.start >= gEnd) flush(); let i = ends.findIndex((e) => e <= b.start); if (i < 0) i = ends.length; ends[i] = b.start + takasa(b); lane.set(b, { i, n: 1 }); grp.push(b); gEnd = Math.max(gEnd, b.start + takasa(b)); }
   flush();
   let h = '';
   if (!w) h += '<div class="off"></div>';
@@ -106,7 +108,7 @@ function column(d, sid, a, z, me) {
   // 今の線は予約より先に置く＝予約の下を通す（名前の上に重なると取り消し線に見える）
   if (d === today && now > a && now < z) h += `<div class="now" style="top:${y(now)}"></div>`;
   h += l.map((b) => { const { i, n } = lane.get(b), wt = b.kind !== 'block' && b.waitLen ? `<i class="wt" style="top:calc(var(--px)*${b.waitAt / STEP});height:calc(var(--px)*${Math.min(b.waitLen, b.len - b.waitAt) / STEP})">待ち</i>` : '';
-    return `<button type="button" class="ev ${sumi(b) ? 'done' : b.src} ${P?.d?.id === b.id ? 'pick' : ''}" data-a="open" data-id="${b.id}" style="top:${y(b.start)};height:calc(var(--px)*${b.len / STEP} - 1px);left:calc(${100 * i / n}% + 3px);width:calc(${100 / n}% - 6px)">${wt}<b>${b.kind === 'block' ? '' : `<i class="mk">${MK[b.src] ?? ''}</i>${b.shimei ? '<i class="mk pc">指</i>' : ''}`}${who(b)}${sumi(b) ? '<small>済</small>' : chu(b) ? '<small class="chu">施術中</small>' : ''}</b><span>${b.kind === 'block' ? `${hm(b.start)}〜${hm(b.start + b.len)}` : esc(b.menuName)}</span>${b.len > 60 && !(wt && b.waitAt < 60) ? `<span>${hm(b.start)}〜${hm(b.start + b.len)}</span>` : ''}</button>`; }).join('');
+    return `<button type="button" class="ev ${tsume(b)} ${sumi(b) ? 'done' : b.src} ${P?.d?.id === b.id ? 'pick' : ''}" data-a="open" data-id="${b.id}" style="top:${y(Math.min(b.start, z - takasa(b)))};height:calc(var(--px)*${takasa(b) / STEP} - 1px);left:calc(${100 * i / n}% + 3px);width:calc(${100 / n}% - 6px)">${wt}<b>${b.kind === 'block' ? '' : `<i class="mk">${MK[b.src] ?? ''}</i>${b.shimei ? '<i class="mk pc">指</i>' : ''}`}${who(b)}${sumi(b) ? '<small>済</small>' : chu(b) ? '<small class="chu">施術中</small>' : ''}</b><span>${b.kind === 'block' ? `${hm(b.start)}〜${hm(b.start + b.len)}` : esc(b.menuName)}</span>${b.len > 60 && !(wt && b.waitAt < 60) ? `<span>${hm(b.start)}〜${hm(b.start + b.len)}</span>` : ''}</button>`; }).join('');
   // 休みの列は中に高さを作る物が無い＝残った予約が見えなくなるので、幅の分の高さをここで決める
   return `<div class="col ${me ? 'me' : ''}"${w ? '' : ` style="min-height:${y(z)}"`}>${h}</div>`;
 }
