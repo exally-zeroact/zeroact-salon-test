@@ -1872,6 +1872,42 @@ try {
     await q.fill('い'); await p.locator('.pn .sb button').click(); await pn.locator('.x').click(); await pn.waitFor({ state: 'detached' }); ko('印を外して元に戻れば、そのまま閉じる', (await st(p)).bookings.length, n0);
     await c.close();
   }
+  async function oreE(w, h) { // 窓の選ぶ釦の字は語の途中で折れない・スタッフの月の表は名前と時刻の間が空く
+    const [p, c] = await mk(w, h), N = w + ' 字の折れ ', K = 'salon-touch-1', HI = '2027-03-20', pn = p.locator('.pn');
+    await p.evaluate(([K]) => { const s = JSON.parse(localStorage.getItem(K)); s.staff = s.staff.filter((y) => ['a', 'b', 'c'].includes(y.id)); for (const y of s.staff) Object.assign(y, { start: 600, end: y.id === 'c' ? 630 : 1200, offDow: [] });
+      Object.assign(s.shop, { open: 600, close: 1200, closedDow: [] }); s.sales = []; s.shifts = {}; s.bookings = []; localStorage.setItem(K, JSON.stringify(s)); }, [K]);
+    // 1字ずつの位置で行の切れ目を見る。切れてよいのは空きと <wbr> の所だけ。人とメニューの名前は、釦がその段いっぱい（.w は決まった幅）でも入らない時だけ折れてよい
+    const warui = (q) => p.evaluate((q) => { const l = [], g = document.createRange(), G = [...document.querySelectorAll(q)];
+      for (const S of G) { const B = [...S.querySelectorAll('.b')], R = B.map((x) => x.getBoundingClientRect()), sr = S.getBoundingClientRect();
+        for (const [i, x] of B.entries()) { const b = R[i], t = x.textContent, cs = getComputedStyle(x), naka = x.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), W = document.createTreeWalker(x, NodeFilter.SHOW_ALL), ji = []; let kire = true, go = 0;
+          for (let n; (n = W.nextNode());) { if (n.nodeName === 'WBR') kire = true; if (n.nodeType !== 3) continue;
+            for (let k = 0; k < n.data.length; k++) { if (/\s/.test(n.data[k])) { kire = true; continue; } g.setStart(n, k); g.setEnd(n, k + 1); const r = g.getBoundingClientRect(); if (kire) go++; ji.push({ r, kire, go }); kire = false; } }
+          const haba = (go) => ji.filter((v) => v.go === go).reduce((a, v) => a + v.r.width, 0), na = ['staffId', 'menuId'].includes(x.dataset.f) && (S.matches('.w') || b.width >= sr.width - 1);
+          for (let k = 1; k < ji.length; k++) if (!ji[k].kire && ji[k].r.top > ji[k - 1].r.top + 8 && !(na && haba(ji[k].go) > naka - 1)) l.push('折れ ' + t);
+          const T = Math.min(...ji.map((v) => v.r.top)), D = Math.max(...ji.map((v) => v.r.bottom)); if (ji.some((v) => v.r.left < b.left || v.r.right > b.right) || T < b.top - 3 || D > b.bottom + 3) l.push('字のはみ出し ' + t);
+          if (Math.abs(T + D - b.top - b.bottom) > 4) l.push('上下の真ん中 ' + t); if (b.left < sr.left - 1 || b.right > sr.right + 1) l.push('釦のはみ出し ' + t); if (parseFloat(cs.fontSize) < 12) l.push('字が小さい ' + t); if (b.height < 35.5) l.push('低い ' + t);
+          for (const [j, r] of R.entries()) if (j > i && b.left < r.right - 0.5 && r.left < b.right - 0.5 && b.top < r.bottom - 0.5 && r.top < b.bottom - 0.5) l.push('重なり ' + t); } }
+      return G.length ? [...new Set(l)] : ['選ぶ釦が無い']; }, q);
+    const mado = () => [...document.querySelectorAll('.pn,.pb,.pn .fl,.pn .b')].filter((e) => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth + 1).map((e) => e.className + ' ' + e.textContent.slice(0, 14));
+    const miru = async (n, f = look) => { const l = await warui('.pn .sg'), o = await p.evaluate(f); is(N + n, !l.length, l.join('／')); is(N + n + '・はみ出し', !o.length, o.join(' ／ ')); if (shots) await p.screenshot({ path: shots + '/ore-' + w + '-' + n + '.png' }); };
+    const iku = async (h) => { await p.goto('about:blank'); await p.goto(url + h); }, osu = async (q) => { await p.locator(q).first().evaluate((e) => e.click()); await pn.waitFor(); };
+    const kinmu = async () => { await iku('#set/staff'); await osu('.day[data-d="' + HI + '"]'); await pn.locator('[data-f=staffId][data-v=a]').click(); }, yoyaku = async () => { await iku('#cal/day/' + HI); await p.locator('.cell').first().waitFor({ state: 'attached' }); await osu('.cell'); };
+    // 月の表：同じ段なら間が4px以上、枠の中、名前を「…」にするのは1段使っても入らない時だけ
+    const tsuki = async (n) => { await iku('#set/staff'); await p.locator('.day .sh').first().waitFor(); const r = await p.evaluate(() => { const l = [], g = document.createRange(); let kazu = 0;
+      for (const e of document.querySelectorAll('.day .sh')) { const a = e.querySelector('.nm'), z = e.querySelector('.ls'), A = a.getBoundingClientRect(), b = e.getBoundingClientRect(), d = e.closest('.day').getBoundingClientRect(), t = e.textContent; if (!A.width) continue; kazu++; g.selectNodeContents(z); const q = g.getBoundingClientRect();
+        if (q.top < A.bottom - 2 && q.left - A.right < 4) l.push('間 ' + (q.left - A.right) + ' ' + t); if (Math.min(A.left, q.left) < b.left || Math.max(A.right, q.right) > b.right + 0.5 || b.right > d.right || Math.max(A.bottom, q.bottom) > b.bottom + 1 || b.bottom > d.bottom) l.push('枠の外 ' + t); if (a.scrollWidth > a.clientWidth + 1 && A.width < b.width - 9) l.push('名前が切れる ' + t); }
+      return [kazu, [...new Set(l)]]; }); is(N + n, r[0] >= 84 && !r[1].length, r[0] + ' ' + r[1].join('／')); if (shots) await p.screenshot({ path: shots + '/ore-' + w + '-' + n + '.png' }); };
+    await kinmu(); await miru('勤務');
+    if (w === 280) { const s = await p.addStyleTag({ content: '.pn .sg{display:grid;grid-template-columns:repeat(auto-fit,minmax(74px,1fr))}.pn .sg .b{overflow-wrap:anywhere}' }), l = await warui('.pn .sg'); is(N + '前の並びに戻すと、折れを見つける', l.includes('折れ いつも通り') && l.includes('折れ 時間を変える'), l.join('／')); await s.evaluate((e) => e.remove()); }
+    for (const [q, n] of [['[data-f=t][data-v=on]', '時間を変える'], ['[data-a=han] >> nth=0', '前半'], ['[data-a=han] >> nth=1', '後半']]) { await pn.locator(q).click(); await miru('勤務-' + n); }
+    await yoyaku(); await miru('予約'); await pn.locator('[data-v=ato]').click(); await pn.locator('[data-f=menuId]').first().click(); await miru('予約-名前はあとで');
+    await iku('#set/menu'); await osu('.mr'); await miru('メニュー');
+    if (w >= 900) await tsuki('月の表');
+    // 長い名前（人は10字まで・メニューは40字まで）・人が多い店。後ろの画面は見ず、窓の中だけを数える
+    await p.evaluate((K) => { const s = JSON.parse(localStorage.getItem(K)); const m = s.staff[0]; s.staff.push({ ...m, id: 'd', name: 'アシスタント', start: 630, end: 1170 }, { ...m, id: 'e', name: '長い名前の担当者さん' }, { ...m, id: 'f', name: 'とても長い名前の担当' }); s.menus[0].name = 'とても長い名前のメニュー'.repeat(3); localStorage.setItem(K, JSON.stringify(s)); }, K);
+    await kinmu(); await miru('長い名前-勤務', mado); await yoyaku(); await miru('長い名前-予約', mado); if (w >= 900) await tsuki('長い名前-月の表');
+    await c.close();
+  }
   async function owariNaosu(w, h) { // 終わった画面から直す窓へ（定め＝docs/owari-naosu.md）
     const [p, c] = await mk(w, h), N = `${w} 終わりから直す `, ko = (n, a, b) => is(N + n, eq(a, b), JSON.stringify(a)), ma = () => p.waitForTimeout(860), s0 = await st(p), s = s0.sales.find((v) => v.custName && v.lines?.length && !v.henkin && !v.naoshi), pn = p.locator('.pn'), hash = () => p.evaluate(() => location.hash);
     const hako = async (n) => { const o = await p.evaluate(look); is(N + n + '・はみ出し', !o.length, o.join(' ／ ')); if (shots) await p.screenshot({ path: `${shots}/owarinao-${w}-${n}.png` }); };
@@ -2774,7 +2810,8 @@ try {
     ...kumi('karabi', ...habaE([[280, 653], [320, 568], [390, 844], [820, 1180], [900, 1100], [1366, 1000]], karabi)),
     ...kumi('okuru', () => okuE(1366, 1000, {}, okuPC), () => okuE(1100, 800, {}, okuTochu), () => okuE(390, 844, IP, okuIP)), ...kumi('okuhaba', ...[[280, 653], [320, 568], [360, 740], [390, 844], [440, 956], [568, 320], [667, 375], [820, 1180], [900, 1100], [1024, 768], [1280, 800], [1440, 900]].map(([w, h]) => () => okuE(w, h, {}, okuHaba))),
     ...kumi('uriage', ...[[280, 653], [390, 844], [900, 1100], [1366, 1000]].map((v) => () => uriage(...v))),
-    ...kumi('ban', ...[[280, 653], [375, 667], [667, 375], [820, 1180], [1366, 1000]].map((v) => () => ban(...v)))]);
+    ...kumi('ban', ...[[280, 653], [375, 667], [667, 375], [820, 1180], [1366, 1000]].map((v) => () => ban(...v))),
+    ...kumi('ore', ...habaE([[280, 653], [320, 568], [360, 740], [390, 844], [440, 956], [568, 320], [900, 1000], [1024, 768], [1366, 1000]], oreE))]);
   { const [p, c] = await mk(1366, 1000); await p.goto(url + '#cal/day/2027-03-17'); await p.locator('.ev').first().waitFor(); is('今の線が出る', await p.locator('.now').count() === 3 && await p.locator('.nw').count() === 1); await c.close(); }
   { const [p, c] = await mk(390, 844); is('QRは最初は出ない', await p.locator('.qr').count() === 0); { const [x, y] = await Promise.all(['予約を入れる', 'QRを出す'].map((n) => p.getByRole('button', { name: n, exact: true }).boundingBox())); is('QRを出すは予約を入れるの右', Math.abs(x.y - y.y) < 2 && y.x >= x.x + x.width); } await p.getByRole('button', { name: 'QRを出す' }).click(); is('押すとQRが出る', await p.locator('.pn .qr').isVisible()); await p.locator('.pf .k').click(); await p.locator('.pn').waitFor({ state: 'detached' }); is('閉じるとQRは消える', await p.locator('.qr').count() === 0); await p.waitForTimeout(150); await p.getByRole('button', { name: 'QRを出す' }).click(); await p.goBack(); await p.locator('.pn').waitFor({ state: 'detached' }); is('戻るでも閉じる', await p.locator('.qr').count() === 0); await c.close(); }
   { const [p, c] = await mk(390, 844); await p.goto(url + '#kar'); const nm = () => p.locator('.lr').count(), ks = p.locator('.ks .b:visible'), all = await nm(); is('スマホは10の行だけ', await ks.count() === 10); await ks.first().click(); const a = await nm(); is('あ行で絞れる', a > 0 && a < all); await p.fill('#q', 'さき'); is('探す時は行の絞りを外す', /ささき/.test(await p.locator('.lr').first().innerText()) && await ks.count() === 0); is('当たった字に色', await p.locator('.lr mark').first().innerText() === 'さき'); is('人数が出る', await p.locator('.qn').innerText() === await nm() + '人');
