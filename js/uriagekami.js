@@ -1,0 +1,86 @@
+// 売上報告書の紙（絵12 v4）。数は uriagehoukoku.js の物を字にするだけで、足し引きしない・書かない。台紙＝kamiban.js。定め＝docs/uriage-h2a1.md
+import { uriageKami, genkinKami, tsukattaKami, shimeteNai, genkinChigai, nyukinKami } from './uriagehoukoku.js';
+import { makeKami, SUB, LINE, L, R, SHITA, CHU, kazu, yen } from './kamiban.js';
+const HIROI = 311, MIGI = R - HIROI, KEN = 0.64, RETSU = [0.43, 0.62, 0.81, 1].map((v) => L + (R - L) * v), MI = '―';
+const UKE = { genkin: '現金', card: 'カード', qr: 'QR決済', point: 'ポイント（お店）', cardqr: 'カード・QR' }, SHU = { kai: '買い出し', kotsu: '交通費', hoka: 'ほか' };
+const md = (d) => `${+d.slice(5, 7)}/${+d.slice(8)}`, hiJi = (d) => `${+d.slice(8)}日`, sen = (n) => (n === null ? MI : kazu(n)), hiku = (n) => (n === null ? MI : kazu(-n || 0)); // || 0 は −0 を 0 に
+const tesuJi = (n) => (n !== null && n < 0 ? '+' : '') + hiku(n); // 戻った額の方が多い手数料は＋（入金の画面と同じ）
+const ng = (msg) => ({ ok: false, msg });
+
+function genkinSetsu(g, hi) {
+  const s = { na: 'レジの現金の動き', chu: hi.length ? [hi.map(hiJi), 'は締めていません'] : null, gyo: [] };
+  if (!g) return hi.length ? s : null;
+  const o = (na, v) => s.gyo.push({ na, v });
+  o(g.kazoeHajime ? `${md(g.kazoeHajime)} に数え始めた額` : '月初めの現金', sen(g.moto)); o('現金の売上', sen(g.uri)); o('現金で使ったお金', hiku(g.tsukau));
+  if (g.ire) o('足したお金', sen(g.ire));
+  if (g.dasu) o('抜いたお金', hiku(g.dasu));
+  o('銀行に入れた額', hiku(g.ginIre));
+  if (g.ginTasu) o('レジに足した額', sen(g.ginTasu));
+  o('あるはずの額', sen(g.aru));
+  o(`レジに残った額（${md(g.hi)}）`, sen(g.nokotta)); s.kei = { na: `差額（${md(g.hi)} まで）`, v: (g.sa > 0 ? '＋' : '') + sen(g.sa) }; // 多い時の＋は日締めの紙と同じ
+  return s;
+}
+function nyukinSetsu(n, tsuki) {
+  const retsu = (g) => [sen(g.uri), tesuJi(g.tesu), sen(g.haitta), sen(g.mada)], mi = n.gyo.filter((g) => g.mikinyu[0]).map((g) => `${UKE[g.kata]} ${kazu(g.mikinyu[0])}件 ${kazu(g.mikinyu[1])}`);
+  return { na: `カード・QRの入金（${+tsuki.slice(5)}月に終わる期間の分）`, atama: ['売上', '手数料', '入金された額', 'まだの額'], gyo: n.gyo.map((g) => ({ na: UKE[g.kata], retsu: retsu(g) })), kei: { na: '合計', retsu: retsu(n.kei) },
+    ato: ['まだの額は、手数料を引く前の額です。', ...(mi.length ? [`入金された額のうち、通帳の額が未記入：${mi.join('・')}（手数料に入っていません）`] : [])] };
+}
+
+// haba(字, 大きさ, 太字か)＝字の幅・renshu＝練習中か
+export function uriageHoukoku(st, tsuki, today, haba, renshu) {
+  const u = uriageKami(st, tsuki, today);
+  if (!u.ok) return ng(u.naze);
+  const g = genkinKami(st, tsuki, today), t = tsukattaKami(st, tsuki, today), s = shimeteNai(st, tsuki, today), c = genkinChigai(st, tsuki, today), n = nyukinKami(st, tsuki, today);
+  const gDame = [g, s, c].find((v) => !v.ok), dame = (na, v) => ({ na, gyo: [], dame: v.naze });
+  if ((!gDame && c.chigai && (c.chigai.uri.length || c.chigai.tsukau.length)) || (n.ok && Object.values(n.zure).some((v) => v))) return ng('この月の売上報告書は、まだ出せません。');
+  const kara = u.kara && !gDame && !g.genkin && !s.hi.length && t.ok && !t.gyo.length && n.ok && ['uri', 'haitta', 'mada'].every((k) => !n.kei[k]) && !n.kei.tesu && n.gyo.every((v) => !v.uri && !v.haitta && !v.mada && !v.tesu);
+  const kei = (v) => ({ na: '合計', v: kazu(v) }), gyo = (na, ken, v) => ({ na, ken: kazu(ken) + '件', v: kazu(v) });
+  const dan = [[{ na: '売上の内訳', gyo: u.uchi.map((v) => gyo(v.na, v.ken, v.yen)), kei: kei(u.uri) }, { na: '受け取りの内訳', gyo: u.uke.map((v) => gyo(UKE[v.kata], v.ken, v.yen)), kei: kei(u.uri) }],
+    [gDame ? dame('レジの現金の動き', gDame) : genkinSetsu(g.genkin, s.hi), t.ok ? { na: '現金で使ったお金', gyo: t.gyo.map((v) => gyo(SHU[v.shu], v.ken, v.yen)), kei: kei(t.kei) } : dame('現金で使ったお金', t)]];
+  const [y, m] = tsuki.split('-').map(Number), hajime = `${y}年${m}月1日`;
+  return narabeU({ mise: st.shop?.name || '—', tsuki: hajime + (u.owari === u.a ? '' : `〜${hiJi(u.owari)}`), total: u.uri, migi: [['税抜き', yen(u.nuki)], ['売上に含まれる消費税（10%）', yen(u.zei)]], kara, dan,
+    nyukin: n.ok ? nyukinSetsu(n, tsuki) : dame('カード・QRの入金', n) }, haba, renshu);
+}
+
+// 並べる。dan＝左右の組・1つの組＝{na, chu（締めていない日）, gyo:[{na, ken, v}], kei, dame（断りの字）}
+export function narabeU(d, habaMoto, renshu) {
+  const k = makeKami('売上報告書', d.mise, d.tsuki, habaMoto, renshu), { haba, ji, hako, oru } = k;
+  k.ooji(d.total, d.migi);
+  if (d.kara) { ji(L, 208.3, 12.5, 'この月の会計はまだありません'); return k.owari(); }
+  k.B = 185.8;
+  // 額は右端 x に寄せ、hiroi に入るまで縮める（真ん中は動かない）。まだ入らなければ止める＝切れた額を紙に出さない
+  const gaku = (x, y, t, futo, hiroi) => {
+    const v = [1, 0.95, 0.9, 0.85].find((w) => haba(t, 12.5 * w, futo) <= hiroi);
+    if (!v) throw new Error('額が欄に入らない：' + t);
+    ji(x, k.naka(y, 12.5, v), 12.5 * v, t, { futo, yose: 'r' });
+  };
+  // 締めていない日：「・」の後だけで折る
+  const chuGyo = ([hi, ato]) => hi.map((t, i) => t + (i < hi.length - 1 ? '・' : ato)).reduce((l, t) => { if (l.length && haba(l.at(-1) + t, 12, false) <= HIROI) l[l.length - 1] += t; else l.push(t); return l; }, []);
+  // 1つの組を、描く物（高さ h と手）の並びにする
+  const mono = (s, x, haba0) => {
+    const l = [{ h: 53, kaku: (y) => ji(x, y + 28, 14, s.na, { futo: true }) }], r = x + haba0, atama = s.atama ? 0.24 * haba0 : (s.gyo.some((g) => g.ken) ? 0.46 : KEN) * haba0;
+    if (s.dame) return [...l, ...oru(s.dame, 12, haba0).map((t) => ({ h: CHU, kaku: (y) => ji(x, y, 12, t, { iro: SUB }) }))];
+    const gyo = (g, futo) => (y) => {
+      if (haba(g.na, 12.5, futo) > atama) throw new Error('名が欄に入らない：' + g.na);
+      ji(x, y, 12.5, g.na, { futo });
+      if (g.retsu) g.retsu.forEach((t, i) => gaku(RETSU[i], y, t, futo, 0.19 * haba0 - 8));
+      else { if (g.ken) ji(x + KEN * haba0, y, 12.5, g.ken, { futo, yose: 'r' }); gaku(r, y, g.v, futo, (1 - KEN) * haba0 - 8); }
+    };
+    if (s.chu) for (const t of chuGyo(s.chu)) l.push({ h: CHU, kaku: (y) => ji(x, y, 12, t, { iro: SUB }) });
+    if (s.atama) l.push({ h: 30, kaku: (y) => { s.atama.forEach((t, i) => ji(RETSU[i], y + 6, 11.5, t, { iro: SUB, yose: 'r' })); hako(x, y + 29, haba0, 1, LINE); } });
+    for (const g of s.gyo) l.push({ h: 30, kaku: (y) => { gyo(g, false)(y + 4.5); hako(x, y + 29, haba0, 1, LINE); } });
+    if (s.kei) l.push({ h: 34, kaku: (y) => gyo(s.kei, true)(y + 7) });
+    (s.ato ?? []).flatMap((t) => oru(t, 11, haba0)).forEach((t, i) => l.push({ h: i ? 16.5 : 24.5, kaku: (y) => ji(x, y + (i ? 0 : 8), 11, t, { iro: SUB }) }));
+    return l;
+  };
+  // 左右は一緒に動かす。入らなければ次の紙へ
+  const oku = (kumi) => {
+    const l = kumi.filter((v) => v[0]).map((v) => mono(...v)), takasa = Math.max(0, ...l.map((m) => m.reduce((n, o) => n + o.h, 0)));
+    if (k.B + k.sage + takasa > SHITA + 1e-6) { k.atarashii(); if (k.B + k.sage + takasa > SHITA + 1e-6) throw new Error('1つの表が紙に入らない'); }
+    for (const m of l) { let y = k.B; for (const o of m) { o.kaku(y); y += o.h; } }
+    k.B += takasa;
+  };
+  for (const [hidari, migi] of d.dan) oku([[hidari, L, HIROI], [migi, MIGI, HIROI]]);
+  oku([[d.nyukin, L, R - L]]);
+  return k.owari();
+}

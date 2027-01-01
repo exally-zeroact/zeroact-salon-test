@@ -28,3 +28,17 @@ export function ransu(tane){sd=tane;id=0;let st=base();const go=(op,a,tag)=>{let
   if(rnd(20)===0){st.shop.henkinHi=['kaeshita','moto'][rnd(2)]}
  }
  return{st,today:d}}
+// ── 紙の字を調べる（uriagekami・uriageran の両方で使う）──
+import assert from 'node:assert/strict';
+export const haba = (s, size) => [...s].reduce((w, c) => w + (c.charCodeAt(0) < 256 || c === '−' || c === '―' ? 0.56 : 1), 0) * size; // 字体の代わり（半角0.56・全角1）
+const SHIRI = 1072, hashi = (o) => { const w = haba(o.ji, o.size, o.futo); return o.yose === 'r' ? [o.x - w, o.x] : o.yose === 'c' ? [o.x - w / 2, o.x + w / 2] : [o.x, o.x + w]; };
+// 字が重ならない・欄（64〜730）と紙の下から出ない
+export function kasanari(mai) {
+  for (const l of mai) {
+    const js = l.filter((o) => o.ji !== undefined && !o.suke).map((o) => [...hashi(o), o.y, o.y + o.taka, o.ji]).sort((a, b) => a[2] - b[2]);
+    js.forEach(([a, b, y, z, s], i) => {
+      assert.ok(a >= 64 - 0.01 && b <= 730.01, '欄の外：' + s); if (!/ページ$/.test(s)) assert.ok(z <= SHIRI + 1, '下の外：' + s);
+      for (let k = i + 1; k < js.length && js[k][2] < z - 1; k++) assert.ok(js[k][0] >= b - 0.01 || js[k][1] <= a + 0.01, `重なり：${s}｜${js[k][4]}`);
+    });
+  }
+}
