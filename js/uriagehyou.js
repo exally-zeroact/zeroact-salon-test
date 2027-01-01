@@ -6,6 +6,7 @@ import { addDays, dow, workOf } from './ops.js';
 import { makeKami, SUB, LINE, L, R, kazu } from './kamiban.js';
 const KATA = ['genkin', 'card', 'qr', 'point'], NICHI = '9A3B2C', TAKA = 25, UE = 211.3; // 25＝31日と2行の店名で1枚に入る高さ
 const RETSU = [['人数', 230.7], ['現金', 330.7], ['カード', 436.7], ['QR決済', 536.7], ['ポイント', 616.7], ['売上', R]], HI_HABA = 84; // 名と右端・日付の字の幅
+export const tsukiJi = (q) => `${+q.tsuki.slice(0, 4)}年${+q.tsuki.slice(5)}月` + (q.owari === q.z ? '' : `（${+q.owari.slice(8)}日まで）`); // 紙の頭の月（kikan の答えから）
 const ng = (msg) => ({ ok: false, msg });
 
 // 日ごとの数 hi・人数 nin・合計 kei が、月の売上 t（tsukiMatome）と合うか
@@ -30,7 +31,7 @@ export function hyouKazu(st, tsuki, today) {
     kei.nin += n; kei.count += g.count; kei.total += g.total; for (const k of KATA) kei.kata[k] += g.kata[k];
   }
   if (!hyouAu(b.hi, nin, kei, t)) return ng('数が合わないので、売上表を出せません。');
-  return { ok: true, tsuki: `${+tsuki.slice(0, 4)}年${+tsuki.slice(5)}月` + (q.owari === q.z ? '' : `（${+q.owari.slice(8)}日まで）`), total: t.total, kara: !Object.keys(b.hi).length, gyo, kei };
+  return { ok: true, tsuki: tsukiJi(q), total: t.total, kara: !Object.keys(b.hi).length, gyo, kei };
 }
 
 // haba(字, 大きさ, 太字か)＝字の幅・renshu＝練習中か

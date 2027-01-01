@@ -4,11 +4,12 @@ import { hani } from './shukei.js';
 import { gekkeiKami } from './gekkeikami.js';
 import { uriageHoukoku } from './uriagekami.js';
 import { uriageHyou } from './uriagehyou.js';
+import { uriageMeisai } from './uriagemeisai.js';
 import { buhinYomu, habaTsukuru } from './kamibuhin.js';
 import { egaku } from './gekkeipdf.js';
 
 // 紙の種類。名と計算はここだけに置く
-export const KAMI = { gekkei: { na: '月次集計', kami: gekkeiKami }, uriage: { na: '売上報告書', kami: uriageHoukoku }, hyou: { na: '売上表', kami: uriageHyou } };
+export const KAMI = { gekkei: { na: '月次集計', kami: gekkeiKami }, uriage: { na: '売上報告書', kami: uriageHoukoku }, hyou: { na: '売上表', kami: uriageHyou }, meisai: { na: '売上明細', kami: uriageMeisai } };
 // 元＝Rakunally の seikyu/lib/seikyu-name.js の sanitize
 export const fairuJi = (s) => String(s ?? '').replace(/[\\/:*?"<>|]/g, '_').replace(/[\u0000-\u001F\u007F]/g, '_').replace(/\s+/g, ' ').trim().replace(/^[.\s]+|[.\s]+$/g, '').replace(/_{2,}/g, '_');
 export const namae = (mise, m, today, renshu, shu) => [renshu && '練習', hani(m, today)[1].replace(/-/g, ''), fairuJi(mise), KAMI[shu].na].filter(Boolean).join('_') + '.pdf';
