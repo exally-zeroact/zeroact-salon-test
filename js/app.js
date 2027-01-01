@@ -210,7 +210,7 @@ PN.bk = () => {
   const c = d.custId && S.customers.find((x) => x.id === d.custId);
   const cust = P.isNew && d.mode === 'new' ? `${inp('nname', 'お名前', 'maxlength="40"')}${inp('nyomi', 'よみ（ひらがな）', 'maxlength="40"')}${inp('ntel', '電話', 'type="tel" inputmode="tel" maxlength="20"')}${btn('いるお客さまから探す', 'cmode', { v: 'find' }, 's')}`
     : c ? fl('お客さま', `<div class="row f" style="padding:0"><div class="g"><b>${esc(c.name)} 様</b><p>${esc(c.tel)}</p></div>${btn('カルテ', 'cust', { id: c.id }, 's')}${btn('変える', 'cpick', { v: '' }, 's')}</div>${c.note ? `<p class="note" style="margin-top:8px">${esc(c.note)}</p>` : ''}`)
-      : sagasuInp('お客さま', '名前・よみ・電話番号で探す') + `<div class="res" id="res">${resHtml()}</div>${P.isNew ? `<div class="g2">${btn('新しいお客さま', 'cmode', { v: 'new' })}<span class="mut" style="align-self:center">空のままなら「名前はあとで」</span></div>` : ''}`;
+      : sagasuInp('お客さま', '名前・よみ・電話番号で探す') + `<div class="res" id="res">${resHtml()}</div>${P.isNew ? `<div class="sg">${btn('新しいお客さま', 'cmode', { v: 'new' })}<button type="button" class="b ${d.mode === 'ato' ? 'sel' : ''}" aria-pressed="${d.mode === 'ato'}" data-a="cmode" data-v="ato">名前はあとで</button></div>` : ''}`;
   const oc = old && !blk && S.customers.find((x) => x.id === old.custId), kai = oc && LIVE.includes(old.status) ? nankaime(S, today)(oc.id, old.date) : null, tel = telKey(oc?.tel);
   const sita = [kai && (kai.kai === 1 ? 'はじめて' : `${kai.kai}回目`), oc?.tel && esc(oc.tel)].filter(Boolean).join('・');
   const gaku = blk || (old && paid(S, old.id)) ? null : old && old.menuId === d.menuId ? old.price : S.menus.find((m) => m.id === d.menuId)?.price; // 保存した時に入る額
@@ -470,8 +470,8 @@ const A = {
   set: (x) => { const d = P.d; let v = x.v; if (x.f === 'shimei') v = !!v; if (P.k === 'pointset') d.kara = ps.hiKae(P, v, today); d[x.f] = v; if (x.f === 'menuId') d.len = S.menus.find((m) => m.id === v)?.min || d.len; if (x.f === 'kind') d.len = v === 'block' ? 60 : S.menus.find((m) => m.id === d.menuId)?.min ?? null; if (P.k === 'shift' && x.f === 'staffId') Object.assign(d, shiftOf(d.date, v)); if (P.k === 'shift') P.tan = null; clr(); if (P.k === 'nyuuchi') nk.utta(x.f); else draw(true); },
   tog: (x) => { const a = P.d[x.f]; P.d[x.f] = a.includes(x.v) ? a.filter((y) => y !== x.v) : [...a, x.v]; clr(); draw(true); },
   flip: (x) => { P.d[x.f] = !P.d[x.f]; clr(); draw(true); }, len: (x) => { const n = (P.d.len ?? 0) + +x.v; if (n >= STEP && n <= 720) P.d.len = n; clr(); draw(true); },
-  cmode: (x) => { P.d.mode = x.v; P.d.custId = null; if (x.v === 'new' && P.d.q && !P.d.nname) P.d[telKey(P.d.q).length > 5 ? 'ntel' : 'nname'] = P.d.q; clr(); draw(true); $(x.v === 'new' ? '#f-nname' : '#f-q')?.focus(); },
-  kiroku: (x) => go('reji/z/' + x.id), cpick: (x) => { P.d.custId = x.v || null; P.d.q = ''; clr(); draw(true); }, save: () => (P.k === 'nyuuchi' ? nk.hozon() : save(false)), force: () => { if (P.force) save(true); },
+  cmode: (x) => { const ato = x.v === 'ato'; if (ato) { $('#f-q')?.blur(); P.d.q = ''; } P.d.mode = x.v; P.d.custId = null; if (x.v === 'new' && P.d.q && !P.d.nname) P.d[telKey(P.d.q).length > 5 ? 'ntel' : 'nname'] = P.d.q; clr(); draw(true); if (!ato) $(x.v === 'new' ? '#f-nname' : '#f-q')?.focus(); }, // ato＝名前はあとで。印だけで、保存は空のままと同じ
+  kiroku: (x) => go('reji/z/' + x.id), cpick: (x) => { P.d.custId = x.v || null; P.d.q = ''; if (P.d.mode === 'ato') P.d.mode = 'find'; clr(); draw(true); }, save: () => (P.k === 'nyuuchi' ? nk.hozon() : save(false)), force: () => { if (P.force) save(true); },
   bcancel: () => { if (!P.ask2) { P.ask2 = true; return draw(true); } stat(P.d.id, 'torikeshi', P.d.kind === 'block' ? '予定を消しました' : '予約を取り消しました'); },
   cnew: () => open({ k: 'cust', isNew: true, d: { id: uid(), name: telKey(ui.q) ? '' : ui.q, yomi: '', tel: telKey(ui.q) ? ui.q : '', note: '', memo: '' } }), cedit: (x) => open({ k: 'cust', d: { ...S.customers.find((c) => c.id === x.id) } }),
   mnew: () => open({ k: 'menu', isNew: true, d: { id: uid(), name: '', price: '', min: '', waitAt: '', waitLen: '', line: true, desc: '', kbn: 'sejutsu' } }), menu: (x) => { const m = S.menus.find((y) => y.id === x.id); open({ k: 'menu', d: { ...m, kbn: m.kbn ?? 'sejutsu', min: m.min || '', waitAt: m.waitLen ? m.waitAt : '', waitLen: m.waitLen || '' } }); },
@@ -524,6 +524,7 @@ app.addEventListener('input', (e) => {
   const v = t.dataset.n ? +t.value : t.dataset.kane !== undefined ? raku(t.value) : t.value; if (P.d[t.dataset.f] === v) return;
   P.d[t.dataset.f] = v; clr(); document.querySelectorAll('.pf .err, .pf [data-a=force]').forEach((e) => e.remove()); // 古い断りの釦で、知らせずに入れない（定め＝docs/soredemo.md）
   if (P.k === 'knao') reji.nao(); else if (P.k === 'khen') reji.hen(); else if (P.k === 'tsukai') ds.utta(t.dataset.f); else if (P.k === 'bk' && t.dataset.f === 'date') { bkHi(); $('#f-start').innerHTML = opts_(P.d.start, hajimari()); } else if (P.k === 'pointset') ashiKae(); else if (P.k === 'nyuuchi') nk.utta(t.dataset.f);
+  if (t.dataset.f === 'q' && P.d.mode === 'ato') { P.d.mode = 'find'; const b = $('.pn [data-v=ato]'); b?.classList.remove('sel'); b?.setAttribute('aria-pressed', 'false'); } // 打ち始めたら「名前はあとで」の印を外す
   if (t.dataset.f === 'q') $('#res').innerHTML = resHtml(); // 打っている途中の字を消さないよう、結果だけ描き直す
 });
 app.addEventListener('change', (e) => { const t = e.target; if (P && t.tagName === 'SELECT') draw(true); });

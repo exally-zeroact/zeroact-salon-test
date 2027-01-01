@@ -1849,6 +1849,29 @@ try {
     ko('レジの窓も一覧と同じ部品', await mado('レジ '), k0);
     await c.close();
   }
+  async function nameAto(w, h) { // 予約の窓の［新しいお客さま］［名前はあとで］
+    const [p, c] = await mk(w, h), N = `${w} 名前はあとで `, K = 'salon-touch-1', ko = (n, a, b) => is(N + n, eq(a, b), JSON.stringify(a)), pn = p.locator('.pn'), q = p.locator('#f-q'), ato = p.locator('.pn [data-v=ato]');
+    const hako = async (n) => { await ato.scrollIntoViewIfNeeded(); const o = await p.evaluate(look); is(N + n + '・はみ出し', !o.length, o.join(' ／ ')); if (shots) await p.screenshot({ path: `${shots}/nameato-${w}-${n}.png` }); };
+    const shirushi = () => ato.evaluate((e) => [e.classList.contains('sel'), e.getAttribute('aria-pressed')]), ON = [true, 'true'], OFF = [false, 'false'], kara = async () => [await q.inputValue(), await p.locator('#res').innerHTML()];
+    const hoka = () => p.evaluate(() => [...[...document.querySelectorAll('.pn input,.pn select,.pn textarea')].filter((e) => e.id !== 'f-q').map((e) => e.id + '=' + e.value), ...[...document.querySelectorAll('.pn button')].filter((e) => !e.closest('.sb,#res') && e.dataset.v !== 'ato').map((e) => [e.textContent, e.className, e.getAttribute('aria-pressed')].join()), document.querySelector('#when')?.textContent]);
+    await p.goto(url + '#cal/day/2027-03-20'); const s0 = await p.evaluate((K) => { const s = JSON.parse(localStorage.getItem(K)); s.bookings = s.bookings.filter((v) => v.date !== '2027-03-20'); return JSON.stringify(s); }, K), n0 = JSON.parse(s0).bookings.length;
+    const hiraku = async (uchi = true) => { await p.evaluate(([K, s]) => localStorage.setItem(K, s), [K, s0]); await p.goto('about:blank'); await p.goto(url + '#cal/day/2027-03-20'); await p.locator('.cell').first().waitFor({ state: 'attached' }); await p.locator('.cell').first().evaluate((e) => e.click()); await pn.waitFor(); if (uchi) { await tap(p, 'カット'); await tap(p, 'あり'); await p.fill('#f-memo', '窓側'); } };
+    const hozon = async () => { await p.locator('.pf .k').click(); await pn.waitFor({ state: 'detached' }); await modoru(p); await p.waitForTimeout(860); const s = await st(p), { id, ...b } = s.bookings.at(-1); return { id, b, n: s.bookings.length - n0, k: s.customers.length }; };
+    await hiraku(); const moto = await hozon(); ko('釦を押さず空のまま入れる', [moto.n, moto.b.custId, moto.b.memo], [1, null, '窓側']);
+    await hiraku(); const h0 = await hoka(); ko('説明の字は無い', (await pn.innerText()).includes('空のままなら'), false); ko('初めは印が無い', await shirushi(), OFF);
+    ko('釦2つ＝同じ段・同じ幅・高さ36・字は1行で釦の中', await ato.evaluate((e) => { const l = [...e.parentElement.children], r = l.map((x) => x.getBoundingClientRect()), ji = l.map((x) => { const g = document.createRange(); g.selectNodeContents(x); return [...g.getClientRects()]; }); return [l.map((x) => x.textContent), r[0].top === r[1].top, Math.abs(r[0].width - r[1].width) < 1, ...r.map((x) => Math.round(x.height)), ji.every((j, i) => j.length === 1 && j[0].left >= r[i].left && j[0].right <= r[i].right)]; }), [['新しいお客さま', '名前はあとで'], true, true, 36, 36, true]); await hako('初め');
+    await q.fill('いし'); ko('打つと候補が出る', await p.locator('#res button').count() > 0, true); await ato.click(); ko('押すと印・欄と候補は空', [await shirushi(), await kara()], [ON, ['', '']]); ko('窓のほかは変わらない', await hoka(), h0);
+    ko('印は他の選ぶ釦と同じ', await p.evaluate(() => { const f = (e) => { const g = getComputedStyle(e); return [g.borderTopWidth, g.borderTopColor, g.fontWeight]; }; return JSON.stringify(f(document.querySelector('.pn [data-v=ato]'))) === JSON.stringify(f(document.querySelector('.pn [data-f=menuId].sel'))); }), true); await hako('押した');
+    await ato.click(); ko('2度押しても同じ', [await shirushi(), await kara(), await hoka()], [ON, ['', ''], h0]); const a = await hozon(); ko('保存は空のままの時と同じ', [a.n, a.k, a.b], [1, moto.k, moto.b]);
+    await p.locator(`.ev[data-id="${a.id}"]`).evaluate((e) => e.click()); await q.waitFor(); ko('直す窓には出さない', await ato.count(), 0);
+    await hiraku(); await ato.click(); await q.fill('いし'); ko('打つと印が外れ、候補が出る', [await shirushi(), await q.inputValue(), await p.locator('#res button').count() > 0], [OFF, 'いし', true]); const hito = p.locator('#res button').first(), cid = await hito.getAttribute('data-v'); await hito.click(); const b = await hozon(); ko('選んだ人で保存', [b.n, b.k, b.b], [1, moto.k, { ...moto.b, custId: cid }]);
+    await hiraku(); await ato.click(); await q.evaluate((e) => { e.focus(); e.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })); e.value = 'い'; e.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true })); }); ko('変換の途中でも外れ、欄は描き直さない', [await shirushi(), await q.inputValue(), await p.evaluate(() => document.activeElement.id)], [OFF, 'い', 'f-q']);
+    await ato.click(); await tap(p, '新しいお客さま'); ko('新しいお客さまへ移る', [await p.locator('#f-nname').inputValue(), await ato.count()], ['', 0]); await tap(p, 'いるお客さまから探す'); ko('戻ると印は無い', [await shirushi(), await hoka()], [OFF, h0]);
+    await ato.click(); await tap(p, '新しいお客さま'); await p.fill('#f-nname', '試し あと'); const d = await hozon(); ko('新しいお客さまで保存', [d.n, d.k, !!d.b.custId], [1, moto.k + 1, true]);
+    await hiraku(false); await ato.click(); await pn.locator('.x').click(); ko('印だけでも、他の選ぶ釦と同じく閉じる前に知らせる', (await p.locator('.pf').innerText()).includes('まだ保存していません。'), true); await tap(p, '続きを打つ'); ko('続きを打つと印が残る', await shirushi(), ON);
+    await q.fill('い'); await p.locator('.pn .sb button').click(); await pn.locator('.x').click(); await pn.waitFor({ state: 'detached' }); ko('印を外して元に戻れば、そのまま閉じる', (await st(p)).bookings.length, n0);
+    await c.close();
+  }
   async function owariNaosu(w, h) { // 終わった画面から直す窓へ（定め＝docs/owari-naosu.md）
     const [p, c] = await mk(w, h), N = `${w} 終わりから直す `, ko = (n, a, b) => is(N + n, eq(a, b), JSON.stringify(a)), ma = () => p.waitForTimeout(860), s0 = await st(p), s = s0.sales.find((v) => v.custName && v.lines?.length && !v.henkin && !v.naoshi), pn = p.locator('.pn'), hash = () => p.evaluate(() => location.hash);
     const hako = async (n) => { const o = await p.evaluate(look); is(N + n + '・はみ出し', !o.length, o.join(' ／ ')); if (shots) await p.screenshot({ path: `${shots}/owarinao-${w}-${n}.png` }); };
@@ -2739,6 +2762,7 @@ try {
     ...kumi('soto', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1366, 1000]], bkSoto)),
     ...kumi('owarinao', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1366, 1000]], owariNaosu)),
     ...kumi('sagasu', ...habaE([[280, 653], [320, 568], [390, 844], [568, 320], [1366, 1000]], sagasuRan)),
+    ...kumi('nameato', ...habaE([[280, 653], [320, 568], [360, 740], [390, 844], [440, 956], [568, 320], [1366, 1000]], nameAto)),
     ...kumi('han', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1366, 1000]], bkHan)),
     ...kumi('tan', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1366, 1000]], bkTan)),
     ...kumi('nobi', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1366, 1000]], bkNobi)),

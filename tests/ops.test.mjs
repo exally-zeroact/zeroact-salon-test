@@ -44,6 +44,7 @@ t('重なりは断る・隣り合わせは入る・待ちには入る', () => {
   assert.ok(apply(s, 'saveBooking', bk({ id: 'k3', staffId: 'b' })).ok);
   s.shop.waitDouble = false; no(s, 'saveBooking', bk({ id: 'k3', start: 900, len: 30, menuId: 'cut' }), /重なります/);
 });
+t('名前はあとで＝空のままと同じ形', () => { const f = (mode) => run(base(), 'saveBooking', bk({ custId: null, newCust: null, q: '', mode })).bookings; assert.equal(JSON.stringify(f('ato')), JSON.stringify(f('find'))); assert.equal(f('ato').at(-1).custId, null); });
 t('2度押しは1件', () => { let s = run(base(), 'saveBooking', bk()); s = run(s, 'saveBooking', bk()); assert.equal(s.bookings.length, 1); });
 t('休み・定休日・はみ出し', () => {
   no(base(), 'saveBooking', bk({ date: '2027-03-16' }), /休み/); no(base(), 'saveBooking', bk({ date: '2027-03-15', staffId: 'b' }), /休み/);
@@ -328,5 +329,5 @@ t('何時まで延ばせるか（定め＝docs/nobasu.md）', () => {
   for (const d of [{ date: '0202-03-17' }, { date: '1999-03-17' }, { date: '2100-03-17' }, { date: '' }, { date: '2027-03-16' }, { start: null }, { len: null }, { staffId: null }, { menuId: 'nai' }]) e(h([], { d }), '空');
   e(kata, 23); // 上の、空でない形の数
 });
-if (n !== 31) process.exitCode = 1;
-console.log(`予約の決まり ${n}/31`);
+if (n !== 32) process.exitCode = 1;
+console.log(`予約の決まり ${n}/32`);
