@@ -147,6 +147,9 @@ t('待ちに入れた予約がある間は「入れない」に切れない', ()
 t('メニューの打ち間違い', () => {
   const m = { id: 'm', isNew: true, name: 'パーマ', price: '8800', min: '90', waitAt: '30', waitLen: '30', line: true };
   run(base(), 'saveMenu', m); no(base(), 'saveMenu', { ...m, name: ' ' }, /名前/); no(base(), 'saveMenu', { ...m, name: 'カット' }, /同じ名前/); no(base(), 'saveMenu', { ...m, price: '' }, /値段/);
+  { const s = sample('2027-03-17', 800); assert.ok(s.menus.some((v) => !v.min) && s.menus.some((v) => v.line)); for (const v of s.menus) { const a = { ...v, line: !v.line }; if (!v.min) { no(s, 'saveMenu', a, /LINEの予約に出すには/); continue; } // 一覧の入切＝見ている中身に line だけ替えて渡す
+    const t = run(s, 'saveMenu', a); assert.equal(JSON.stringify(t), JSON.stringify({ ...s, menus: s.menus.map((u) => (u.id === v.id ? a : u)) })); assert.equal(JSON.stringify(run(t, 'saveMenu', v)), JSON.stringify(s)); }
+    const o = base(), k = o.menus[0]; assert.equal(k.kbn, undefined); assert.deepEqual(run(o, 'saveMenu', { ...k, line: !k.line }).menus[0], { ...k, line: !k.line, kbn: 'sejutsu' }); } // 種類の無い古い物は、窓の保存と同じに施術と書かれる
   no(base(), 'saveMenu', { ...m, waitLen: '90' }, /長く/); no(base(), 'saveMenu', { ...m, min: '', waitAt: '', waitLen: '' }, /かかる時間/); run(base(), 'saveMenu', { ...m, min: '', waitAt: '', waitLen: '', line: false });
 });
 t('見本の予約に重なりも休みの日の予約も無い（7つの曜日で）', () => {
