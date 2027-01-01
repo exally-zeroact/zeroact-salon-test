@@ -1,12 +1,12 @@
 // カード・QRの入金の画面（定め＝docs/gekkei-d2a.md・合わない行の案内＝d2b1.md・絵27）。見るだけ＝何も保存しない。数は js/nyukin.js の nyukinHyou が出した物だけで、ここでは足し引きしない
-import { NAZE, nyukinHyou, nyukinNokori, nyukinSettei, nyukinTesu } from './nyukin.js';
+import { NAZE, nyukinHyou, nyukinNokori, nyukinSettei, nyukinTesu, pointYomu, pointZenbu } from './nyukin.js';
 import { KAWATTA, hanji, hiraku, hirakuTochuu, hozonMono, kaeta, naosu, onaji, utenai, zairyou } from './nyuuchi.js';
 import { tsukiYomu, tsukiZure } from './shukei.js';
 
 // 見る月。1日・1年の字、無い・読めない・今より先は、今月
 export const nyukinTsuki = (s, today) => { const m = tsukiYomu(s, today); return m.length === 7 ? m : today.slice(0, 7); };
 const md = (d) => +d.slice(5, 7) + '月' + +d.slice(8) + '日';
-const NA = { card: 'カード', qr: 'QR決済', cardqr: 'カード・QR決済' };
+const NA = { card: 'カード', qr: 'QR決済', cardqr: 'カード・QR決済', point: 'ポイント' };
 const MI = '―'; // 通帳の額が未記入の行（定め＝docs/zennyukin.md）。¥0 とは見せない
 const KASANARI = { mo: '済みの期間の分も', nozoku: '済みの期間を除く' };
 const kikan = ({ kara, made }) => md(kara) + (kara === made ? '' : '〜' + (kara.slice(0, 7) === made.slice(0, 7) ? +made.slice(8) + '日' : md(made)));
@@ -44,18 +44,20 @@ export function makeNyugamen(x) {
       const st = x.S(), settei = nyukinSettei(st.shop) === null && nyukinHyou({ ...st, shop: { ...st.shop, nyukin: undefined } }, m, today).msg !== r.msg;
       return h + `<p class="err">${esc(r.msg)}</p><p class="nkyo">${settei ? btn('設定を開く', 'nav', { v: 'set/shop' }) : btn('もう一度読む', 'nkyomu', { m })}</p>`; }
     return h + `<div class="stack"><section class="card sku nku">${[['売上', yen(r.uri)], ['手数料', ...tesuUe(r)], ['入金された額', yen(r.haitta), r.mikinyu[0] ? `うち通帳未記入 ${yen(r.mikinyu[1])}` : ''], ['まだの額', yen(r.mada)]].map(([k, v, s]) => `<div><p class="mut">${k}</p><b>${v}</b>${s ? `<small>${s.split(' ').map((v) => `<span>${v}</span>`).join(' ')}</small>` : ''}</div>`).join('')}${r.chigau ? '<p class="mut skno"><span>集計の売上とは、</span><span>期間と返金の日の</span><span>数え方が違います。</span></p>' : ''}</section>
-<section class="card nkh"><h3>${nyukinDai(r, m)}</h3>${r.gyo.length ? `<table role="table"><thead role="rowgroup"><tr role="row">${['支払い', '期間', '売上', '手数料', '入金された額', '入金日'].map((n) => `<th role="columnheader" scope="col">${n}</th>`).join('')}<td role="cell"></td></tr></thead><tbody role="rowgroup">${r.gyo.map((g) => gyo(g, m, today) + annai(g, m, kon) + dokoDan(g, m, kon)).join('')}</tbody></table>` : '<p class="mut"><span>この月に終わる期間に、</span><span>カードとQRの</span><span>売上はありません。</span></p>'}${r.ato.length ? `<div class="nkat">${r.ato.map(([s, n]) => `<div><span class="mut">${s.slice(0, 4) === m.slice(0, 4) ? '' : s.slice(0, 4) + '年'}${+s.slice(5)}月の表に出る分</span><span class="nkay">${yen(n)}</span></div>`).join('')}</div>` : ''}</section></div>`;
+<section class="card nkh"><h3>${nyukinDai(r, m)}</h3>${r.gyo.length ? `<table role="table"><thead role="rowgroup"><tr role="row">${['支払い', '期間', '売上', '手数料', '入金された額', '入金日'].map((n) => `<th role="columnheader" scope="col">${n}</th>`).join('')}<td role="cell"></td></tr></thead><tbody role="rowgroup">${r.gyo.map((g) => gyo(g, m, today) + annai(g, m, kon) + dokoDan(g, m, kon)).join('')}</tbody></table>` : `<p class="mut"><span>この月に終わる期間に、</span>${pointZenbu(x.S(), m) ? '<span>カードとQRと</span><span>ポイントの</span>' : '<span>カードとQRの</span>'}<span>売上はありません。</span></p>`}${r.ato.length ? `<div class="nkat">${r.ato.map(([s, n]) => `<div><span class="mut">${s.slice(0, 4) === m.slice(0, 4) ? '' : s.slice(0, 4) + '年'}${+s.slice(5)}月の表に出る分</span><span class="nkay">${yen(n)}</span></div>`).join('')}</div>` : ''}</section></div>`;
   };
   // 入金を打つカード（絵27・定め＝docs/gekkei-d2c1a.md・d2c1h.md・d2c1b.md、支払いと期間を変える口＝d2c2g.md、済みの行を直す・取り消す＝d2dg.md）。今の窓 P のまま、表の下に出す
   const $ = (s) => document.querySelector('#nyu ' + s), MACHI = 800;
   const ima = () => nyukinHyou(x.S(), nyukinTsuki(x.R().m, x.today()), x.today());
+  // 支払いの釦。ポイントは、後で入金がある設定が1度でも在る店か、開いた記録か今の支払いがポイントの時だけ（定め＝docs/uriage-h3b1.md の2）
+  const erabe = ({ d, m }) => Object.entries(NA).filter(([k]) => k !== 'point' || d.kata === k || m.kata === k || pointYomu(x.S())?.ato.length);
   const atama = ({ d }) => NA[d.kata] + (d.kara && d.made ? `　${nenKikan(d, nyukinTsuki(x.R().m, x.today()))}の分` : ''); // 日付を打つ途中は支払いだけ
   const nokori = (P) => { const r = nyukinNokori(x.S(), { ...P.d, moto: P.m.moto }); return r.ok ? r.nokori : null; };
   const tesu = (P) => { const z = zairyou(P), t = nyukinTesu(z.uri, z.yen); return t === null ? '自動' : hiku(t); };
   const ninme = (P) => P.mitome?.length > 0;
   const ashi = (P) => x.ashi(`${ninme(P) ? P.mitome.map((v) => `<p class="err" role="alert">${esc(v)}</p>`).join('') : ''}<div class="nyas">${P.m.moto ? btn(P.ask2 ? '本当に取り消す' : 'この入金を取り消す', 'nkyame', {}, 'red') : '<p class="mut">売上は、手数料を引く前の額で残ります。</p>'}${btn(ninme(P) ? 'それでも保存する' : '保存する', 'save', {}, 'k big')}</div>`);
   const kado = () => { const P = x.P(), { fl, inp, kane } = x;
-    return `<section id="nyu" class="card" aria-labelledby="nyu-h"><div class="nyh"><h3 id="nyu-h">${P.m.moto ? '入金を直す' : '入金を打つ'}</h3>${P.owari ? '' : `<div class="nya"><p class="mut" id="nyu-a">${atama(P)}</p>${P.hiraki ? '' : btn('変える', 'nkkae')}</div>`}</div>${P.owari ? `<p class="note" role="alert">${P.owari}</p>` : `${P.hiraki ? `<div class="nyr nyk">${fl('支払い', x.sg(Object.entries(NA), P.d.kata, 'kata'))}${inp('kara', '期間の初め', 'type="date"')}${inp('made', '期間の終わり', 'type="date"')}</div>` : ''}<div class="nyr">${fl('売上', utenai(P) ? kane('uri', '売上', 11, '自動', 'disabled') : kane('uri', '売上', 11, 'ここに打つ'), 'f-uri')}${fl('通帳に入った額', kane('yen', '通帳に入った額', 11, 'ここに打つ'), 'f-yen')}${fl('手数料（引き算で出ます）', `<div class="ip nyt" id="nyu-t">${tesu(P)}</div>`)}${inp('date', '入金日', 'type="date"')}</div><div class="pf">${ashi(P)}</div>`}</section>`; };
+    return `<section id="nyu" class="card" aria-labelledby="nyu-h"><div class="nyh"><h3 id="nyu-h">${P.m.moto ? '入金を直す' : '入金を打つ'}</h3>${P.owari ? '' : `<div class="nya"><p class="mut" id="nyu-a">${atama(P)}</p>${P.hiraki ? '' : btn('変える', 'nkkae')}</div>`}</div>${P.owari ? `<p class="note" role="alert">${P.owari}</p>` : `${P.hiraki ? `<div class="nyr nyk">${fl('支払い', x.sg(erabe(P), P.d.kata, 'kata'))}${inp('kara', '期間の初め', 'type="date"')}${inp('made', '期間の終わり', 'type="date"')}</div>` : ''}<div class="nyr">${fl('売上', utenai(P) ? kane('uri', '売上', 11, '自動', 'disabled') : kane('uri', '売上', 11, 'ここに打つ'), 'f-uri')}${fl('通帳に入った額', kane('yen', '通帳に入った額', 11, 'ここに打つ'), 'f-yen')}${fl('手数料（引き算で出ます）', `<div class="ip nyt" id="nyu-t">${tesu(P)}</div>`)}${inp('date', '入金日', 'type="date"')}</div><div class="pf">${ashi(P)}</div>`}</section>`; };
   const miseru = () => ($('.pf') || document.getElementById('nyu')).scrollIntoView({ block: 'nearest' }); // 足（断りと釦）を見える所まで
   // 記録か支払い・期間が替わった後に、欄の値だけを合わせる（作り直さない）。日付の欄は字の位置を持たないので直に入れる
   const awaseru = (P, mae) => { if (P.d.uri !== mae) x.kaeji($('#f-uri'), x.kaneji(P.d.uri)); $('#nyu-a').textContent = atama(P);
