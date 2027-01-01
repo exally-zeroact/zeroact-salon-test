@@ -1,4 +1,4 @@
-// 売上報告書の数を出す（絵12 v4）。書かない・st を変えない。定め＝docs/uriage-h1a.md（売上・内訳・受け取り・消費税・日ごと）・docs/uriage-h1b.md（レジの現金の動き）・docs/uriage-h1b2.md（使ったお金・締めていない日）
+// 売上報告書の数を出す（絵12 v4）。書かない・st を変えない。定め＝docs/uriage-h1a.md（売上・内訳・受け取り・消費税・日ごと）・docs/uriage-h1b.md（レジの現金の動き）・docs/uriage-h1b2.md（使ったお金・締めていない日）・docs/uriage-h1b3.md（内訳と現金の表の違い）
 import { isDate, addDays } from './ops.js';
 import { tsukiMatome, henkinWari, henkinModori, henkinOf, okSale } from './regi.js';
 import { shimeYomu, shimeKazu, tsukaiYomu, SHURUI, shuruiOf } from './shime.js';
@@ -99,4 +99,38 @@ export function shimeteNai(st, tsuki, today) {
   if (!aita.ok) return aita;
   const live = l.filter((r) => !r.torikeshi), shimeta = new Set(live.map((r) => r.date));
   return { ok: true, hi: live.length ? aita.hi.filter((d) => d >= q.a && d <= q.z && d < today && d >= live[0].kara && !shimeta.has(d)) : [] };
+}
+// 現金の1件ずつ { uri（売上か、使ったお金か）, d（日の月。null＝受け取りに無い「お金が戻った」返金）, r（締めの月・'mada'・'kazoemae'）, yen }
+function genkinKen(st) {
+  const live = shimeYomu(st).map((r, i) => [r, i]).filter(([r]) => !r.torikeshi), [hajime, ban0] = live[0], tsuki = (d) => d.slice(0, 7), out = [];
+  // 締めの月＝印 smn が入る生きた締め（番が smn 以上で一番前）。一番前の回は、数え始めた日より前に動いた物を数えない
+  const kai = (smn = 0, ugoita) => { const f = live.find(([, i]) => i >= smn); return !f ? 'mada' : f[1] === ban0 && ugoita < hajime.kara ? 'kazoemae' : tsuki(f[0].date); };
+  for (const s of st.sales) {
+    if (s.pays.genkin) out.push({ uri: true, d: tsuki(s.date), r: kai(s.smn, s.date), yen: s.pays.genkin });
+    for (const { h, yen, hi } of henkinWari(s)) if (h.kata === 'genkin') out.push({ uri: true, d: tsuki(hi), r: kai(h.smn, h.date), yen: -yen });
+    for (const { h, yen } of henkinModori(s)) if (h.kata === 'genkin') for (const [v, y] of [[h, -yen], [h.torikeshi, yen]]) out.push({ uri: true, d: null, r: kai(v.smn, v.date), yen: y });
+  }
+  for (const r of st.tsukai) if (!r.torikeshi && r.kind === 'tsukau') out.push({ uri: false, d: tsuki(r.date), r: kai(r.smn, r.iretaDate), yen: r.yen });
+  return out;
+}
+// 受け取り（日付で数える）と現金の表（締めの回で数える）の違いの行。ato・mada・maeshime・kazoemae＝受け取りに在って表に無い（足す）／mae・saki・modori＝表に在って受け取りに無い（引く）。違う種類どうしは差し引かない
+const CHIGAI = ['ato', 'mada', 'maeshime', 'kazoemae', 'mae', 'saki', 'modori'];
+export function genkinChigai(st, tsuki, today) {
+  const g = genkinKami(st, tsuki, today), u = uriageKami(st, tsuki, today), k = tsukattaKami(st, tsuki, today), dame = [g, u, k].find((v) => !v.ok);
+  if (dame) return dame;
+  if (!g.genkin) return { ok: true, chigai: null };
+  const ken = genkinKen(st), chigai = {};
+  for (const [na, uri, uke, hyou] of [['uri', true, u.uke.find((v) => v.kata === 'genkin').yen, g.genkin.uri], ['tsukau', false, k.kei, g.genkin.tsukau]]) {
+    const gyo = new Map(), naka = ken.filter((v) => v.uri === uri);
+    for (const { d, r, yen } of naka) {
+      if ((d === tsuki) === (r === tsuki)) continue;
+      const [shu, t] = d === tsuki ? (r === 'mada' || r === 'kazoemae' ? [r, null] : [r > tsuki ? 'ato' : 'maeshime', r]) : d === null ? ['modori', null] : [d < tsuki ? 'mae' : 'saki', d];
+      const v = gyo.get(shu + t) ?? { shu, tsuki: t, yen: 0 }; v.yen += yen; gyo.set(shu + t, v);
+    }
+    const l = [...gyo.values()].filter((v) => v.yen).sort((p, q) => CHIGAI.indexOf(p.shu) - CHIGAI.indexOf(q.shu) || (p.tsuki < q.tsuki ? -1 : 1));
+    // 門：回の決めが日締めと同じか・違いの行で受け取りと表がちょうど繋がるか
+    if (wa(naka.filter((v) => v.r === tsuki)) !== hyou || uke !== l.reduce((n, v) => n + (CHIGAI.indexOf(v.shu) < 4 ? v.yen : -v.yen), hyou)) return ng('売上の現金と、レジの現金の動きが合いません。');
+    chigai[na] = l;
+  }
+  return { ok: true, chigai };
 }
