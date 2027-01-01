@@ -1,5 +1,5 @@
 // お客さまの来店を数える・並べる。予約の来店と、予約なしの会計（定め＝docs/regi-2a4.md・regi-2a4b.md）。読むだけ
-import { isDate } from './ops.js';
+import { isDate, hm, md } from './ops.js';
 import { nokoruGaku } from './regi.js';
 
 const fun = (v) => (Number.isInteger(v) && v >= 0 && v < 1440 ? v : -1); // 時刻だけ読めない物は、その日の一番早い物
@@ -27,6 +27,23 @@ export function nankaime(st, today) {
   for (const b of st.bookings) if (b.kind !== 'block' && (b.status === 'kita' ? b.date <= today : b.status === 'yoyaku' && b.date >= today)) add(b.custId, b.date);
   for (const s of st.sales) if (s && !yoyakuNo(ids, s) && s.date <= today) add(s.custId, s.date);
   return (custId, d) => (custId && isDate(d) ? { kai: [...(m.get(custId) ?? [])].filter((x) => x < d).length + 1, aru: !!m.get(custId)?.has(d) } : null);
+}
+
+// 日にちの字。今年でない時だけ年を付ける。mijikai＝曜日なし（定め＝docs/konai-3.md）
+export const hiJi = (d, today, mijikai) => (d.slice(0, 4) === today.slice(0, 4) ? '' : d.slice(0, 4) + '年') + (mijikai ? md(d).replace(/（.*$/, '') : md(d));
+
+// 過ぎた予約を開いた時の知らせの2行。b＝保存してある日と始まり
+export function sugiJi(b, today, now) {
+  const mae = b.date < today, m = Math.max(0, now - b.start), h = Math.floor(m / 60);
+  return [`${mae ? hiJi(b.date, today) : ''}${hm(b.start)} の予約の時間を過ぎました`, mae ? '来たかどうかを選んでください。' : `${h ? h + '時間' : ''}${m % 60 || !h ? (m % 60) + '分' : ''}たっています。`];
+}
+
+// 来なかった予約。kai＝回数、ji＝カルテの行の字、saigo＝一番新しい読める1つの字（無ければ null）
+export function konaiKazu(st, custId, today) {
+  const l = custId ? st.bookings.filter((b) => b.kind !== 'block' && b.custId === custId && b.status === 'konai') : [];
+  const y = l.filter((b) => isDate(b.date)).sort((a, b) => b.date.localeCompare(a.date) || fun(b.start) - fun(a.start)), nai = l.length - y.length, s = y[0];
+  const hi = [...y.slice(0, 3).map((b) => hiJi(b.date, today, true)), ...(nai && y.length < 4 ? [`日にちが読めない${nai}回`] : [])].join('・') + (y.length > 3 ? ' ほか' : '');
+  return { kai: l.length, ji: l.length + '回' + (hi && `（${hi}）`), saigo: s ? [hiJi(s.date, today) + (fun(s.start) < 0 ? '' : hm(s.start)), s.menuName].filter(Boolean).join(' ') : null };
 }
 
 // 会計の行の名前。割引は出さない。1つも読めなければ空

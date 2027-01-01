@@ -206,7 +206,7 @@ html.ren{scroll-padding-top:60px}@media(min-width:900px){html.ren nav{top:52px;h
 /* 入金を打つカード（絵27・定め＝docs/gekkei-d2c1a.md）。狭い画面は下に固定のナビの分も空けて送る */
 .nks .b{touch-action:manipulation}
 .kitaka{display:grid;gap:10px}
-.kkaku.card>h3{display:block;font-size:20px;line-height:1.5;overflow-wrap:anywhere}.kkaku p{line-height:1.7}.kona{display:grid;gap:10px;justify-items:start}
+.kkaku.card>h3{display:block;font-size:min(20px,6.8vw);line-height:1.5;word-break:keep-all;overflow-wrap:anywhere}.kkaku p{line-height:1.7}.maef{display:grid;gap:8px}.kona{display:grid;gap:10px;justify-items:start}
 /* PC の表で長い字の時だけ、釦を下の段へ折り返す（字と釦の中では折らない） */
 .nkh .nks{white-space:normal}.nks>*{white-space:nowrap}.nks .nksu,.nks .mut{display:inline-block}.nks>*+*{margin-left:10px}@media(min-width:1024px){.nkh td.nks{text-align:right}}
 /* 後の月の表に出る分＝入らない時だけ額を下の段の右へ */.nkat{border-top:1px solid var(--line);margin-top:2px;padding-top:12px;display:grid;gap:8px}p+.nkat{margin-top:12px}.nkat>div{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}.nkat span{white-space:nowrap}@media(max-width:1023px){.nkay{margin-left:auto}}

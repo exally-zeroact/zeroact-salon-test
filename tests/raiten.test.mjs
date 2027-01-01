@@ -1,6 +1,6 @@
 // 来店の数え方に、手で書いた期待値を当てる（定め＝docs/regi-2a4.md・regi-2a4b.md）
 import assert from 'node:assert/strict';
-import { raiten, kiroku, nankaime } from '../js/raiten.js';
+import { raiten, kiroku, nankaime, hiJi, sugiJi, konaiKazu } from '../js/raiten.js';
 import { okSale } from '../js/regi.js';
 let n = 0, all = 0; const t = (name, f) => { all++; try { f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const D0 = '2027-03-16', D = '2027-03-17', D2 = '2027-03-18'; // D＝今日
@@ -60,4 +60,28 @@ t('○回目 予約なしの会計は数える・同じ日は1回・予約の会
 t('○回目 名前なし・日が読めない＝出さない', () => { for (const c of [null, '']) assert.equal(nn([], [], D, c), null); for (const d of ['', null, '2027-02-30']) assert.equal(nn([], [], d), null); });
 t('○回目 読めない日の行・空の行が在っても落ちない', () => assert.deepEqual(nn([bk({ date: null }), bk({ date: '2027-02-30' })], [null, sl({ date: undefined })], D), [1, false]));
 
-console.log(`${n === all && all === 38 ? '✓' : '✗'} raiten ${n}/${all}`); if (all !== 38) process.exitCode = 1;
+t('過ぎた知らせの字', () => {
+  const s = (date, start, now) => sugiJi({ date, start }, D, now).join('｜');
+  for (const [m, x] of [[1, '1分'], [20, '20分'], [59, '59分'], [60, '1時間'], [80, '1時間20分'], [120, '2時間'], [125, '2時間5分']]) assert.equal(s(D, 1080, 1080 + m), '18:00 の予約の時間を過ぎました｜' + x + 'たっています。');
+  assert.equal(s(D0, 1080, 5), '3月16日（火）18:00 の予約の時間を過ぎました｜来たかどうかを選んでください。'); assert.equal(s('2026-12-30', 540, 5), '2026年12月30日（水）9:00 の予約の時間を過ぎました｜来たかどうかを選んでください。');
+});
+t('来なかった回数の字', () => {
+  const kn = (l) => konaiKazu({ bookings: l.map((d, i) => bk({ id: 'n' + i, status: 'konai', date: d })) }, 'c1', D).ji;
+  assert.equal(kn([]), '0回'); assert.equal(kn([D]), '1回（3月17日）'); assert.equal(kn(['2026-03-17']), '1回（2026年3月17日）'); assert.equal(kn(['2027-01-08', D, '2027-02-03']), '3回（3月17日・2月3日・1月8日）');
+  assert.equal(kn(['2026-12-01', '2027-01-08', D, '2026-11-01', '2027-02-03']), '5回（3月17日・2月3日・1月8日 ほか）'); assert.equal(kn([null, D]), '2回（3月17日・日にちが読めない1回）'); assert.equal(kn(['2027-02-30']), '1回（日にちが読めない1回）');
+  assert.equal(kn([D, D0, '2027-02-03', null, null]), '5回（3月17日・3月16日・2月3日・日にちが読めない2回）'); assert.equal(kn([D, D0, '2027-02-03', '2027-01-08', null]), '5回（3月17日・3月16日・2月3日 ほか）');
+});
+t('来なかった 別の人・休憩・ほかの状態・名前なしは数えない', () => {
+  const l = [bk({ status: 'konai', custId: 'c2' }), bk({ status: 'konai', kind: 'block' }), bk(), bk({ status: 'yoyaku' }), bk({ status: 'torikeshi' }), bk({ status: 'konai', custId: null })];
+  assert.deepEqual(konaiKazu({ bookings: l }, 'c1', D), { kai: 0, ji: '0回', saigo: null }); for (const c of [null, undefined, '']) assert.equal(konaiKazu({ bookings: l }, c, D).kai, 0);
+});
+t('来なかった 一番新しい1つの字', () => {
+  const sa = (...l) => konaiKazu({ bookings: l.map((o) => bk({ status: 'konai', menuName: 'カット', ...o })) }, 'c1', D).saigo;
+  assert.equal(sa({ date: D0, start: 600, menuName: 'カラー' }, { start: 1080 }, { start: 600, menuName: 'パーマ' }), '3月17日（水）18:00 カット'); assert.equal(sa({ date: '2026-03-17', start: 1080 }), '2026年3月17日（火）18:00 カット');
+  assert.equal(sa({ date: null }), null); assert.equal(sa({ start: null }), '3月17日（水） カット'); assert.equal(sa({ start: 1080, menuName: '' }), '3月17日（水）18:00');
+});
+t('前回＝今日と先を入れない・予約なしの会計は入れる', () => {
+  const z = (b, s = []) => raiten({ bookings: b, sales: s }, D0)('c1').mae?.date ?? null;
+  assert.equal(z([bk(), bk({ date: D2 })], [sl()]), null); assert.equal(z([bk({ date: '2027-02-17' }), bk()]), '2027-02-17'); assert.equal(z([bk({ date: '2027-02-17' })], [sl({ date: '2027-03-01' })]), '2027-03-01'); assert.equal(hiJi('2027-02-17', D), '2月17日（水）'); assert.equal(hiJi('2026-02-17', D), '2026年2月17日（火）');
+});
+console.log(`${n === all && all === 43 ? '✓' : '✗'} raiten ${n}/${all}`); if (all !== 43) process.exitCode = 1;
