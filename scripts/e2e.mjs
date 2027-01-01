@@ -343,7 +343,11 @@ try {
     await p.waitForTimeout(100); is(N + '二つ・次にはみ出し・2打目では入らない', deta && await f.count() === 1 && (await err(p)).endsWith(D) && await kazu() === k0); { const o = await p.evaluate(look); is(N + '二つ・はみ出し', !o.length, o.join(' ／ ')); }
     await p.waitForTimeout(850); await utsu('#f-ntel', t2); await kieta('二つ・電話を打ち直すと消える', '#f-ntel'); await ire(); is(N + '二つ・打ち直した電話から知らせ直す', (await err(p)).includes(s0.customers[1].name) && await kazu() === k0);
     await f.click(); await p.locator('.err', { hasText: D }).waitFor(); await p.waitForTimeout(850); await ire(); is(N + '二つ・認めた電話は訊き直さない', (await err(p)).endsWith(D) && await kazu() === k0);
-    await f.click(); await p.locator('.pn').waitFor({ state: 'detached' }); is(N + '二つ・両方押せば人と予約が1つずつ', await kazu() === [kn + 1, kb + 1].join()); await c.close();
+    await f.click(); await p.locator('.pn').waitFor({ state: 'detached' }); is(N + '二つ・両方押せば人と予約が1つずつ', await kazu() === [kn + 1, kb + 1].join());
+    // 勤務の中でも、お店の時間の外なら1回訊く（定め＝docs/heiten-toi.md）
+    await p.evaluate((d) => { const s = JSON.parse(localStorage.getItem('salon-touch-1')); s.bookings = s.bookings.filter((b) => b.date !== d); for (const v of s.staff) v.end = 1260; localStorage.setItem('salon-touch-1', JSON.stringify(s)); }, HI); await p.goto('about:blank'); await p.goto(url + '#cal/day/' + HI); await p.locator('.kara .b, .ev, .col').first().waitFor();
+    const t0 = await kazu(), [tn, tb] = t0.split(',').map(Number); await cell(p, await free(p)).click(); await tap(p, 'カット'); await p.selectOption('#f-start', '1170'); await p.waitForTimeout(850); await ire(); is(N + '閉店の後・知らせて入れない', (await err(p)) === 'お店の時間（10:00〜20:00）からはみ出します。' && await f.count() === 1 && await kazu() === t0, await err(p)); { const o = await p.evaluate(look); is(N + '閉店の後・はみ出し', !o.length, o.join(' ／ ')); if (shots) await p.screenshot({ path: `${shots}/${N.trim()}-heiten.png` }); }
+    await p.waitForTimeout(850); await f.click(); await p.locator('.pn').waitFor({ state: 'detached' }); is(N + '閉店の後・押せば入る', await kazu() === [tn, tb + 1].join(), await kazu()); await c.close();
   }
   // 日にちが空の予約は「来なかった」でも残さない（定め＝docs/hizuke-kara.md）
   async function hizuke(w, h) {

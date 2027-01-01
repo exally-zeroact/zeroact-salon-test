@@ -84,8 +84,11 @@ function put(st, b, force) {
   if (!w) return ng(`${md(b.date)}は ${p.name} が休みです。`);
   const c = clash(st, b);
   if (c) return ng(`${hm(c.start)}〜${hm(c.start + c.len)} の ${nameOf(st, c)} と重なります。`);
-  const hami = `${p.name} の勤務（${hm(w.s)}〜${hm(w.e)}）からはみ出します。`;
-  if ((b.start < w.s || b.start + b.len > w.e) && !mita(force, hami)) return ng(hami, { canForce: true });
+  // 勤務と店の時間の外（定め＝docs/heiten-toi.md）。訊くのは1回だけ＝勤務の字に出ていない店の外が在れば、1つの文に両方書く
+  const { open, close } = st.shop, e = b.start + b.len, mae = b.start < w.s, ato = e > w.e, saki = b.start < open, sue = e > close, mise = `お店の時間（${hm(open)}〜${hm(close)}）からはみ出します。`;
+  const ryo = (saki && w.s !== open) || (sue && w.e !== close), kin = `${p.name} の勤務（${hm(w.s)}〜${hm(w.e)}）`;
+  const hami = mae || ato ? kin + (ryo ? 'と、' + mise : 'からはみ出します。') : saki || sue ? mise : '';
+  if (hami && !mita(force, hami)) return ng(hami, { canForce: true });
   return { ok: true };
 }
 const later = (st, today, f) => st.bookings.filter((b) => b.date >= today && b.status === 'yoyaku' && f(b)).sort((a, b) => (a.date + String(a.start).padStart(4, '0')).localeCompare(b.date + String(b.start).padStart(4, '0')));
