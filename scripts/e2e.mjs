@@ -1399,6 +1399,7 @@ try {
   const GEN2 = [GEN('u1', 44000), GEN('u2', 5500)], dsO = (o) => {
     const { p } = o, a = { aku: async (na) => { await (na ? p.locator('button.hjt', { hasText: na }) : p.locator('[data-a=dstasu]')).click(); await p.locator('.pn').waitFor(); await p.waitForTimeout(850); },
       shu: (v) => p.locator(`.pn [data-a=dskind][data-v=${v}]`).click(), rit: (v) => p.locator(`#ds-ritsu [data-v="${v}"]`).click(), rits: () => p.evaluate(() => [...document.querySelectorAll('#ds-ritsu button')].map((e) => e.textContent.replace('✓', '').trim() + (e.getAttribute('aria-pressed') === 'true' ? '●' : ''))),
+      shus: () => p.evaluate(() => [...document.querySelectorAll('#ds-shurui button')].map((e) => e.textContent.replace('✓', '').trim() + (e.getAttribute('aria-pressed') === 'true' ? '●' : ''))),
       ire: async (d) => { if (d.kind) await a.shu(d.kind); for (const f of ['date', 'na', 'mise', 'yen']) if (d[f] !== undefined) await p.fill('#f-' + f, d[f]); if (d.shurui) await p.locator(`#ds-shurui [data-v="${d.shurui}"]`).click(); if (d.ritsu) await a.rit(d.ritsu); }, osu: async (t = '保存する') => { await tap(p, t); await p.waitForTimeout(850); },
       err: async () => (await p.locator('.pn .err').innerText()).trim(), mado: () => p.locator('.pn').count(), gyo: async () => (await st(p)).tsukai, iki: async () => (await st(p)).tsukai.filter((r) => r.torikeshi === undefined).map((r) => [r.kind, r.date, r.na, r.mise, r.ritsu, r.yen]), toast: async () => (await p.locator('.toast').innerText()).trim(), me: () => p.evaluate(() => document.activeElement.id || document.activeElement.dataset.v || ''), nyu: async (d) => { await a.aku(); await a.ire(d); await a.osu(); } }; return a; };
   const SEN = { na: '洗剤', mise: 'サンプルドラッグ', shurui: 'kai', ritsu: '10', yen: '1280' };
@@ -1409,13 +1410,13 @@ try {
     const l = await p.evaluate(() => [...document.querySelectorAll('button.hjt,[data-a=dstasu]')].map((e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e, '::after'), k = getComputedStyle(e); return [e.dataset.a, Math.round(e.dataset.a === 'dsnao' ? r.height : Math.max(r.height, r.height - parseFloat(s.top || 0) - parseFloat(s.bottom || 0))), k.borderLeftWidth, k.backgroundColor]; })); is(N + '押す所は44以上・行に枠と地が無い', l.length === 3 && l.every(([n, v, b, g]) => v >= 44 && (n !== 'dsnao' || (b === '0px' && g === 'rgba(0, 0, 0, 0)'))), JSON.stringify(l));
     const k = await p.evaluate(() => { const l = [...document.querySelectorAll('.hjt')].filter((e) => e.offsetWidth), s = document.querySelector('.hjt b span'); return [new Set(l.map((e) => e.offsetWidth)).size, s.getBoundingClientRect().height < 1.9 * parseFloat(getComputedStyle(s).fontSize)]; }); is(N + '行の幅は合計と同じ・日付は途中で折れない', eq(k, [1, true]), JSON.stringify(k));
     await a.aku(); await hami('足す'); is(N + '初めの中身', eq([await p.locator('.pn [data-a=dskind][aria-pressed=true]').innerText(), await p.inputValue('#f-date'), await p.inputValue('#f-na'), await p.inputValue('#f-mise'), await a.rits(), await p.inputValue('#f-yen'), await p.locator('.pn [data-a=dsyame]').count()], ['使った', D14, '', '', ['10%', '8%', '税なし'], '', 0]), JSON.stringify(await a.rits()));
-    await a.osu(); await hami('足すの断り'); await a.shu('dasu'); await hami('抜いた'); is(N + '抜いたには店と税率が無い', await p.locator('#f-mise,#ds-ritsu').count() === 0 && (await p.locator('.pn .note').innerText()) === '日締めの「銀行に入れる額」「レジに足す額」は、もう数えてあります。ここには打ちません。'); await tap(p, '閉じる'); await a.mado() && is(N + '替えた窓は確かめる', await p.locator('.pn [data-a=drop]').count() === 1); if (await a.mado()) await a.osu('保存しないで閉じる');
+    await a.osu(); await hami('足すの断り'); await a.shu('dasu'); await hami('抜いた'); is(N + '抜いたには店と種類と税率が無い', await p.locator('#f-mise,#ds-shurui,#ds-ritsu').count() === 0 && (await p.locator('.pn .note').innerText()) === '日締めの「銀行に入れる額」「レジに足す額」は、もう数えてあります。ここには打ちません。'); await tap(p, '閉じる'); await a.mado() && is(N + '替えた窓は確かめる', await p.locator('.pn [data-a=drop]').count() === 1); if (await a.mado()) await a.osu('保存しないで閉じる');
     await a.aku('業務用'); await hami('直す'); await a.osu('この行を取り消す'); await hami('取り消しの確かめ'); await c.close();
   };
   const dsA = async (w, h) => { // 期待値 1〜5・9
     const N = '出し入れの窓 ' + w + ' '; let o = await utsuMae(w, h, GEN2, D14), a = dsO(o), p = o.p; const ko = async (n, x, y) => is(N + n, eq(x, y), JSON.stringify(x)), H0 = await o.H();
     await a.nyu(SEN); await ko('1 足した知らせ・下書きを作らない', [await a.toast(), await a.mado(), H0, await o.H()], ['入れました', 0, null, null]); await o.utsu('moto', '50000');
-    await a.nyu({ na: '牛乳', mise: 'サンプル商店', ritsu: '8', yen: '864' }); await ko('1 二つ', [(await o.j('tsu')).endsWith('合計 ¥2,144'), await o.j('aru'), await a.iki()], [true, '¥97,356', [['tsukau', D14, '洗剤', 'サンプルドラッグ', 10, 1280], ['tsukau', D14, '牛乳', 'サンプル商店', 8, 864]]]);
+    await a.nyu({ na: '牛乳', mise: 'サンプル商店', shurui: 'kai', ritsu: '8', yen: '864' }); await ko('1 二つ', [(await o.j('tsu')).endsWith('合計 ¥2,144'), await o.j('aru'), await a.iki()], [true, '¥97,356', [['tsukau', D14, '洗剤', 'サンプルドラッグ', 10, 1280], ['tsukau', D14, '牛乳', 'サンプル商店', 8, 864]]]);
     await a.aku('洗剤'); await ko('2 今の中身', [await p.inputValue('#f-date'), await p.inputValue('#f-na'), await p.inputValue('#f-mise'), await a.rits(), await p.inputValue('#f-yen')], [D14, '洗剤', 'サンプルドラッグ', ['10%●', '8%', '税なし'], '¥1,280']); const g0 = JSON.stringify(await a.gyo()); await a.osu(); await ko('9 替えずに保存', [await a.mado(), JSON.stringify(await a.gyo()) === g0], [0, true]);
     await a.aku('洗剤'); await a.ire({ yen: '12800' }); await a.osu(); await ko('2 直す', [await a.toast(), await o.j('aru')], ['直しました', '¥85,836']);
     await a.aku('牛乳'); await a.osu('この行を取り消す'); await ko('2 1打目は消さない', (await a.iki()).length, 2); await a.ire({ na: '牛乳2' }); await ko('2 字を触ると1打目へ戻る', await p.locator('.pn [data-a=dsyame]').innerText(), 'この行を取り消す'); await a.osu('この行を取り消す'); await a.osu('本当に取り消す'); await ko('2 取り消す', [await a.toast(), await a.mado(), await o.j('aru')], ['取り消しました', 0, '¥86,700']);
@@ -1423,13 +1424,54 @@ try {
     // 変換している途中の字も残る
     await o.E('hitoko').evaluate((e) => { e.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })); e.value = '雨のち晴れ'; e.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true })); }); await a.aku(); await tap(p, '閉じる'); await p.waitForTimeout(850); await ko('4 変換中の字', await o.v('hitoko'), '雨のち晴れ');
     await o.osu('青木'); await o.osu('今日を締める'); await p.waitForTimeout(850); await ko('3 締まる', [(await st(p)).shime.length, await o.sumi()], [1, SUMI14]); await o.c.close();
-    o = await utsuMae(w, h, GEN2, D14); a = dsO(o); p = o.p; await a.aku(); await a.ire({ na: '洗剤', yen: '1280' }); await a.osu(); await ko('5 税率が空', [await a.err(), await a.me(), (await a.gyo()).length, await p.inputValue('#f-na')], ['税率を選んでください。', '10', 0, '洗剤']);
+    o = await utsuMae(w, h, GEN2, D14); a = dsO(o); p = o.p; await a.aku(); await a.ire({ na: '洗剤', shurui: 'kai', yen: '1280' }); await a.osu(); await ko('5 税率が空', [await a.err(), await a.me(), (await a.gyo()).length, await p.inputValue('#f-na')], ['税率を選んでください。', '10', 0, '洗剤']);
     await a.ire({ ritsu: '10', yen: '' }); await a.osu(); await ko('5 額が空', [await a.err(), await a.me(), (await a.gyo()).length], ['額は1円から9,999,999円までで入れてください。', 'f-yen', 0]); await a.ire({ yen: '1280' }); await p.locator('.pn [data-a=dsosu]').dblclick(); await p.waitForTimeout(850); await ko('5 続けて2打', (await a.gyo()).length, 1);
     await a.aku('洗剤'); await a.ire({ kind: 'dasu' }); await a.shu('tsukau'); await ko('9 種類を戻すと店と税率が在る', [await p.inputValue('#f-mise'), await a.rits()], ['', ['10%●', '8%', '税なし']]); await a.ire({ mise: '店', kind: undefined }); await a.shu('dasu'); await a.osu(); await ko('9 抜いたへ', await a.iki(), [['dasu', D14, '洗剤', '', null, 1280]]);
-    await a.aku('洗剤'); await a.shu('tsukau'); await a.osu(); await ko('9 使ったへ戻す', [await a.err(), await a.rits()], ['税率を選んでください。', ['10%', '8%', '税なし']]); await a.rit('0'); await a.osu(); await ko('9 税なし', await a.iki(), [['tsukau', D14, '洗剤', '', 0, 1280]]);
+    await a.aku('洗剤'); await a.shu('tsukau'); await a.osu(); await ko('9 使ったへ戻す', [await a.err(), await a.shus(), await a.rits()], ['種類を選んでください。', ['買い出し', '交通費', 'ほか'], ['10%', '8%', '税なし']]);
+    await a.ire({ shurui: 'hoka' }); await a.osu(); await ko('9 種類を選ぶと次は税率', [await a.err(), await a.shus(), await a.rits()], ['税率を選んでください。', ['買い出し', '交通費', 'ほか●'], ['10%', '8%', '税なし']]); await a.rit('0'); await a.osu(); await ko('9 税なし', await a.iki(), [['tsukau', D14, '洗剤', '', 0, 1280]]);
     // 書けたのに「保存できない」と返った時、もう一度押しても1行
     await a.aku(); await a.ire({ ...SEN, na: '牛乳' }); await p.evaluate(() => { const l = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { l.call(this, k, v); if (k === 'salon-touch-1') { Storage.prototype.setItem = l; throw new DOMException('x', 'QuotaExceededError'); } }; }); await a.osu(); const n1 = [await a.mado(), (await a.gyo()).length]; if (await a.mado()) await a.osu(); await ko('5 書けた後の押し直し', [n1, (await a.gyo()).length], [[1, 4], 4]); if (await a.mado()) { await tap(p, '閉じる'); await a.osu('保存しないで閉じる'); }
     await o.c.close();
+  };
+  // 使ったお金の種類（定め＝docs/tsukai-shurui.md「試験」の画面）。数は手計算：開けた時のお釣り 50,000＋現金の売上 49,500 から使ったお金を引く
+  const dsS = async (w, h) => {
+    const N = '使ったお金の種類 ' + w + ' ', ko = async (n, x, y) => is(N + n, eq(x, y), JSON.stringify(x)), NAI = ['買い出し', '交通費', 'ほか'], KAI = ['買い出し●', '交通費', 'ほか'], KOTSU = ['買い出し', '交通費●', 'ほか'], HOKA = ['買い出し', '交通費', 'ほか●'], DAME = '種類を選んでください。';
+    let o, a, p; const hajime = async (...v) => { o = await utsuMae(w, h, ...v); a = dsO(o); p = o.p; }, raw = () => p.evaluate(() => localStorage.getItem('salon-touch-1'));
+    const kagi = async () => (await a.gyo()).map((r) => [r.kind, 'shurui' in r ? r.shurui : '鍵なし', r.torikeshi === undefined]); // 記録の種類・生きているか
+    const hami = async (n) => { // はみ出し0と、釦の字が1行（3つの釦の高さも同じ）
+      const l = await p.evaluate(look); is(N + n + '・はみ出し', !l.length, l.join(' ／ ')); if (shots) await p.screenshot({ path: shots + '/shurui-' + w + '-' + n + '.png' });
+      const t = await p.evaluate(() => [...document.querySelectorAll('#ds-shurui button')].map((e) => { const r = document.createRange(); r.selectNodeContents(e); return [e.textContent, Math.round(r.getBoundingClientRect().height), parseFloat(getComputedStyle(e).fontSize), Math.round(e.getBoundingClientRect().height)]; }));
+      is(N + n + '・釦の字が折れない', t.length === 3 && t.every(([, j, f, b]) => j > 0 && j < 1.9 * f && b === t[0][3]), JSON.stringify(t));
+    };
+    // 足す
+    await hajime(GEN2, D14); await o.utsu('moto', '50000'); await a.aku(); await ko('足す時は何も選んでいない・店と税率の間', [await a.shus(), (await p.locator('.pn .fl .l, .pn .fl label').allInnerTexts()).map((v) => v.trim())], [NAI, ['日付', '何のお金か', '店', '種類', '税率', '額']]); await hami('足す');
+    await a.ire({ na: '洗剤', mise: 'サンプルドラッグ', yen: '1280' }); await a.osu(); await ko('選ばずに保存・税率より先に断る', [await a.err(), await a.me(), await a.shus(), (await a.gyo()).length, await p.inputValue('#f-na'), await p.inputValue('#f-mise'), await p.inputValue('#f-yen')], [DAME, 'kai', NAI, 0, '洗剤', 'サンプルドラッグ', '¥1,280']); await hami('断り');
+    await a.ire({ shurui: 'kai' }); await ko('買い出しを選ぶ', await a.shus(), KAI); await hami('選んだ'); await a.osu(); await ko('次は税率を断る', [await a.err(), await a.me(), await a.shus(), (await a.gyo()).length], ['税率を選んでください。', '10', KAI, 0]);
+    await a.rit('10'); for (const v of ['ireru', 'dasu']) { await a.shu(v); const n = await p.locator('#ds-shurui').count(); await a.shu('tsukau'); await ko((v === 'ireru' ? '足した' : '抜いた') + 'では欄が無い・戻すと残る', [n, await a.shus()], [0, KAI]); }
+    await a.osu(); await ko('買い出しで入る', [await a.toast(), await a.mado(), await kagi(), await a.iki(), await o.j('aru')], ['入れました', 0, [['tsukau', 'kai', true]], [['tsukau', D14, '洗剤', 'サンプルドラッグ', 10, 1280]], '¥98,220']);
+    is(N + '日締めの表に種類を出さない', !/種類|買い出し|交通費/.test(await o.zen()), await o.zen());
+    // 直す
+    await a.aku('洗剤'); await ko('直す窓は今の種類', await a.shus(), KAI); await a.ire({ shurui: 'kotsu' }); await a.osu(); await ko('交通費へ直す・額は同じ', [await a.toast(), await kagi(), await a.iki(), await o.j('aru')], ['直しました', [['tsukau', 'kai', false], ['tsukau', 'kotsu', true]], [['tsukau', D14, '洗剤', 'サンプルドラッグ', 10, 1280]], '¥98,220']);
+    // 種類を選んだ後に［足した］へ替えて入れると、記録に種類の鍵が付かない
+    await a.aku(); await a.ire({ na: '両替', shurui: 'kai' }); await a.shu('ireru'); await a.ire({ yen: '3000' }); await a.osu(); await ko('足した行に種類の鍵が無い', [(await kagi()).at(-1), await o.j('aru')], [['ireru', '鍵なし', true], '¥101,220']); await o.c.close();
+    // 種類の欄が出来る前に打った行
+    await hajime(K1, D14); await p.evaluate(() => { const K = 'salon-touch-1', s = JSON.parse(localStorage.getItem(K)); delete s.tsukai[0].shurui; localStorage.setItem(K, JSON.stringify(s)); }); await p.reload(); await p.locator('#hj').waitFor(); await o.utsu('moto', '50000'); const r0 = await raw();
+    await a.aku('洗剤'); await ko('鍵の無い行はほか', [await kagi(), await a.shus()], [[['tsukau', '鍵なし', true]], HOKA]); await a.osu(); await ko('鍵の無い行を替えずに保存', [await a.mado(), await raw() === r0, await o.j('aru')], [0, true, '¥97,356']);
+    await a.aku('洗剤'); await a.ire({ shurui: 'kotsu' }); await a.osu(); await ko('鍵の無い行を交通費へ・前の行に鍵を付けない', [await kagi(), await o.j('aru')], [[['tsukau', '鍵なし', false], ['tsukau', 'kotsu', true]], '¥97,356']); await o.c.close();
+    // 足した・抜いたの行を［使った］へ替える
+    for (const [v, n, aru] of [['ireru', '足した', '¥102,500'], ['dasu', '抜いた', '¥96,500']]) {
+      await hajime([...GEN2, ['tsukaiIre', { ...TSUK[1], kind: v, na: '電球', mise: '', ritsu: null, yen: 3000 }]], D14); await o.utsu('moto', '50000'); await ko(n + 'の行の初め', [await kagi(), await o.j('aru')], [[[v, '鍵なし', true]], aru]);
+      await a.aku('電球'); const nai = await p.locator('#ds-shurui').count(); await a.shu('tsukau'); const mae = await a.shus(); await a.osu(); await ko(n + 'の行を使ったへ・選ばないと断る', [nai, mae, await a.err(), await a.me(), await a.shus(), (await a.gyo()).length], [0, NAI, DAME, 'kai', NAI, 1]);
+      await a.ire({ shurui: 'hoka', ritsu: '0' }); await a.osu(); await ko(n + 'の行を使ったへ・選ぶと入る', [await kagi(), await a.iki(), await o.j('aru')], [[[v, '鍵なし', false], ['tsukau', 'hoka', true]], [['tsukau', D14, '電球', '', 0, 3000]], '¥96,500']); await o.c.close();
+    }
+    // 締めた日の種類を、次の日に今の道で直す（外す→打つ画面で直す→前の締めへ移す）。額は全部同じ
+    await hajime([...K1, SHIME('s1', { kara: D14, moto: 50000, kazoe: 97356 })], D14); const g = ugO(o), KAWA = '締めた後の直しで、数が変わりました。', MIGI = 'レジの現金 数え始めた日 3月14日 開けた時のお釣り ¥50,000 現金の売上 ¥49,500 使ったお金 −¥2,144 あるはずの額 ¥97,356 数えた額 ¥97,356 差額 ¥0 ぴったり 明日のお釣り ¥50,000 銀行に入れる額 ¥47,356';
+    const S = async () => [await o.j('migi'), await o.j('uri'), await o.j('tan'), await o.j('tsu')], s0 = await S(), z0 = await o.zen(); await ko('締めた日の初め', [s0[0], z0.includes(KAWA), /種類|買い出し|交通費/.test(z0)], [MIGI, false, false]);
+    await o.fun(D15, '10:00'); await g.hi(D14); await g.aku(); const i = (await g.gyo()).findIndex((v) => v.includes('使った 洗剤')); await g.osu('締めから外す', i); await g.osu('外す'); await ko('締めた日から外す', [await g.toast(), await g.smn('t1')], ['まだ締めていない分へ戻しました', 1]);
+    await g.hi(D15); await ko('次の日の打つ画面に出る', await o.j('aru'), '¥47,856'); await a.aku('洗剤'); const mae = await a.shus(); await a.ire({ shurui: 'kotsu' }); await a.osu(); await ko('次の日に種類だけ直す', [mae, await a.toast(), await kagi(), await o.j('aru')], [KAI, '直しました', [['tsukau', 'kai', false], ['tsukau', 'kotsu', true]], '¥47,856']);
+    // 直した行の「入れた日」は前の行の物（docs/regi-4t.md の tsukaiNaosu）＝「3月15日に入れた」は付かない
+    await g.aku(); const l = await g.gyo(); await g.osu('移す'); await g.osu('3月14日'); await ko('前の締めへ移す', [l, await g.toast(), (await a.gyo()).at(-1).smn, await o.j('aru')], [['3月14日 使った 洗剤 サンプルドラッグ 現金 −¥2,144'], '3月14日の日締めへ移しました', 0, '¥50,000']);
+    const z1 = await g.hi(D14); await ko('締めた日の額は全部同じ・直した印が出る', [await S(), (await o.j('ue')).startsWith(KAWA), /種類|買い出し|交通費/.test(z1)], [s0, true, false]); await o.c.close();
   };
   const dsNen = async (w, h) => { // 年が打ちかけ（定め＝docs/regi-nen.md）
     const N = 'レジの年 ' + w + ' ', ko = async (n, x, y) => is(N + n, eq(x, y), JSON.stringify(x)), o = await utsuMae(w, h, GEN2, D14), a = dsO(o), p = o.p, SHI = async () => (await st(p)).shime.length, me = () => p.evaluate(() => document.activeElement.id);
@@ -2256,6 +2298,7 @@ try {
   })),
     ...kumi('reginen', ...habaE([[390, 844], [820, 1180], [1366, 1000]], dsNen)),
     ...kumi('dashi2', ...habaE([[280, 653], [320, 568], [390, 844], [440, 956], [568, 320], [820, 1180], [1100, 820], [1366, 1000]], dsE), ...habaE(FU2, dsA), ...habaE(FU2, dsB)),
+    ...kumi('shurui', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1280, 800]], dsS)),
     ...kumi('wake', ...[[280, 653], [375, 667], [390, 844], [820, 1180], [1366, 1000]].map((v) => () => wake(...v))),
     ...kumi('nashi', ...[[280, 653], [375, 667], [1366, 1000]].map((v) => () => nashi(...v))),
     ...kumi('konai', ...habaE([[280, 653], [390, 844], [568, 320], [1024, 768], [1280, 800]], konai)),
