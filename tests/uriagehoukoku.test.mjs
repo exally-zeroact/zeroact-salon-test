@@ -190,6 +190,14 @@ t('使ったお金：締めや会計が壊れていても出す。出し入れ�
   const q = mise(); tsukau(q, '2027-03-02', 300, 'kai'); const st = structuredClone(q.st); st.shime = null; st.sales = null; assert.deepEqual(tsuka(st), [[['kai', 1, 300]], 300]);
   st.tsukai[0].yen = -1; dame(tsukattaKami(st, M, NOW), 'レジの出し入れの記録を読めません。'); dame(tsukattaKami(q.st, M, null), '今日の日付を読めません。'); dame(tsukattaKami(q.st, '2027-07', NOW), '先の月の売上報告書は出せません。');
 });
+t('使ったお金の税率ごと（docs/uriage-h5.md）：10・8・1・0 の順・0件は出ない・取り消した行と足した抜いたと隣の月は入らない・種類の無い古い行も入る', () => {
+  const q = mise(), T = '2027-05-02', ire = (date, yen, ritsu, kind = 'tsukau') => q.op('tsukaiIre', { id: 'k' + ++no, kind, date, na: 'x', mise: '', shurui: 'kai', ritsu, yen, today: kind === 'tsukau' ? T : date }), r = (m, st = q.st) => { const v = tsukattaKami(st, m, T); assert.ok(v.ok, v.naze); return [v.ritsu.map((g) => [g.ritsu, g.ken, g.yen]), v.kei]; };
+  ire('2027-04-30', 70, 0); ire('2027-04-01', 1000, 1); ire('2027-04-15', 300, 8); ire('2027-04-15', 2000, 10); const k = ire('2027-04-30', 500, 1); ire('2027-04-02', 40, 10); ire('2027-03-31', 9, 8); ire('2027-05-01', 8, 10); ire('2027-04-15', 9999, null, 'dasu'); ire('2027-04-15', 8888, null, 'ireru');
+  assert.deepEqual(r('2027-04'), [[[10, 2, 2040], [8, 1, 300], [1, 2, 1500], [0, 1, 70]], 3910]); assert.deepEqual(r('2027-03'), [[[8, 1, 9]], 9]); assert.deepEqual(r('2027-05'), [[[10, 1, 8]], 8]); assert.deepEqual(r('2027-02'), [[], 0]);
+  const st = structuredClone(q.st); st.tsukai.find((x) => x.id === k).torikeshi = { date: '2027-04-30', time: 600, hitoId: 'a', hitoName: '青木' }; delete st.tsukai[0].shurui; assert.deepEqual(r('2027-04', st), [[[10, 2, 2040], [8, 1, 300], [1, 1, 1000], [0, 1, 70]], 3410]);
+  // 門：読んだ後に知らない税率になった行が在れば、足りない表を出さずに断る
+  const s2 = structuredClone(q.st); let yonda = 0; Object.defineProperty(s2.tsukai[0], 'ritsu', { get: () => (yonda++ ? 7 : 0), enumerable: true }); dame(tsukattaKami(s2, '2027-04', T), '使ったお金の税率の合計が合いません。');
+});
 t('締めていない日：日締めを使っていない店は空・数え始める前と今日と出し入れだけの日は出ない', () => {
   const q = mise(); for (let i = 1; i <= 9; i++) q.uru('2027-03-0' + i, 100); assert.deepEqual(nai(q.st), []);
   const r = mise(); r.uru('2027-03-02', 100); r.uru('2027-03-05', 100); r.uru('2027-03-08', 100); r.shime('2027-03-08', 10200, 10200, { moto: 10000, kara: '2027-03-05' }); // 5日と8日をまとめて8日に締めた

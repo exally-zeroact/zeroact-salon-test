@@ -7,7 +7,7 @@ import { uriageHoukoku } from '../js/uriagekami.js';
 import { ransu, cnt, haba, kasanari, yomiChigai, yomiHibi } from './uriage-ransu.mjs';
 const KUMI = 300, WAKE = 4; // 300の店を4つに分けて同時に数える（店の種は分け方で変わらない）
 function kazoeru(hajime) {
-  const mita = { hyou: 0, sa: 0, tsugi: 0, mise: 0, kami: 0, hibi: 0, chiGen: 0, chiTsu: 0, chiNyu: 0 }, shu = {}, zure = {};
+  const mita = { hyou: 0, sa: 0, tsugi: 0, mise: 0, kami: 0, hibi: 0, chiGen: 0, chiTsu: 0, chiNyu: 0, r10: 0, r8: 0, r1: 0, r0: 0 }, shu = {}, zure = {};
   for (let i = hajime; i < KUMI; i += WAKE) {
     mita.mise++;
     const { st, today } = ransu(1000 + i * 7919); let mae = null;
@@ -20,6 +20,11 @@ function kazoeru(hajime) {
       // 紙の違いの表を所で読み直す（上から足すと太字は yomiChigai が見る）。上の数＝受け取り・太字＝表の数・出る出ない＝H1 の行の有る無し
       const yomi = Object.fromEntries(yomiChigai(k.mai).map((v) => [v.na, v])), ukeY = (...l) => u.uke.filter((v) => l.includes(v.kata)).reduce((n, v) => n + v.yen, 0), onaji = (na, ken, ue, shita) => { assert.equal(yomi[na]?.gyo.length ?? 0, ken ? ken + 1 : 0, `${i} ${m} ${na}`); if (ken) assert.deepEqual([yomi[na].gyo[0][1], yomi[na].kei[1]], [ue, shita]); return ken ? 1 : 0; };
       mita.chiNyu += onaji('カード・QRの売上の違い', Object.values(y.zure).filter((v) => v).length, ukeY('card', 'qr'), y.kei.uri);
+      // 税率ごとの額：控えから数え直した件数と額（定め＝docs/uriage-h5.md）
+      const tk = tsukattaKami(st, m, today), moto = st.tsukai.filter((x) => x.kind === 'tsukau' && !x.torikeshi && x.date.startsWith(m)), rr = [10, 8, 1, 0].map((p) => ({ ritsu: p, ken: moto.filter((x) => x.ritsu === p).length, yen: moto.reduce((a, x) => a + (x.ritsu === p ? x.yen : 0), 0) })).filter((x) => x.ken);
+      assert.ok(tk.ok, tk.naze); assert.deepEqual(tk.ritsu, rr, `${i} ${m}`); for (const x of rr) mita['r' + x.ritsu]++;
+      const jl = k.mai.flat().filter((o) => o.ji !== undefined && !o.suke).map((o) => o.ji), ri = jl.indexOf('使ったお金の税率ごとの額（税込）'); assert.equal(ri >= 0, rr.length > 0);
+      if (ri >= 0) assert.deepEqual(jl.slice(ri + 1, ri + 3 + rr.length * 3), [...rr.flatMap((x) => [{ 10: '10%', 8: '8%', 1: '1%', 0: '税なし' }[x.ritsu], x.ken + '件', x.yen.toLocaleString('ja-JP')]), '合計', moto.reduce((a, x) => a + x.yen, 0).toLocaleString('ja-JP')]);
       const r = genkinKami(st, m, today); assert.ok(r.ok, `${i} ${m} ${r.naze}`);
       const g = r.genkin; if (!g) { assert.ok(!yomi['現金の売上の違い'] && !yomi['使ったお金の違い']); continue; }
       mita.hyou++; if (g.sa !== null) mita.sa++;
@@ -44,7 +49,7 @@ else {
     for (const k of ['ato', 'mada', 'kazoemae', 'mae']) assert.ok(shu['tsukau' + k] >= 10, '使ったの' + k + 'が少ない：' + JSON.stringify(shu));
     for (const k of ['mae', 'ato', 'henkin']) assert.ok(zure[k] >= 10, '入金の' + k + 'が少ない：' + JSON.stringify(zure)); // saki・sumi は手計算の試験に在る
     for (const k of ['wakete', 'naosu', 'henkin', 'yame-ima', 'tsu', 'shime', 'shimeYame', 'utsusu', 'nyu']) assert.ok(kuchi[k] >= 100, '店の口 ' + k + ' が少ない：' + JSON.stringify(kuchi));
-    assert.ok(mita.hyou > 300 && mita.sa > 100 && mita.tsugi > 100 && mita.kami >= 800 && mita.hibi >= 500 && mita.chiGen >= 100 && mita.chiTsu >= 50 && mita.chiNyu >= 100, JSON.stringify(mita));
+    assert.ok(mita.hyou > 300 && mita.sa > 100 && mita.tsugi > 100 && mita.kami >= 800 && mita.hibi >= 500 && mita.chiGen >= 100 && mita.chiTsu >= 50 && mita.chiNyu >= 100 && ['r10', 'r8', 'r1', 'r0'].every((k) => mita[k] >= 50), JSON.stringify(mita));
     console.log('売上報告書の乱数 ' + KUMI + '組 ' + JSON.stringify({ ...mita, shu, zure, kuchi }));
   } catch (e) { console.log('✗ 乱数\n' + e.stack); process.exitCode = 1; }
 }

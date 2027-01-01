@@ -1,9 +1,9 @@
-// 売上報告書の紙（絵12 v4）。数は uriagehoukoku.js の物を字にするだけで、足し引きしない（違いの表のカード＋QRと、出す前の足し合わせの門だけ足す）・書かない。台紙＝kamiban.js。定め＝docs/uriage-h2a1.md・違いの表は uriage-h2a2.md・日ごとの売上は uriage-h4.md
+// 売上報告書の紙（絵12 v4）。数は uriagehoukoku.js の物を字にするだけで、足し引きしない（違いの表のカード＋QRと、出す前の足し合わせの門だけ足す）・書かない。台紙＝kamiban.js。定め＝docs/uriage-h2a1.md・違いの表は uriage-h2a2.md・日ごとの売上は uriage-h4.md・税率ごとの額は uriage-h5.md
 import { uriageKami, genkinKami, tsukattaKami, shimeteNai, genkinChigai, nyukinKami } from './uriagehoukoku.js';
 import { dow } from './ops.js';
 import { makeKami, SUB, LINE, L, R, SHITA, CHU, kazu, yen } from './kamiban.js';
 const HIROI = 311, MIGI = R - HIROI, KEN = 0.64, RETSU = [0.43, 0.62, 0.81, 1].map((v) => L + (R - L) * v), MI = '―', NICHI = '9A3B2C', HI_TAKA = 27; // 日ごとの行は27＝31日と2行の店名で1枚に入る高さ
-const UKE = { genkin: '現金', card: 'カード', qr: 'QR決済', point: 'ポイント（お店）', cardqr: 'カード・QR' }, SHU = { kai: '買い出し', kotsu: '交通費', hoka: 'ほか' };
+const UKE = { genkin: '現金', card: 'カード', qr: 'QR決済', point: 'ポイント（お店）', cardqr: 'カード・QR' }, SHU = { kai: '買い出し', kotsu: '交通費', hoka: 'ほか' }, RITSU = { 10: '10%', 8: '8%', 1: '1%', 0: '税なし' };
 const md = (d) => `${+d.slice(5, 7)}/${+d.slice(8)}`, hiJi = (d) => `${+d.slice(8)}日`, sen = (n) => (n === null ? MI : kazu(n)), hiku = (n) => (n === null ? MI : kazu(-n || 0)); // || 0 は −0 を 0 に
 const tesuJi = (n) => (n !== null && n < 0 ? '+' : '') + hiku(n); // 戻った額の方が多い手数料は＋（入金の画面と同じ）
 const ng = (msg) => ({ ok: false, msg }), ng2 = (naze) => ({ ok: false, naze });
@@ -70,14 +70,15 @@ export function uriageKumu(st, tsuki, { u, g, t, s, c, n }, haba, renshu) {
   const { chigai, zure, gNg, nNg } = chigaiDan({ u, t, g, c, n, gDame }, tsuki);
   const kara = !nNg && !zure.length && u.kara && !gDame && !g.genkin && !s.hi.length && t.ok && !t.gyo.length && n.ok && ['uri', 'haitta', 'mada'].every((k) => !n.kei[k]) && !n.kei.tesu && n.gyo.every((v) => !v.uri && !v.haitta && !v.mada && !v.tesu);
   const kei = (v) => ({ na: '合計', v: kazu(v) }), gyo = (na, ken, v) => ({ na, ken: kazu(ken) + '件', v: kazu(v) });
+  const tsukatta = t.ok ? [{ na: '現金で使ったお金', gyo: t.gyo.map((v) => gyo(SHU[v.shu], v.ken, v.yen)), kei: kei(t.kei) }, ...(t.ritsu.length ? [{ na: '使ったお金の税率ごとの額（税込）', gyo: t.ritsu.map((v) => gyo(RITSU[v.ritsu], v.ken, v.yen)), kei: kei(t.kei) }] : [])] : dame('現金で使ったお金', t);
   const dan = [[{ na: '売上の内訳', gyo: u.uchi.map((v) => gyo(v.na, v.ken, v.yen)), kei: kei(u.uri) }, { na: '受け取りの内訳', gyo: u.uke.map((v) => gyo(UKE[v.kata], v.ken, v.yen)), kei: kei(u.uri) }],
-    [gNg ? dame('レジの現金の動き', gNg) : genkinSetsu(g.genkin, s.hi), t.ok ? { na: '現金で使ったお金', gyo: t.gyo.map((v) => gyo(SHU[v.shu], v.ken, v.yen)), kei: kei(t.kei) } : dame('現金で使ったお金', t)], ...chigai];
+    [gNg ? dame('レジの現金の動き', gNg) : genkinSetsu(g.genkin, s.hi), tsukatta], ...chigai];
   const [y, m] = tsuki.split('-').map(Number), hajime = `${y}年${m}月1日`;
   return narabeU({ mise: st.shop?.name || '—', tsuki: hajime + (u.owari === u.a ? '' : `〜${hiJi(u.owari)}`), total: u.uri, migi: [['税抜き', yen(u.nuki)], ['売上に含まれる消費税（10%）', yen(u.zei)]], kara, dan,
     nyukin: nNg ? dame('カード・QRの入金', nNg) : nyukinSetsu(n, tsuki), zure, hibi: hibiSetsu(u) }, haba, renshu);
 }
 
-// 並べる。dan＝左右の組・1つの組＝{na, chu（締めていない日）, gyo:[{na, ken, v}], kei, dame（断りの字）}
+// 並べる。dan＝左右の組（並びなら縦に積む）・1つの組＝{na, chu（締めていない日）, gyo:[{na, ken, v}], kei, dame（断りの字）}
 export function narabeU(d, habaMoto, renshu) {
   const k = makeKami('売上報告書', d.mise, d.tsuki, habaMoto, renshu), { haba, ji, hako, oru } = k;
   k.ooji(d.total, d.migi);
@@ -117,7 +118,7 @@ export function narabeU(d, habaMoto, renshu) {
   };
   // 左右は一緒に動かす。入らなければ次の紙へ
   const oku = (kumi) => {
-    const l = kumi.filter((v) => v[0]).map((v) => mono(...v)), takasa = Math.max(0, ...l.map((m) => m.reduce((n, o) => n + o.h, 0)));
+    const l = kumi.filter((v) => v[0]).map(([s, x, w]) => [s].flat().flatMap((v) => mono(v, x, w))), takasa = Math.max(0, ...l.map((m) => m.reduce((n, o) => n + o.h, 0)));
     if (k.B + k.sage + takasa > SHITA + 1e-6) { k.atarashii(); if (k.B + k.sage + takasa > SHITA + 1e-6) throw new Error('1つの表が紙に入らない'); }
     for (const m of l) { let y = k.B; for (const o of m) { o.kaku(y); y += o.h; } }
     k.B += takasa;

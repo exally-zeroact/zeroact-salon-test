@@ -5,7 +5,8 @@ import { apply } from '../js/ops.js';
 import { goukei } from '../js/regi.js';
 import { shimeKazu } from '../js/shime.js';
 import { nyukinNokori } from '../js/nyukin.js';
-import { uriageHoukoku, narabeU } from '../js/uriagekami.js';
+import { uriageHoukoku, uriageKumu, narabeU } from '../js/uriagekami.js';
+import { uriageKami, genkinKami, tsukattaKami, shimeteNai, genkinChigai, nyukinKami } from '../js/uriagehoukoku.js';
 import { haba, kasanari } from './uriage-ransu.mjs';
 let n = 0, all = 0; const t = (name, f) => { all++; try { f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.stack); process.exitCode = 1; } };
 const G = (src, kbn, price) => ({ src, menuId: src === 'menu' ? 'm' : null, kbn, name: src, price, qty: 1, staffId: src === 'disc' ? null : 'a', staffName: src === 'disc' ? null : '青木', rate: 10 });
@@ -17,7 +18,7 @@ const mise = (name = 'サンプルサロン') => {
       const uri = Object.values(pays).reduce((a, b) => a + b, 0), lines = [G('menu', 'sejutsu', uri + hiku - shohin), ...(shohin ? [G('menu', 'shohin', shohin)] : []), ...(hiku ? [G('disc', 'sejutsu', -hiku)] : [])], g = goukei(lines);
       st.sales.push({ id: 's' + ++no, type: 'uri', date, time: 600, bookingId: null, custId: null, staffId: 'a', staffName: '青木', waribiki: 'wakeru', lines, total: g.total, tax: g.tax, pays: { genkin: 0, card: 0, qr: 0, point: 0, ...pays }, azukari: pays.genkin || null, otsuri: pays.genkin ? 0 : null, ...(st.shime.length && { smn: st.shime.length }) });
     },
-    ire: (today, yen, shurui = 'kai', kind = 'tsukau') => op('tsukaiIre', { id: 't' + ++no, kind, date: today, na: 'x', mise: '', shurui, ritsu: 10, yen, today }),
+    ire: (today, yen, shurui = 'kai', kind = 'tsukau', ritsu = 10) => op('tsukaiIre', { id: 't' + ++no, kind, date: today, na: 'x', mise: '', shurui, ritsu, yen, today }),
     shime: (date, kazoe, asu, o = {}) => { const a = { date, kara: null, moto: null, sumi: null, kazoe, asu, tan: { card: null, qr: null }, ...o }; op('shimeru', { id: 'z' + ++no, hitoko: '', ...a, mita: shimeKazu(st, st.shime.length, a), today: date, now: 1200 }); },
     yame: (today) => op('shimeYame', { id: st.shime.at(-1).id, today }),
     nyu: (kata, kara, made, uri, yen) => { const m = nyukinNokori(st, { kata, kara, made }); assert.ok(m.ok, m.msg); op('nyukinIre', { id: 'n' + ++no, kata, kara, made, uri, yen: yen ?? uri, date: made, mita: m.nokori, ...(yen === null && { zen: true }), today: '2027-04-01', now: 900 }); } };
@@ -45,6 +46,8 @@ t('絵12 の月：絵と同じ字が、同じ所・大きさ・太さ・色で�
   // コンサルの決めで絵から変わった所：上の名3つ・受け取りの「ポイント（お店）」・入金の表にポイントの行が無い（下の2行は30上がり、合計は8,000少ない）
   const KEI = { '2,003,600': '1,995,600', '1,103,800': '1,095,800' }, seikai = E.filter(([, , y]) => Math.abs(y - 817.42) > 1).map(([s, x, y, w, size, futo, iro]) => {
     const j = KAWARI[s] ?? (s === 'ポイント' ? 'ポイント（お店）' : y > 830 && KEI[s]) ?? s, t2 = (j || s).replace(/－/g, '−'); return { ji: t2, x, migi: x + w, y: y > 830 ? y - 30 : y, size, futo, iro }; });
+  // 税率ごとの額（docs/uriage-h5.md）は絵に無い節＝「現金で使ったお金」の 147 下（見出し53＋2行60＋合計34）に、同じ欄で並ぶ。ほかの字は1つも動かない
+  for (const [s, migi, y, futo, size = 12.5] of [['使ったお金の税率ごとの額（税込）', null, 578.3, true, 14], ['10%', null, 607.17, false], ['15件', 618.02, 607.17, false], ['21,244', 730, 607.17, false], ['合計', null, 639.67, true], ['21,244', 730, 639.67, true]]) seikai.push({ ji: s, x: 419, migi, y, size, futo, iro: '1C1C1C' });
   const HABA = new Map(E.map(([s, , , w, size]) => [s.replace(/－/g, '−') + size, w])), zen = uriageHoukoku(eMonth().st, M, NOW, (s, size) => HABA.get(s + size) ?? haba(s, size), false).mai, mai = mae(zen); assert.equal(zen.length, 2); assert.equal(zen[0].at(-1).ji, '1 / 2 ページ'); assert.equal(mai.length, 1); const l = mai[0].filter((o) => o.ji !== undefined); assert.equal(l.length, seikai.length, ji(mai).join('｜'));
   for (const e of seikai) {
     const o = l.find((v) => v.ji === e.ji && Math.abs(v.y + v.taka / 2 - e.y) <= 1.5 && Math.abs(v.yose === 'r' ? v.x - e.migi : v.x - e.x) <= 1.5);
@@ -96,6 +99,17 @@ t('何も無い月＝1文だけ。使ったお金・締め・入金のどれか1
   const w = mise(); w.ire('2027-03-05', 100); w.st.shime.length || assert.ok(!ji(kami(w)).includes(KARA)); const v = mise(); v.shime('2027-03-05', 50000, 50000, HAJIME); assert.ok(!ji(kami(v)).includes(KARA));
   const u = mise(); u.st.shop.name = ''; assert.equal(ji(kami(u))[1], '—　2027年3月1日〜31日');
   assert.equal(dasu(q, '2027-05').msg, '先の月の売上報告書は出せません。');
+});
+const RITSU = '使ったお金の税率ごとの額（税込）', ato = (mai, na, n) => { const l = ji(mai), i = l.indexOf(na); assert.ok(i >= 0, na); return l.slice(i + 1, i + 1 + n); };
+t('税率ごとの額：4つの税率・左より高い時は下の節が下がる・使ったお金が無い月は出ない・読めない時と合わない時は出さない', () => {
+  const q = mise(), M4 = '2027-04', T = '2027-05-01', y = (mai, na) => mai[0].find((o) => o.ji === na).y; q.uru('2027-04-05', { genkin: 50000 }); q.shime('2027-04-05', 100000, 50000, { moto: 50000, kara: '2027-04-01' });
+  const mae0 = mae(kami(q, M4, T)); assert.ok(!ji(mae0).includes(RITSU));
+  q.ire('2027-04-06', 1100, 'kai', 'tsukau', 10); q.ire('2027-04-06', 540, 'kotsu', 'tsukau', 8); q.ire('2027-04-06', 101, 'hoka', 'tsukau', 1); q.ire('2027-04-06', 30, 'hoka', 'tsukau', 0); q.ire('2027-04-06', 20, 'kai', 'tsukau', 10); q.shime('2027-04-06', 48209, 48209);
+  const a = kami(q, M4, T); kasanari(a); assert.deepEqual(ato(a, RITSU, 14), ['10%', '2件', '1,120', '8%', '1件', '540', '1%', '1件', '101', '税なし', '1件', '30', '合計', '1,791']);
+  const NY = 'カード・QRの入金（4月に終わる期間の分）', h = 53 + 3 * 30 + 34 + 53 + 4 * 30 + 34, hidari = 53 + 6 * 30 + 34; assert.ok(Math.abs(y(a, NY) - y(a, NAMAE) - h) < 0.01); assert.ok(Math.abs(y(mae0, NY) - y(mae0, NAMAE) - hidari) < 0.01); assert.ok(Math.abs(y(a, RITSU) - y(a, NAMAE) - (53 + 3 * 30 + 34)) < 0.01);
+  const st = q.st, H = [uriageKami, genkinKami, tsukattaKami, shimeteNai, genkinChigai, nyukinKami].map((f) => f(st, M4, T)), D = { ok: false, naze: '使ったお金の税率の合計が合いません。' }, [u, g, , s, , n2] = H;
+  const d = uriageKumu(st, M4, { u, g, t: D, s, c: D, n: n2 }, haba, false).mai; kasanari(d); assert.ok(!ji(d).includes(RITSU)); assert.deepEqual(ji(d).filter((v) => v === D.naze).length, 2); assert.deepEqual(genkin(d), [D.naze]);
+  const w = structuredClone(st); w.tsukai[0].yen = -1; assert.ok(!ji(kami({ st: w }, M4, T)).includes(RITSU));
 });
 t('練習の印・渡し忘れ・長い店名・壊れた字の幅', () => {
   const q = eMonth(); assert.ok(kami(q, M, NOW, true).every((l) => l.some((o) => o.ji === '練習' && o.suke))); assert.ok(!kami(q)[0].some((o) => o.suke));

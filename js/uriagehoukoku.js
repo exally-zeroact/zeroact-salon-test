@@ -1,7 +1,7 @@
 // 売上報告書の数を出す（絵12 v4）。書かない・st を変えない。定め＝docs/uriage-h1a.md（売上・内訳・受け取り・消費税・日ごと）・docs/uriage-h1b.md（レジの現金の動き）・docs/uriage-h1b2.md（使ったお金・締めていない日）・docs/uriage-h1b3.md（内訳と現金の表の違い）・docs/uriage-h1c.md（カード・QRの入金）
 import { isDate, addDays } from './ops.js';
 import { tsukiMatome, henkinWari, henkinModori, henkinOf, okSale } from './regi.js';
-import { shimeYomu, shimeKazu, tsukaiYomu, SHURUI, shuruiOf } from './shime.js';
+import { shimeYomu, shimeKazu, tsukaiYomu, SHURUI, shuruiOf, RITSU } from './shime.js';
 import { nyukinHyou, nyukinSettei, nyukinZure } from './nyukin.js';
 const ng = (naze) => ({ ok: false, naze });
 const KATA = ['genkin', 'card', 'qr', 'point'], wa = (l, k = 'yen') => l.reduce((n, g) => n + g[k], 0);
@@ -81,7 +81,7 @@ export function genkinKami(st, tsuki, today) {
   if (sa !== null && sa !== tasu((k) => k.sa)) return ng('レジの現金の差額が、日締めと合いません。'); // 門：締めごとの差額の和と別の道で合わせる
   return { ok: true, genkin: { moto, kazoeHajime: ks[0].kara, uri, tsukau, ire, dasu, ginIre, ginTasu, aru, hi: sn.date, nokotta, sa } };
 }
-// 使ったお金の表。お金を使った日付で数える（取り消した行は数えない）。締めが読めなくても出す
+// 使ったお金の表と、税率ごとの件数と額（定め＝docs/uriage-h5.md）。お金を使った日付で数える（取り消した行は数えない）。締めが読めなくても出す
 export function tsukattaKami(st, tsuki, today) {
   const q = kikan(tsuki, today);
   if (!q.ok) return q;
@@ -89,7 +89,9 @@ export function tsukattaKami(st, tsuki, today) {
   if (!l) return ng('レジの出し入れの記録を読めません。');
   const naka = l.filter((r) => !r.torikeshi && r.kind === 'tsukau' && r.date >= q.a && r.date <= q.z);
   const gyo = SHURUI.map((shu) => { const v = naka.filter((r) => shuruiOf(r) === shu); return { shu, ken: v.length, yen: wa(v) }; }).filter((g) => g.ken);
-  return { ok: true, gyo, kei: wa(gyo) };
+  const ritsu = RITSU.map((p) => { const v = naka.filter((r) => r.ritsu === p); return { ritsu: p, ken: v.length, yen: wa(v) }; }).filter((g) => g.ken);
+  if (wa(ritsu) !== wa(gyo) || wa(ritsu, 'ken') !== wa(gyo, 'ken')) return ng('使ったお金の税率の合計が合いません。');
+  return { ok: true, gyo, kei: wa(gyo), ritsu };
 }
 // 締めていない日＝店が開いていたのに、その日付の生きた締めが無い日（今日と、数え始める前は入れない）。日締めを1つも使っていない店は空
 export function shimeteNai(st, tsuki, today) {
