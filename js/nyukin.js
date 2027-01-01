@@ -185,7 +185,7 @@ const deruTsuki = (s, p) => {
   const owari = new Map(); // 締め日と月ごとに、最後の期間の終わりを1回だけ数える
   return (d, k) => { const m = d.slice(0, 7), kime = k === 'point' ? p.kime : s.matome ? s.card : s[k], g = kime + '|' + m; if (!owari.has(g)) owari.set(g, nyukinKikan(kime, m).at(-1)[1]); return owari.get(g) >= d ? m : addDays(tsukiZ(m), 1).slice(0, 7); };
 };
-// ポイントの入金の設定を保存する（定め＝docs/uriage-h3a2.md）。a＝{ ato, kara, kime, mita, mitometa, today }。通れば { ok, hajime }＝kara の日に効いている行の日（無ければ null）
+// ポイントの入金の設定を保存する（定め＝docs/uriage-h3a2.md・遅らせる時は uriage-h3a3.md）。a＝{ ato, kara, kime, mita, mitometa, today }。通れば { ok, hajime }＝kara の日に効いている行の日（無ければ null）
 const onaji = (p, v) => !!v && typeof v === 'object' && JSON.stringify([p.kime, p.ato]) === JSON.stringify([v.kime, v.ato]);
 const nenIru = (today, l) => l.some((d) => d.slice(0, 4) !== today.slice(0, 4)); // 1つの文の中に今日と違う年が在れば、全部に年を付ける
 export function savePoint(st, a) {
@@ -196,31 +196,37 @@ export function savePoint(st, a) {
   const l = nyukinYomu(st); if (l === null) return ng(YOMENAI);
   const mae = pointYomu(st); if (!mae) return ng('ポイントの設定を読めません。');
   const nokosu = mae.ato.filter((v) => v[0] < a.kara);
-  const ima = { kime: a.ato ? a.kime : mae.kime, ato: a.ato === (nokosu.at(-1)?.[1] ?? false) ? nokosu : [...nokosu, [a.kara, a.ato]] };
+  // 遅らせる時（今の履歴の一番後の行が kara より前で、同じ真偽）だけ、その行を外して kara から始め直す。modoru＝戻る期間の初めの日
+  const modoru = nokosu.length && nokosu.length === mae.ato.length && nokosu.at(-1)[1] === a.ato ? nokosu.at(-1)[0] : null, moto = modoru ? nokosu.slice(0, -1) : nokosu;
+  const ima = { kime: a.ato ? a.kime : mae.kime, ato: a.ato === (moto.at(-1)?.[1] ?? false) ? moto : [...moto, [a.kara, a.ato]] };
   const ok = { ok: true, hajime: ima.ato.at(-1)?.[0] ?? null };
   if (onaji(ima, mae)) return ok; // 2度押し・2台で同じ物
-  if (st.pointNyukin === undefined ? a.mita !== null : !onaji(mae, a.mita)) return ng('開いている間に、ポイントの設定が変わりました。');
+  if (st.pointNyukin === undefined ? a.mita !== null : !onaji(mae, a.mita)) return ng('開いている間に、ポイントの設定が変わりました。閉じて、もう一度開いてください。');
   const go = { ...st, pointNyukin: ima }; if (!pointYomu(go)) return ng('ポイントの設定を読めません。');
   const s = nyukinSettei(st.shop); if (s === null) return ng('入金の期間の設定を読めません。選び直してください。');
   const u = nyukinUri(st), v = nyukinUri(go); if (!u.ok) return u; if (!v.ok) return v;
-  const iki = l.filter(ikiru);
-  if (!a.ato) { // お店のポイントに替わる会計の升を、入金の記録が取っていれば断る
+  const iki = l.filter(ikiru), hiJi = (...hi) => { const nen = nenIru(a.today, hi); return hi.map((d) => (nen ? d.slice(0, 4) + '/' : '') + +d.slice(5, 7) + '/' + +d.slice(8)); };
+  if (!a.ato || modoru) { // お店のポイントに替わる会計の升を、入金の記録が取っていれば断る。案内の日＝偽にする時は一番後・遅らせる時は一番前の会計の日
     const toru = new Set(iki.flatMap((r) => r.wake.map(([d, k]) => kagi(d, k)))); let hi = '';
-    for (const k of st.sales) if (k.date > hi && pointHi(mae, k.date) && !pointHi(ima, k.date)) { const m = new Map(); masuTasu(m, k, HARAI.point); if ([...m].some(([g, yen]) => yen !== 0 && toru.has(g))) hi = k.date; }
+    for (const k of st.sales) if ((!hi || (a.ato ? k.date < hi : k.date > hi)) && pointHi(mae, k.date) && !pointHi(ima, k.date)) { const m = new Map(); masuTasu(m, k, HARAI.point); if ([...m].some(([g, yen]) => yen !== 0 && toru.has(g))) hi = k.date; }
+    if (hi && a.ato) { const [s0] = hiJi(hi); return ng(`${s0} の売上の入金が打ってあります。${s0} までの日を選ぶか、先にその入金を取り消してください。`); }
     if (hi) {
-      const tsugi = addDays(hi, 1), dame = tsugi > a.today, nen = nenIru(a.today, dame ? [hi] : [hi, tsugi]), ji = (d) => (nen ? d.slice(0, 4) + '/' : '') + +d.slice(5, 7) + '/' + +d.slice(8);
-      return ng(`${ji(hi)} までの売上の入金が打ってあります。${dame ? '先にその入金を取り消してください。' : ji(tsugi) + ' からの日を選んでください。'}`);
+      const tsugi = addDays(hi, 1), dame = tsugi > a.today, [h0, t0] = dame ? hiJi(hi) : hiJi(hi, tsugi);
+      return ng(`${h0} までの売上の入金が打ってあります。${dame ? '先にその入金を取り消してください。' : t0 + ' からの日を選んでください。'}`);
     }
   }
-  if (a.kara < a.today) { // 前の日付で、まだの額が変わる月が在れば確かめる
+  const kiku = [];
+  if (modoru) kiku.push(`${hiJi(...new Set([modoru, addDays(a.kara, -1)])).join('〜')} の売上は、${a.ato ? 'お店が付けたポイント' : '後で入金があるポイント'}に戻ります。`);
+  if (a.kara < a.today || modoru || (mae.kime && mae.kime !== ima.kime)) { // まだの額が変わる月が在れば確かめる
     const tsuki = (uri, p) => { const m = new Map(), deru = deruTsuki(s, p); for (const [g, yen] of madaMap(uri, iki)) if (yen) tasu(m, deru(...hodoku(g)), yen); return m; };
     const A = tsuki(u.uri, mae), B = tsuki(v.uri, ima), chigau = [...new Set([...A.keys(), ...B.keys()])].filter((m) => (A.get(m) ?? 0) !== (B.get(m) ?? 0)).sort();
     if (chigau.length) {
-      const hashi = [...new Set([chigau[0], chigau.at(-1)])], nen = nenIru(a.today, hashi), gaku = (M) => kaku(wa(chigau.map((m) => M.get(m) ?? 0)));
-      const bun = `${hashi.map((m) => (nen ? m.slice(0, 4) + '年' : '') + +m.slice(5) + '月').join('〜')}の まだの額が ${gaku(A)}→${gaku(B)} に変わります。`;
-      if (!Array.isArray(a.mitometa) || !a.mitometa.includes(bun)) return { ...ng(bun), kiku: [bun] };
+      const hashi = [...new Set([chigau[0], chigau.at(-1)])], nen = nenIru(a.today, hashi), goukei = (M) => wa(chigau.map((m) => M.get(m) ?? 0));
+      const na = `${hashi.map((m) => (nen ? m.slice(0, 4) + '年' : '') + +m.slice(5) + '月').join('〜')}の まだの額`;
+      kiku.push(goukei(A) === goukei(B) ? na + 'の、月ごとの分かれ方が変わります。' : `${na}が ${kaku(goukei(A))}→${kaku(goukei(B))} に変わります。`);
     }
   }
+  if (kiku.some((t) => !Array.isArray(a.mitometa) || !a.mitometa.includes(t))) return { ...ng(kiku.join('')), kiku };
   st.pointNyukin = ima; return ok;
 }
 // 入金の表（定め＝docs/gekkei-d1b2a.md）。読むだけ。済み＝終わりの日がその月の生きた記録、まだ＝今の設定の期間ごとの升のまだの和
