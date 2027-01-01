@@ -4,10 +4,14 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { fileURLToPath } from 'node:url';
 import { uriageKami, genkinKami, genkinChigai, nyukinKami, tsukattaKami } from '../js/uriagehoukoku.js';
 import { uriageHoukoku } from '../js/uriagekami.js';
-import { ransu, cnt, haba, kasanari, yomiChigai, yomiHibi } from './uriage-ransu.mjs';
+import { uriageHyou } from '../js/uriagehyou.js';
+import { hiKata, tsukiMatome } from '../js/regi.js';
+import { hitoKazu } from '../js/hitokazu.js';
+import { addDays } from '../js/ops.js';
+import { ransu, cnt, haba, kasanari, yomiChigai, yomiHibi, yomiHyou } from './uriage-ransu.mjs';
 const KUMI = 300, WAKE = 4; // 300の店を4つに分けて同時に数える（店の種は分け方で変わらない）
 function kazoeru(hajime) {
-  const mita = { hyou: 0, sa: 0, tsugi: 0, mise: 0, kami: 0, hibi: 0, chiGen: 0, chiTsu: 0, chiNyu: 0, r10: 0, r8: 0, r1: 0, r0: 0 }, shu = {}, zure = {};
+  const mita = { hyou: 0, sa: 0, tsugi: 0, mise: 0, kami: 0, uhyou: 0, uhi: 0, uyasu: 0, hibi: 0, chiGen: 0, chiTsu: 0, chiNyu: 0, r10: 0, r8: 0, r1: 0, r0: 0 }, shu = {}, zure = {};
   for (let i = hajime; i < KUMI; i += WAKE) {
     mita.mise++;
     const { st, today } = ransu(1000 + i * 7919); let mae = null;
@@ -17,6 +21,13 @@ function kazoeru(hajime) {
       const k = uriageHoukoku(st, m, today, haba, false); assert.ok(k.ok, `${i} ${m} ${k.msg}`); kasanari(k.mai); mita.kami++;
       // 日ごとの売上：読み直した和＝太字＝1枚目の大きい額、会計の数＝st.sales を日付で数え直した数
       const h = yomiHibi(k.mai); assert.equal(h === null, u.kara); if (h) { mita.hibi++; assert.equal(h.hi.length, u.hibi.length); assert.deepEqual([1, 2].map((x) => h.hi.reduce((a, v) => a + v[x], 0)), h.kei); assert.equal('¥' + h.kei[1].toLocaleString('ja-JP'), k.mai[0].find((o) => o.size > 25 && !o.suke).ji.replace('−¥', '¥-')); const ken = {}; for (const x of st.sales) if (x.date.startsWith(m)) { const d = +x.date.slice(5, 7) + '/' + +x.date.slice(8); ken[d] = (ken[d] ?? 0) + 1; } for (const [d, n] of h.hi) assert.equal(n, ken[d.split('（')[0]] ?? 0, `${i} ${m} ${d}`); }
+      // 売上表：読み直した1行＝その日の hiKata と hitoKazu、合計＝tsukiMatome と売上報告書（定め＝docs/uriage-hyou.md）
+      const uh = uriageHyou(st, m, today, haba, false); assert.ok(uh.ok, `${i} ${m} ${uh.msg}`); kasanari(uh.mai); const hy = yomiHyou(uh.mai); assert.equal(!!hy.kara, u.kara);
+      if (!hy.kara) {
+        const su = (s) => +s.replace(/,/g, '').replace('−', '-'), x = tsukiMatome(st, m + '-01', addDays(addDays(m + '-01', 31).slice(0, 7) + '-01', -1)); let nin = 0; mita.uhyou++;
+        for (const r of hy.hi) { const d = `${m}-${r[0].split('/')[1].split('（')[0].padStart(2, '0')}`, q = hiKata(st, d), ni = hitoKazu(st, d, d, today, () => false).nin; nin += ni; if (r[6] === '定休日') { mita.uyasu++; assert.deepEqual([q.count, q.total, ni], [0, 0, 0]); } else { mita.uhi++; assert.deepEqual(r.slice(1).map(su), [ni, q.kata.genkin, q.kata.card, q.kata.qr, q.kata.point, q.total], `${i} ${d}`); } }
+        assert.deepEqual(hy.kei.slice(1).map(su), [nin, ...['genkin', 'card', 'qr', 'point'].map((v) => x.kata[v].yen), u.uri]);
+      }
       // 紙の違いの表を所で読み直す（上から足すと太字は yomiChigai が見る）。上の数＝受け取り・太字＝表の数・出る出ない＝H1 の行の有る無し
       const yomi = Object.fromEntries(yomiChigai(k.mai).map((v) => [v.na, v])), ukeY = (...l) => u.uke.filter((v) => l.includes(v.kata)).reduce((n, v) => n + v.yen, 0), onaji = (na, ken, ue, shita) => { assert.equal(yomi[na]?.gyo.length ?? 0, ken ? ken + 1 : 0, `${i} ${m} ${na}`); if (ken) assert.deepEqual([yomi[na].gyo[0][1], yomi[na].kei[1]], [ue, shita]); return ken ? 1 : 0; };
       mita.chiNyu += onaji('カード・QRの売上の違い', Object.values(y.zure).filter((v) => v).length, ukeY('card', 'qr'), y.kei.uri);
@@ -49,7 +60,7 @@ else {
     for (const k of ['ato', 'mada', 'kazoemae', 'mae']) assert.ok(shu['tsukau' + k] >= 10, '使ったの' + k + 'が少ない：' + JSON.stringify(shu));
     for (const k of ['mae', 'ato', 'henkin']) assert.ok(zure[k] >= 10, '入金の' + k + 'が少ない：' + JSON.stringify(zure)); // saki・sumi は手計算の試験に在る
     for (const k of ['wakete', 'naosu', 'henkin', 'yame-ima', 'tsu', 'shime', 'shimeYame', 'utsusu', 'nyu']) assert.ok(kuchi[k] >= 100, '店の口 ' + k + ' が少ない：' + JSON.stringify(kuchi));
-    assert.ok(mita.hyou > 300 && mita.sa > 100 && mita.tsugi > 100 && mita.kami >= 800 && mita.hibi >= 500 && mita.chiGen >= 100 && mita.chiTsu >= 50 && mita.chiNyu >= 100 && ['r10', 'r8', 'r1', 'r0'].every((k) => mita[k] >= 50), JSON.stringify(mita));
+    assert.ok(mita.hyou > 300 && mita.sa > 100 && mita.tsugi > 100 && mita.kami >= 800 && mita.hibi >= 500 && mita.uhyou >= 500 && mita.uhi >= 10000 && mita.uyasu >= 1000 && mita.chiGen >= 100 && mita.chiTsu >= 50 && mita.chiNyu >= 100 && ['r10', 'r8', 'r1', 'r0'].every((k) => mita[k] >= 50), JSON.stringify(mita));
     console.log('売上報告書の乱数 ' + KUMI + '組 ' + JSON.stringify({ ...mita, shu, zure, kuchi }));
   } catch (e) { console.log('✗ 乱数\n' + e.stack); process.exitCode = 1; }
 }

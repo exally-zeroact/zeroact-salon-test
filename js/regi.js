@@ -524,6 +524,17 @@ function kikan(st, a, z) {
   return { ok: true, count: l.length, total: wa(l, (s) => s.total) - wa(h, (x) => x.yen),
     kata: goto((k) => wa(l, (s) => s.pays[k] ?? 0) - wa(h, (x) => (x.h.kata === k ? x.yen : 0))), ken: goto((k) => l.filter((s) => s.pays[k] > 0).length) };
 }
+// a〜z の日ごとの売上 { 日: { count, total, kata } }。kikan と同じ数え方を1回の読みで（定め＝docs/uriage-hyou.md 5）。会計も返金も無い日は入れない
+export function hiBetsu(st, a, z) {
+  if (!Array.isArray(st.sales) || !st.sales.every(okSale)) return ng('読めない会計があります。');
+  const hi = {}, naka = (d) => d >= a && d <= z, no = (d) => (hi[d] ??= { count: 0, total: 0, kata: { genkin: 0, card: 0, qr: 0, point: 0 } });
+  for (const s of st.sales) {
+    const h = henkinWari(s); if (!h) return ng(YOMENAI);
+    if (naka(s.date)) { const g = no(s.date); g.count++; g.total += s.total; for (const k of PAYS) g.kata[k] += s.pays[k] ?? 0; }
+    for (const x of h) if (naka(x.hi)) { const g = no(x.hi); g.total -= x.yen; g.kata[x.h.kata] -= x.yen; }
+  }
+  return { ok: true, hi };
+}
 export const hiKata = (st, date) => kikan(st, date, date);
 export const tsukiKei = (st, date) => kikan(st, date.slice(0, 8) + '01', date); // 月初〜その日
 // 行ごとの額と、その行の割引の分 e（施術は施術、商品は商品の中で、額の割合。切り捨て→余りの大きい順→上の行）。割引の行は出さない

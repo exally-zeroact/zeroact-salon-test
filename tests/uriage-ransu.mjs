@@ -70,3 +70,12 @@ export function yomiHibi(mai) {
   for (const v of gyo.slice(i + 1, -1)) { assert.equal(v.length, 4); assert.ok(v.every((o) => !o.futo)); hi.push([v[0].ji + v[1].ji, ...kazu(v.slice(2))]); if (v[1].iro === '9A3B2C') nichi.push(v[0].ji); }
   const k = gyo.at(-1); assert.equal(k[0].ji, '合計'); assert.ok(k.length === 3 && k.every((o) => o.futo)); return { hi, kei: kazu(k.slice(1)), nichi, mai: mai.length };
 }
+const X = [230.7, 330.7, 436.7, 536.7, 616.7, 730];
+// 売上表：紙の字だけから表を読み直す。1行＝[日付, 人数, 現金, カード, QR, ポイント, 売上]
+export function yomiHyou(mai) {
+  assert.equal(mai.length, 1); const l = mai[0].filter((o) => o.ji !== undefined && !o.suke), atama = l.find((o) => o.ji === '日付'), dan = new Map();
+  const maru = l.find((o) => o.size > 25).ji, tsuki = l.find((o) => o.yose === 'r' && /年/.test(o.ji))?.ji; if (!atama) return { maru, tsuki, kara: l.some((o) => o.ji === 'この月の会計はまだありません') };
+  for (const o of l.filter((o) => o.y >= atama.y - 0.1)) { const c = o.y + o.taka / 2, k = [...dan.keys()].find((v) => Math.abs(v - c) < 2) ?? c; dan.set(k, [...(dan.get(k) ?? []), o]); }
+  const gyo = [...dan].sort((a, b) => a[0] - b[0]).map(([, os]) => { const r = ['', '', '', '', '', '', '']; for (const o of os) if (o.yose === 'r') { const i = X.indexOf(o.x); assert.ok(i >= 0, '列の外：' + o.ji); r[i + 1] = o.ji; } else r[0] += o.ji; r.os = os; return r; });
+  return { maru, tsuki, atama: [...gyo[0]], hi: gyo.slice(1, -1), kei: [...gyo.at(-1)] };
+}

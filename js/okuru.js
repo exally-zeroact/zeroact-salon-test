@@ -1,13 +1,14 @@
-// 月次集計と売上報告書の紙（PDF）を選んで、作って渡す（定め＝docs/gekkei-b3c.md・選ぶ所は docs/uriage-h2b.md）。読むだけ＝何も保存しない。渡し方の元＝Rakunally の js/file-out.js
+// 月次集計・売上報告書・売上表の紙（PDF）を選んで、作って渡す（定め＝docs/gekkei-b3c.md・選ぶ所は docs/uriage-h2b.md）。読むだけ＝何も保存しない。渡し方の元＝Rakunally の js/file-out.js
 // 結果は、集計の画面の中の1つの欄に出す。状態 K は画面の外に1つだけ持ち、画面か月が変わったら捨てる
 import { hani } from './shukei.js';
 import { gekkeiKami } from './gekkeikami.js';
 import { uriageHoukoku } from './uriagekami.js';
+import { uriageHyou } from './uriagehyou.js';
 import { buhinYomu, habaTsukuru } from './kamibuhin.js';
 import { egaku } from './gekkeipdf.js';
 
 // 紙の種類。名と計算はここだけに置く
-export const KAMI = { gekkei: { na: '月次集計', kami: gekkeiKami }, uriage: { na: '売上報告書', kami: uriageHoukoku } };
+export const KAMI = { gekkei: { na: '月次集計', kami: gekkeiKami }, uriage: { na: '売上報告書', kami: uriageHoukoku }, hyou: { na: '売上表', kami: uriageHyou } };
 // 元＝Rakunally の seikyu/lib/seikyu-name.js の sanitize
 export const fairuJi = (s) => String(s ?? '').replace(/[\\/:*?"<>|]/g, '_').replace(/[\u0000-\u001F\u007F]/g, '_').replace(/\s+/g, ' ').trim().replace(/^[.\s]+|[.\s]+$/g, '').replace(/_{2,}/g, '_');
 export const namae = (mise, m, today, renshu, shu) => [renshu && '練習', hani(m, today)[1].replace(/-/g, ''), fairuJi(mise), KAMI[shu].na].filter(Boolean).join('_') + '.pdf';

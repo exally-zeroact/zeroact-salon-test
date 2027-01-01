@@ -6,11 +6,11 @@ import { nyukinHyou, nyukinSettei, nyukinZure, pointTsuki } from './nyukin.js';
 const ng = (naze) => ({ ok: false, naze });
 const KATA = ['genkin', 'card', 'qr', 'point'], wa = (l, k = 'yen') => l.reduce((n, g) => n + g[k], 0);
 // 入口の断り。期間はいつも1日〜末日で数え、紙に出す終わりの日 owari だけ今日で止める
-export function kikan(tsuki, today) {
+export function kikan(tsuki, today, na = '売上報告書') {
   const a = tsuki + '-01';
   if (typeof tsuki !== 'string' || !isDate(a)) return ng('月を確かめてください。');
   if (!isDate(today)) return ng('今日の日付を読めません。');
-  if (tsuki > today.slice(0, 7)) return ng('先の月の売上報告書は出せません。');
+  if (tsuki > today.slice(0, 7)) return ng(`先の月の${na}は出せません。`);
   const z = addDays(addDays(a, 31).slice(0, 7) + '-01', -1), tochu = tsuki === today.slice(0, 7);
   return { ok: true, tsuki, a, z, owari: tochu ? today : z, tochu };
 }

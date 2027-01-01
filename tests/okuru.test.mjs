@@ -14,6 +14,7 @@ t('共有の字', () => { assert.equal(bun('サンプルサロン', '2027-03', f
 t('売上報告書の名と字', () => {
   assert.equal(namaeShu('サンプルサロン', '2027-03', '2027-03-17', false, 'uriage'), '20270317_サンプルサロン_売上報告書.pdf'); assert.equal(namaeShu('サンプルサロン', '2027-02', '2027-03-17', true, 'uriage'), '練習_20270228_サンプルサロン_売上報告書.pdf'); assert.equal(namaeShu('', '2027-03', '2027-03-31', false, 'uriage'), '20270331_売上報告書.pdf');
   assert.equal(bunShu('サンプルサロン', '2027-03', false, 'uriage'), '売上報告書 2027年3月 サンプルサロン'); assert.equal(bunShu('', '2027-12', true, 'uriage'), '【練習】売上報告書 2027年12月');
+  assert.equal(namaeShu('サンプルサロン', '2027-03', '2027-03-17', false, 'hyou'), '20270317_サンプルサロン_売上表.pdf'); assert.equal(bunShu('サンプルサロン', '2027-03', false, 'hyou'), '売上表 2027年3月 サンプルサロン');
   for (const shu of [undefined, 'x']) assert.throws(() => namaeShu('a', '2027-03', '2027-03-31', false, shu)); // 渡し忘れを黙って通さない
 });
 t('変わった時の字', () => {
@@ -22,7 +23,8 @@ t('変わった時の字', () => {
 });
 t('種類と紙の中身が合う', () => {
   const q = mise(); q.uru('2027-03-02', 5500, 'genkin'); const ji = (shu) => { const r = KAMI[shu].kami(q.st, '2027-03', '2027-03-31', (s, size) => [...s].length * size, false); assert.ok(r.ok, r.msg); return r.mai.flat().map((o) => o.ji); };
-  assert.deepEqual(Object.entries(KAMI).map(([k, v]) => [k, v.na]), [['gekkei', '月次集計'], ['uriage', '売上報告書']]);
+  assert.deepEqual(Object.entries(KAMI).map(([k, v]) => [k, v.na]), [['gekkei', '月次集計'], ['uriage', '売上報告書'], ['hyou', '売上表']]);
+  assert.ok(ji('hyou').includes('売上表') && ji('hyou').includes('3/2') && !ji('hyou').includes('月次集計') && !ji('hyou').includes('受け取りの内訳'));
   assert.ok(ji('uriage').includes('受け取りの内訳') && ji('uriage').includes('売上報告書')); assert.ok(!ji('gekkei').includes('受け取りの内訳') && !ji('gekkei').includes('売上報告書') && ji('gekkei').includes('月次集計'));
 });
 t('出せない字', () => { assert.equal(naiBun([]), ''); assert.equal(naiBun(['𠮷', '𠮷']), '紙に出せないか、形が変わる字があります：𠮷'); assert.equal(naiBun([...'あいうえおか']), '紙に出せないか、形が変わる字があります：あ い う え お ほか'); });
