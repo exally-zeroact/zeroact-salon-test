@@ -1,4 +1,4 @@
-import { apply, motoOf, chigau, konaiMae, addDays, dow, hm, md, isDate, norm, telKey, rowOf, workOf, nobasu, habaOf, nameOf, LIVE, STEP, raku, kaneji, num, resiOf, tsuriOf } from './ops.js';
+import { apply, motoOf, chigau, konaiMae, addDays, dow, hm, md, isDate, norm, telKey, rowOf, workOf, nobasu, kariOf, habaOf, nameOf, LIVE, STEP, raku, kaneji, num, resiOf, tsuriOf } from './ops.js';
 import { store, clock, RENSHU, hanare, hanareru as saru } from './store.js';
 import { LINE as SEN } from './supa-config.js';
 import { paid, daySales, mikomi, ryogakuOf } from './regi.js';
@@ -18,6 +18,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(
 const yen = (n) => (n < 0 ? '−' : '') + '¥' + Math.abs(n).toLocaleString('ja-JP'), W = '日月火水木金土', uid = () => crypto.randomUUID();
 let { today, now } = clock(), S, P = null, busyNow = false, R = { v: 'home' };
 const ui = { q: '', row: '', sort: 'yomi', st: null };
+let ireta = null; // 今入れた予約。表で囲む（定め＝docs/kariwaku.md）
+const iretaMise = () => { if (ireta) document.querySelector('.ev.ireta')?.scrollIntoView({ block: 'nearest' }); };
 const SRC = { LINE: 'LINE', HPB: 'ホットペッパー', TEL: '電話', TEN: '店頭', BLK: '予定' }, MK = { LINE: 'L', HPB: 'H', TEL: '電', TEN: '店' };
 const WB = [['wakeru', '担当した人で分ける'], ['tantou', '主の担当から引く'], ['mise', 'だれからも引かない']];
 // 返金の設定（定め＝docs/regi-3d1s.md）。欄が無い時だけ初めの値。読めない値を初めの値に見せない
@@ -97,7 +99,8 @@ ${S.shop.junbi === true && !RENSHU ? JUNBI() : ''}${l.length ? `${late.length ? 
 const takasa = (b) => Math.max(b.len, 15), tsume = (b) => b.len < 30 ? 'mj' : b.len < 40 ? 'tm' : '';
 // 1列ぶん。b の重なり（待ちに入れた予約）は横に並べる
 function column(d, sid, a, z, me) {
-  const w = workOf(S, d, sid), y = (m) => `calc(var(--px)*${(m - a) / STEP})`, l = day(d).filter((b) => b.staffId === sid), ends = [];
+  const w = workOf(S, d, sid), y = (m) => `calc(var(--px)*${(m - a) / STEP})`, k = P?.k === 'bk' && P.isNew ? kariOf(S, P.d) : null, l = day(d).filter((b) => b.staffId === sid), ends = [];
+  if (k && k.date === d && k.staffId === sid && k.start >= a && k.start < z) { const len = Math.min(k.len, z - k.start); l.push({ ...k, len, waitLen: k.waitAt < len ? k.waitLen : 0 }); l.sort((p, q) => p.start - q.start); } // 新しい予約の仮の枠（定め＝docs/kariwaku.md）
   let grp = [], gEnd = -1; const lane = new Map();
   const flush = () => { grp.forEach((b) => { lane.get(b).n = ends.length; }); grp = []; ends.length = 0; };
   for (const b of l) { if (b.start >= gEnd) flush(); let i = ends.findIndex((e) => e <= b.start); if (i < 0) i = ends.length; ends[i] = b.start + takasa(b); lane.set(b, { i, n: 1 }); grp.push(b); gEnd = Math.max(gEnd, b.start + takasa(b)); }
@@ -108,7 +111,8 @@ function column(d, sid, a, z, me) {
   // 今の線は予約より先に置く＝予約の下を通す（名前の上に重なると取り消し線に見える）
   if (d === today && now > a && now < z) h += `<div class="now" style="top:${y(now)}"></div>`;
   h += l.map((b) => { const { i, n } = lane.get(b), wt = b.kind !== 'block' && b.waitLen ? `<i class="wt" style="top:calc(var(--px)*${b.waitAt / STEP});height:calc(var(--px)*${Math.min(b.waitLen, b.len - b.waitAt) / STEP})">待ち</i>` : '';
-    return `<button type="button" class="ev ${tsume(b)} ${sumi(b) ? 'done' : b.src} ${P?.d?.id === b.id ? 'pick' : ''}" data-a="open" data-id="${b.id}" style="top:${y(Math.min(b.start, z - takasa(b)))};height:calc(var(--px)*${takasa(b) / STEP} - 1px);left:calc(${100 * i / n}% + 3px);width:calc(${100 / n}% - 6px)">${wt}<b>${b.kind === 'block' ? '' : `<i class="mk">${MK[b.src] ?? ''}</i>${b.shimei ? '<i class="mk pc">指</i>' : ''}`}${who(b)}${sumi(b) ? '<small>済</small>' : chu(b) ? '<small class="chu">施術中</small>' : ''}</b><span>${b.kind === 'block' ? `${hm(b.start)}〜${hm(b.start + b.len)}` : esc(b.menuName)}</span>${b.len > 60 && !(wt && b.waitAt < 60) ? `<span>${hm(b.start)}〜${hm(b.start + b.len)}</span>` : ''}</button>`; }).join('');
+    if (b.kari) return `<div class="ev kari ${tsume(b)} ${b.src}" style="top:${y(b.start)};height:calc(var(--px)*${takasa(b) / STEP} - 1px);left:calc(${100 * i / n}% + 3px);width:calc(${100 / n}% - 6px)">${wt}<b>${b.kind === 'block' ? '' : `<i class="mk">${MK[b.src] ?? ''}</i>${b.shimei ? '<i class="mk pc">指</i>' : ''}`}${b.na}</b><span>${esc(b.ji)}</span></div>`;
+    return `<button type="button" class="ev ${b.id === ireta ? 'ireta' : ''} ${tsume(b)} ${sumi(b) ? 'done' : b.src} ${P?.d?.id === b.id ? 'pick' : ''}" data-a="open" data-id="${b.id}" style="top:${y(Math.min(b.start, z - takasa(b)))};height:calc(var(--px)*${takasa(b) / STEP} - 1px);left:calc(${100 * i / n}% + 3px);width:calc(${100 / n}% - 6px)">${wt}<b>${b.kind === 'block' ? '' : `<i class="mk">${MK[b.src] ?? ''}</i>${b.shimei ? '<i class="mk pc">指</i>' : ''}`}${who(b)}${sumi(b) ? '<small>済</small>' : chu(b) ? '<small class="chu">施術中</small>' : ''}</b><span>${b.kind === 'block' ? `${hm(b.start)}〜${hm(b.start + b.len)}` : esc(b.menuName)}</span>${b.len > 60 && !(wt && b.waitAt < 60) ? `<span>${hm(b.start)}〜${hm(b.start + b.len)}</span>` : ''}</button>`; }).join('');
   // 休みの列は中に高さを作る物が無い＝残った予約が見えなくなるので、幅の分の高さをここで決める
   return `<div class="col ${me ? 'me' : ''}"${w ? '' : ` style="min-height:${y(z)}"`}>${h}</div>`;
 }
@@ -238,7 +242,7 @@ const nobiHtml = () => {
   const b = !x ? { kinmu: `勤務は ${hm(kagiri)} までです。`, mise: `お店は ${hm(kagiri)} までです。`, hata: '' }[naze] : x.kind !== 'block' && !x.custId ? toki + (onaji ? 'からの' : '') + '予約です。' : `<span>${toki}${onaji ? '' : ' '}</span><span class="nbn">${esc(nameOf(S, x))}</span><span>${x.kind === 'block' ? '' : ' 様'}です。</span>`;
   return `<span>${a}</span><span>${b}</span>`;
 };
-const bkHi = () => { $('#yasumi').textContent = yasumi(); if ($('#maeji')) $('#maeji').textContent = maeHtml(); if ($('#nobi')) kae($('#nobi'), nobiHtml()); ashiKae(); };
+const bkHi = () => { $('#yasumi').textContent = yasumi(); if ($('#maeji')) $('#maeji').textContent = maeHtml(); if ($('#nobi')) kae($('#nobi'), nobiHtml()); ashiKae(); if (P.isNew && R.v === 'cal') kae($('main'), V.cal()); };
 const resHtml = () => { const kai = P.k === 'kkyaku'; if (!norm(P.d.q) && !telKey(P.d.q)) return ''; const l = find(P.d.q); return l.slice(0, 6).map((c, i) => `<button type="button" class="row ${i ? '' : 'f'}" data-a="${kai ? 'kerabu' : 'cpick'}" data-v="${c.id}"><div class="g"><b>${esc(c.name)} 様</b><p>${esc(c.yomi)}　${esc(c.tel)}</p></div></button>`).join('') + (l.length > 6 ? `<p class="mut" style="padding:8px 0">ほか${l.length - 6}人。もう少し打つと絞れます。</p>` : '') || `<p class="mut" style="padding:10px 0">見つかりません。${kai ? '名前なしのまま会計できます。' : '「新しいお客さま」から足せます。'}</p>`; };
 PN.cust = () => [P.isNew ? 'お客さまを足す' : 'お客さまを直す', inp('name', 'お名前', 'maxlength="40"') + inp('yomi', 'よみ（ひらがな）', 'maxlength="40"') + inp('tel', '電話', 'type="tel" inputmode="tel" maxlength="20"') + area('note', '注意すること') + area('memo', '好み・メモ'), (P.isNew ? '' : btn(P.ask2 ? '本当に消す' : 'このお客さまを消す', 'cdel', {}, 'red')) + btn('保存する', 'save', {}, 'k big')];
 const kane = (f, l, n = 10, ph = '¥', o = '') => `<input class="ip kane" data-f="${f}" data-kane id="f-${f}" value="${esc(kaneji(P.d[f]))}" inputmode="numeric" maxlength="${n}" aria-label="${l}" autocomplete="off" placeholder="${ph}" ${o}>`;
@@ -294,7 +298,7 @@ function draw(keep) {
   if (kowareta) return; // 時計・戻る・［元に戻す］が、古い数の画面に戻さない
   const skna = !P && document.activeElement?.id === 'skna' && [document.activeElement.selectionStart, document.activeElement.selectionEnd]; // 紙の名前の欄に居たら、終わりに戻す
   kami(''); kamiDasu.mawari(R.v, R.m);
-  ({ today, now } = clock()); if (R.v !== 'home') kakusu(); if (kona && !(R.v === 'kar' && R.id === kona.cust)) kona = null;
+  ({ today, now } = clock()); if (R.v !== 'home') kakusu(); if (R.v !== 'cal') ireta = null; if (kona && !(R.v === 'kar' && R.id === kona.cust)) kona = null;
   const sc = keep && $('.pb')?.scrollTop, f = keep && document.activeElement?.id;
   const iru = R.v === 'nyukin' ? 'shukei' : R.v, nav = [['home', 'ホーム'], ['cal', '予約'], ['kar', 'お客さま'], ['reji', 'レジ'], ['shukei', '集計'], ['set', '設定']].map(([k, n]) => `<a href="#${k}" class="${iru === k ? 'on' : ''}" ${iru === k ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>${n}</a>`).join('');
   let pn = '';
@@ -325,7 +329,7 @@ function parse() {
   return { v: 'home' };
 }
 const go = (h, rep) => { const wasP = history.state?.p; P = null; history[wasP || rep ? 'replaceState' : 'pushState'](null, '', '#' + h); R = parse(); rireki(); draw(); scrollTo(0, 0); };
-const open = (p) => { const re = history.state?.p, nao = [p.k, P?.k].some((k) => ['knao', 'khyame', 'khera'].includes(k)), hiroi = P?.hiroi; P = p; P.snap = JSON.stringify(p.d); history[re ? 'replaceState' : 'pushState']({ p: 1 }, ''); rireki(); if (p.k === 'khen' && yoko()) { draw(); scrollTo(0, 0); } else if (nao) utsuru(p.m?.moto?.id, hiroi); else draw(); };
+const open = (p) => { const re = history.state?.p, nao = [p.k, P?.k].some((k) => ['knao', 'khyame', 'khera'].includes(k)), hiroi = P?.hiroi; P = p; ireta = null; P.snap = JSON.stringify(p.d); history[re ? 'replaceState' : 'pushState']({ p: 1 }, ''); rireki(); if (p.k === 'khen' && yoko()) { draw(); scrollTo(0, 0); } else if (nao) utsuru(p.m?.moto?.id, hiroi); else draw(); };
 const dirty = () => P && P.snap && P.k !== 'kkyaku' && JSON.stringify(P.d) !== P.snap;
 const shut = () => { if (['kkyaku', 'kshin', 'ktan'].includes(P?.k)) tomeru(800); soko(); const id = kaiId(), hiroi = P?.hiroi; P = null; if (id) utsuru(id, hiroi); else draw(); if (history.state?.p) history.back(); };
 // 続けて押した2打目を、画面のどこでも捨てる（定め＝docs/regi-2a3b.md）。戻る釦は止めない
@@ -360,7 +364,7 @@ addEventListener('keydown', (e) => {
 document.addEventListener('visibilitychange', () => { if (document.hidden) kakusu(); });
 // 「まだ保存していません。」を出す。締めを取り消す窓は1打目に戻す（［続きを打つ］の2打目で取り消さない）
 const leave = () => { P.leave = true; if (['hjyame', 'nyuuchi'].includes(P.k)) P.ask2 = false; draw(true); if (P.k === 'nyuuchi') { tomeru(800); nk.miseru(); } };
-addEventListener('popstate', () => { const id = kaiId(), hiroi = P?.hiroi; if (P && !history.state?.p) { if (dirty()) { history.pushState({ p: 1 }, ''); rireki(); return leave(); } P = null; } else if (!P && history.state?.p) history.replaceState(null, ''); const { v, n, s } = R; R = parse(); if (s && R.s?.ban === s.ban) R.s.furui = s.furui; rireki(); if (id && n === R.n) utsuru(id, hiroi); else draw(); if (v !== R.v || (R.n && n !== R.n)) scrollTo(0, 0); });
+addEventListener('popstate', () => { const id = kaiId(), hiroi = P?.hiroi; if (P && !history.state?.p) { if (dirty()) { history.pushState({ p: 1 }, ''); rireki(); return leave(); } P = null; } else if (!P && history.state?.p) history.replaceState(null, ''); const { v, n, s } = R; R = parse(); if (s && R.s?.ban === s.ban) R.s.furui = s.furui; rireki(); if (id && n === R.n) utsuru(id, hiroi); else draw(); if (v !== R.v || (R.n && n !== R.n)) scrollTo(0, 0); requestAnimationFrame(iretaMise); }); // 窓を閉じた後の「1つ戻る」で、ブラウザが前の位置へ戻した後に送る
 addEventListener('beforeunload', (e) => { if (!hanare() && dirty()) e.preventDefault(); });
 
 async function run(op, args) {
@@ -376,6 +380,7 @@ async function save(osita) { // osita＝「それでも入れる」を押した�
     const nc = isNew && d.kind === 'cust' && d.mode === 'new' ? { id: d.cid, name: d.nname, yomi: d.nyomi, tel: d.ntel, force } : null;
     r = await run('saveBooking', { ...d, src: d.kind === 'block' ? 'BLK' : d.src, isNew, newCust: nc, force });
     msg = isNew ? (d.kind === 'block' ? '予定を入れました' : '予約を入れました') : '変えました'; if (R.v === 'cal' && R.m === 'day') { to = `cal/day/${d.date}`; ui.st = d.staffId; } // スマホは1人ずつ＝入れた予約の担当へ切り替える
+    if (r.ok && isNew) ireta = d.id;
   } else if (P.k === 'cust') { r = await run('saveCustomer', { ...d, isNew, force }); to = isNew ? 'kar/' + d.id : null; }
   else if (P.k === 'menu') r = await run('saveMenu', { ...d, isNew });
   else if (P.k === 'staff') r = await run('saveStaff', { ...d, isNew, offDow: d.offDow.map(Number) });
@@ -389,6 +394,7 @@ async function save(osita) { // osita＝「それでも入れる」を押した�
   } else if (P.k === 'tsuri') r = await run('saveTsuri', { tsuri: num(d.tsuri) });
   else if (P.k === 'shift') r = await run('setShift', { date: d.date, staffId: d.staffId, val: d.t === 'off' ? { off: true } : d.t === 'on' ? { s: d.s, e: d.e } : null });
   after(r, msg, to);
+  iretaMise();
   if (osita && !r.ok && !r.busy) tomeru(800); // 次の断りの釦を、同じ所の2打目で押させない
 }
 function after(r, msg, to, undo) {
