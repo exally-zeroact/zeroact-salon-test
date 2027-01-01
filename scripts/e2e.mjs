@@ -1039,6 +1039,40 @@ try {
     await oku('hitori', '2027-03-23', 'day'); await miru('スタッフ1人の店の定休日', '定休日', 1, 1);
     await c.close();
   };
+  const jihaba = async (w, h) => { // 表と窓の時刻の幅（定め＝docs/heiten-haba.md。幅の計算は tests/ops.test.mjs）
+    const [p, c] = await mk(w, h), N = '時刻の幅 ' + w + ' ', HI = '2027-03-20', HI2 = '2027-03-21', SP = w <= 599;
+    // l＝[id, 初め, 長さ, 日]（全部 青木）。nobi＝その日だけの青木の勤務
+    const oku = async (l, { nobi, ido = 'day', hi = HI } = {}) => {
+      await p.evaluate(([l, nobi, HI]) => {
+        const K = 'salon-touch-1', s = JSON.parse(localStorage.getItem(K)), m = s.menus[0], q = s.customers[0];
+        for (const x of s.staff) { x.start = 600; x.end = 1200; x.offDow = []; x.del = x.id === 'c'; } Object.assign(s.staff.find((x) => x.id === 'c'), { start: 480, end: 1320 });
+        s.shop.open = 600; s.shop.close = 1200; s.sales = []; s.shifts = nobi ? { [HI + '|a']: { s: nobi[0], e: nobi[1] } } : {};
+        s.bookings = l.map(([id, start, len, date = HI]) => ({ id, kind: 'cust', src: 'TEL', date, start, len, staffId: 'a', custId: q.id, menuId: m.id, menuName: m.name, price: 4321, waitAt: null, waitLen: null, shimei: false, memo: '', status: 'yoyaku' }));
+        localStorage.setItem(K, JSON.stringify(s));
+      }, [l, nobi, HI]);
+      await p.goto('about:blank'); await p.goto(url + '#cal/' + ido + '/' + hi); await p.locator('.top').first().waitFor(); await p.locator('.cal').waitFor({ state: 'attached' });
+    };
+    const hyou = () => p.evaluate(() => { const R = (e) => e.getBoundingClientRect(), C = R(document.querySelector('.cal')), i = [...document.querySelectorAll('.cal .tms i')].map((e) => e.textContent); return { i: i[0] + '-' + i.at(-1), ev: [...document.querySelectorAll('.cal .ev')].filter((e) => e.offsetParent).map((e) => { const r = R(e); return [e.dataset.id, +(Math.min(r.bottom, C.bottom) - Math.max(r.top, C.top)).toFixed(1), +r.height.toFixed(1)]; }), px: R(document.querySelector('.cal .cell') ?? document.body).height }; });
+    const erabi = () => p.evaluate(() => { const e = document.querySelector('#f-start'), l = [...e.options].map((o) => o.textContent); return { l: l[0] + '-' + l.at(-1), n: l.length, v: e.options[e.selectedIndex].textContent, ima: document.activeElement?.id }; });
+    const aku = async (id) => { await evOsu(p, `.cal .ev[data-id="${id}"]`); await p.locator('#f-start').waitFor(); };
+    const hizuke = (d) => p.locator('#f-date').fill(d);
+    const hyouIs = async (n, i, kazu) => { const m = await hyou(), len = { m45: 45, m50: 50, m55: 55, m15: 15, m8: 60, m21: 60 }; is(N + n, m.i === i && m.ev.length === kazu && m.ev.every(([id, mie, zen]) => Math.abs(mie - zen) < 0.6 && Math.abs(zen - (m.px * len[id] / 30 - 1)) < 1), JSON.stringify(m)); const o = await p.evaluate(look); is(N + n + '・はみ出し', !o.length, o.join(' ／ ')); if (shots) await p.screenshot({ path: `${shots}/jihaba-${w}-${n}.png`, fullPage: true }); };
+    await oku([]); await hyouIs('外した人の長い勤務は数えない', '10:00-20:00', 0);
+    await oku([['m8', 480, 60], ['m21', 1260, 60]]); await hyouIs('8時と21時の予約が見える', '8:00-22:00', 2);
+    await aku('m21'); let m = await erabi(); is(N + '窓の選びも同じ幅', m.l === '8:00-21:30' && m.n === 28 && m.v === '21:00', JSON.stringify(m));
+    await hizuke(HI2); m = await erabi(); is(N + '日付を替えると選びが替わり、選んだ時刻と打つ所はそのまま', m.l === '10:00-21:00' && m.n === 21 && m.v === '21:00' && m.ima === 'f-date', JSON.stringify(m));
+    await hizuke(HI); m = await erabi(); is(N + '元の日へ戻すと選びも戻る', m.l === '8:00-21:30' && m.n === 28 && m.v === '21:00', JSON.stringify(m));
+    for (const [id, s, l, i] of [['m45', 1170, 45, '10:00-20:30'], ['m50', 1200, 50, '10:00-21:00'], ['m55', 1230, 55, '10:00-21:30'], ['m15', 1260, 15, '10:00-21:30']]) { await oku([[id, s, l]]); await hyouIs('半端な終わり ' + l + '分', i, 1); }
+    await oku([], { nobi: [600, 1320] }); await hyouIs('その日だけ22時まで', '10:00-22:00', 0);
+    await oku([], { nobi: [600, 1320], hi: HI2 }); await hyouIs('隣の日は店の幅', '10:00-20:00', 0);
+    if (!SP) { await oku([], { nobi: [600, 1320], ido: 'week' }); await hyouIs('その週の表は22時まで', '10:00-22:00', 0); }
+    // 新しい予約の初めの時刻＝勤務だけで決める（予約の時刻では早まらない）
+    const atara = async () => { await p.locator('[data-a=new]:not([data-t])').filter({ visible: true }).first().click(); await p.locator('#f-start').waitFor(); return erabi(); };
+    await oku([['m8', 480, 60]]); m = await atara(); is(N + '8時の予約が在る日の新しい予約の初め', m.l === '8:00-19:30' && m.v === '10:00', JSON.stringify(m));
+    await hizuke(HI); m = await erabi(); is(N + '窓で日付を打つと、その日の幅になる', m.l === '8:00-19:30', JSON.stringify(m));
+    await p.locator('#f-start').selectOption({ label: '8:00' }); await hizuke(HI2); m = await erabi(); is(N + '幅の外は選んでいる1つだけ', m.l === '8:00-19:30' && m.n === 21 && m.v === '8:00', JSON.stringify(m));
+    await c.close();
+  };
   const hyoiro = async (w, h) => { // 予約の表の字と色（灰色＝会計済み・時間が過ぎただけでは灰色にしない）
     const [p, c] = await mk(w, h), N = '予約の表 ' + w + ' ', K = 'salon-touch-1', onaji = (n, a, b) => is(N + n, JSON.stringify(a) === JSON.stringify(b) && a.length > 0, JSON.stringify(a) + ' ／ ' + JSON.stringify(b)), HI = '2027-03-17';
     const hyo = () => p.evaluate(() => { const l = [...document.querySelectorAll('.ev')], id = (f) => l.filter(f).map((e) => e.dataset.id).sort(), ji = (e) => [...e.querySelectorAll('b small')].map((x) => x.textContent).join(); return { hai: id((e) => e.classList.contains('done')), sumi: id((e) => ji(e) === '済'), chu: id((e) => ji(e) === '施術中'), ta: id((e) => !['', '済', '施術中'].includes(ji(e))) }; });
@@ -2425,6 +2459,7 @@ try {
     ...kumi('nankai', ...habaE([[280, 653], [390, 844], [568, 320], [1366, 1000]], nankai)),
     ...kumi('hitori', ...habaE([[280, 653], [390, 844], [568, 320], [599, 900], [600, 900], [1366, 1000]], hitori)),
     ...kumi('yasumi', ...habaE([[280, 653], [390, 844], [1366, 1000]], yasumi)),
+    ...kumi('jihaba', ...habaE([[280, 653], [390, 844], [1366, 1000]], jihaba)),
     ...kumi('hyoiro', ...[[280, 653], [390, 844], [568, 320], [900, 1000], [1024, 768], [1366, 1000]].filter(([w]) => !process.env.HABA || process.env.HABA === String(w)).map((v) => () => hyoiro(...v))),
     ...kumi('zumi', ...[[280, 653], [390, 844], [568, 320], [1366, 1000]].filter(([w]) => !process.env.HABA || process.env.HABA === String(w)).map((v) => () => zumi(...v))),
     ...kumi('kai1', ...[[280, 653], [390, 844]].map((v) => () => kai(...v))),

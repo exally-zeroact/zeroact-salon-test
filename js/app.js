@@ -1,4 +1,4 @@
-import { apply, motoOf, chigau, konaiMae, addDays, dow, hm, md, isDate, norm, telKey, rowOf, workOf, nameOf, LIVE, STEP, raku, kaneji, num, resiOf, tsuriOf } from './ops.js';
+import { apply, motoOf, chigau, konaiMae, addDays, dow, hm, md, isDate, norm, telKey, rowOf, workOf, habaOf, nameOf, LIVE, STEP, raku, kaneji, num, resiOf, tsuriOf } from './ops.js';
 import { store, clock, RENSHU, hanare, hanareru as saru } from './store.js';
 import { LINE as SEN } from './supa-config.js';
 import { paid, daySales, mikomi, ryogakuOf } from './regi.js';
@@ -45,7 +45,8 @@ const fl = (l, x, id) => `<div class="fl">${id ? `<label for="${id}">${l}</label
 const inp = (f, l, o = '') => fl(l, `<input class="ip" id="f-${f}" data-f="${f}" value="${esc(P.d[f])}" autocomplete="off" ${o}>`, 'f-' + f);
 const area = (f, l) => fl(l, `<textarea class="ip" id="f-${f}" data-f="${f}">${esc(P.d[f])}</textarea>`, 'f-' + f);
 const erabu = (f, l, opts) => { const v = P.d[f]; return fl(l, `<select class="ip" id="f-${f}" data-f="${f}">${v ? '' : '<option value="" disabled selected>選んでください</option>'}${opts.map(([k, t]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${t}</option>`).join('')}</select>`, 'f-' + f); }; // 値は字のまま。空の時だけ「選んでください」
-const sel = (f, l, opts) => { const v = P.d[f], a = opts.includes(v) ? opts : [...opts, v].sort((x, y) => x - y); return fl(l, `<select class="ip" id="f-${f}" data-f="${f}" data-n="1">${a.map((m) => `<option value="${m}" ${m === v ? 'selected' : ''}>${hm(m)}</option>`).join('')}</select>`, 'f-' + f); };
+const opts_ = (v, opts) => (opts.includes(v) ? opts : [...opts, v].sort((x, y) => x - y)).map((m) => `<option value="${m}" ${m === v ? 'selected' : ''}>${hm(m)}</option>`).join('');
+const sel = (f, l, opts) => fl(l, `<select class="ip" id="f-${f}" data-f="${f}" data-n="1">${opts_(P.d[f], opts)}</select>`, 'f-' + f);
 const sw = (f, on, l) => `<button type="button" class="sw" role="switch" aria-checked="${!!on}" aria-label="${esc(l)}" data-a="flip" data-f="${f}"></button>`;
 const swRow = (f, t, p) => `<div class="row f"><div class="g"><b>${t}</b>${p ? `<p>${p}</p>` : ''}</div>${sw(f, P.d[f], t)}</div>`;
 const times = (a, b) => { const l = []; for (let m = a; m <= b; m += STEP) l.push(m); return l; };
@@ -92,7 +93,6 @@ ${S.shop.junbi === true && !RENSHU ? JUNBI() : ''}${l.length ? `${late.length ? 
 <section class="card c3"><div><p class="mut">今日の予約</p><p><b>${l.length}件</b><span class="nb">（会計済み ${l.filter((b) => paid(S, b.id)).length}件）</span></p></div>${gakuran('uri')}${gakuran('miko')}${kaiNashi() ? '<p class="mut kn0">会計をすると、ここに出ます。</p>' : ''}</section></div>
 <div class="stack"><section class="card qc pc"><h3>お客さまに友だち追加してもらう</h3><p class="mut">押した時だけ、QRが出ます。</p>${btn('QRを出す', 'qr', {}, 'big')}</section><section class="card"><h3>1週間の予約数</h3><div class="bars">${Array.from({ length: 7 }, (_, i) => { const d = addDays(today, i), n = guests(d).length, c = closed(d); return `<button type="button" class="${i ? '' : 't'}" data-a="goday" data-d="${d}" aria-label="${md(d)} ${c ? '休み' : n + '件'}">${c ? '休' : n}<i style="height:${c ? 0 : Math.round(n / max * 70) + 2}px"></i>${+d.slice(8)}<br>${W[dow(d)]}</button>`; }).join('')}</div></section>${l.length ? '' : KOMATTA()}</div></div>`;
 };
-const range = () => { let a = S.shop.open, z = S.shop.close; for (const s of S.staff) { a = Math.min(a, s.start); z = Math.max(z, s.end); } return [a, z]; };
 // 1列ぶん。b の重なり（待ちに入れた予約）は横に並べる
 function column(d, sid, a, z, me) {
   const w = workOf(S, d, sid), y = (m) => `calc(var(--px)*${(m - a) / STEP})`, l = day(d).filter((b) => b.staffId === sid), ends = [];
@@ -112,7 +112,7 @@ function column(d, sid, a, z, me) {
 }
 const legend = '<div class="leg"><span><i class="mk">L</i>LINE</span><span><i class="mk">H</i>ホットペッパー</span><span><i class="mk">電</i>電話</span><span><i class="mk">店</i>店頭</span><span class="pc">指＝指名</span><span>薄い所＝薬を置いて待つ時間</span><span>灰色＝会計済み</span></div>';
 // me＝スマホの幅で見せる1人（列は全員ぶん描き、css で絞る＝端末を回しても崩れない）
-const grid = (cols, heads, cls = '', me = null) => { const [a, z] = range(), g = `grid-template-columns:var(--tw) repeat(${cols.length},minmax(0,1fr))`; return `<div class="cal ${cls} ${me ? 'hitori' : ''}${me && cols.some(([d, s]) => s === me && !workOf(S, d, s)) ? ' yasu' : ''}" style="--tw:${cls ? '58px' : 'clamp(38px,5vw,58px)'}"><div class="hd" style="${g}"><span></span>${heads.join('')}</div><div class="tg" style="${g}"><div class="tms">${times(a, z).map((m) => `<i style="top:calc(var(--px)*${(m - a) / STEP})">${hm(m)}</i>`).join('')}${now > a && now < z && cols.some(([d]) => d === today) ? `<span class="nw" style="top:calc(var(--px)*${(now - a) / STEP})"></span>` : ''}</div>${cols.map(([d, s]) => column(d, s, a, z, s === me)).join('')}</div></div>`; };
+const grid = (cols, heads, cls = '', me = null) => { const [a, z] = habaOf(S, [...new Set(cols.map((c) => c[0]))], [...new Set(cols.map((c) => c[1]))]), g = `grid-template-columns:var(--tw) repeat(${cols.length},minmax(0,1fr))`; return `<div class="cal ${cls} ${me ? 'hitori' : ''}${me && cols.some(([d, s]) => s === me && !workOf(S, d, s)) ? ' yasu' : ''}" style="--tw:${cls ? '58px' : 'clamp(38px,5vw,58px)'}"><div class="hd" style="${g}"><span></span>${heads.join('')}</div><div class="tg" style="${g}"><div class="tms">${times(a, z).map((m) => `<i style="top:calc(var(--px)*${(m - a) / STEP})">${hm(m)}</i>`).join('')}${now > a && now < z && cols.some(([d]) => d === today) ? `<span class="nw" style="top:calc(var(--px)*${(now - a) / STEP})"></span>` : ''}</div>${cols.map(([d, s]) => column(d, s, a, z, s === me)).join('')}</div></div>`; };
 V.cal = () => {
   const d = R.d, m = R.m, n = { day: 1, week: 7 }[m];
   const mv = (k) => (m === 'month' ? addDays(addDays(d.slice(0, 7) + '-15', k * 30).slice(0, 7) + '-01', 0) : addDays(d, k * n));
@@ -194,8 +194,10 @@ const sugiKae = () => { const e = P?.k === 'bk' && $('#sugi'); if (e && e.innerH
 // 前に来なかったお客さまの新しい予約に出す知らせ。止めない
 const maeHtml = () => '予約はそのまま入れられます。' + (isDate(P.d.date) && P.d.date > clock().today ? '前の日に確かめの電話をすると安心です。' : '');
 const maeFuda = (c) => { const n = konaiKazu(S, c.id, clock().today); return n.kai ? `<div class="maef"><p class="note"><b>来なかった事が${n.kai}回あります</b>${n.saigo ? '<br>' + esc(n.saigo) : ''}</p><p class="mut" id="maeji">${maeHtml()}</p></div>` : ''; };
+// 予約の窓の始まりの選び＝窓の日付の、表と同じ幅。保存してある予約をその日のまま開いている時は、その予約の時刻も入る
+const hajimari = () => { const d = P.d, o = !P.isNew && S.bookings.find((b) => b.id === d.id && b.date === d.date), [a, z] = habaOf(S, [d.date], staff().map((s) => s.id), o || null); return times(a, z - STEP); };
 PN.bk = () => {
-  const d = P.d, ms = menus().filter((m) => m.min || m.id === d.menuId), old = !P.isNew && S.bookings.find((b) => b.id === d.id), gone = old && S.menus.find((m) => m.id === old.menuId)?.del, blk = d.kind === 'block', [a, z] = range();
+  const d = P.d, ms = menus().filter((m) => m.min || m.id === d.menuId), old = !P.isNew && S.bookings.find((b) => b.id === d.id), gone = old && S.menus.find((m) => m.id === old.menuId)?.del, blk = d.kind === 'block';
   const c = d.custId && S.customers.find((x) => x.id === d.custId);
   const cust = P.isNew && d.mode === 'new' ? `${inp('nname', 'お名前', 'maxlength="40"')}${inp('nyomi', 'よみ（ひらがな）', 'maxlength="40"')}${inp('ntel', '電話', 'type="tel" inputmode="tel" maxlength="20"')}${btn('いるお客さまから探す', 'cmode', { v: 'find' }, 's')}`
     : c ? fl('お客さま', `<div class="row f" style="padding:0"><div class="g"><b>${esc(c.name)} 様</b><p>${esc(c.tel)}</p></div>${btn('カルテ', 'cust', { id: c.id }, 's')}${btn('変える', 'cpick', { v: '' }, 's')}</div>${c.note ? `<p class="note" style="margin-top:8px">${esc(c.note)}</p>` : ''}`)
@@ -206,7 +208,7 @@ PN.bk = () => {
   const end = d.start !== null && d.len ? d.start + d.len : null;
   const body = `${!P.isNew && P.sugita && P.moto.status === 'yoyaku' ? `<p class="note" id="sugi">${sugiHtml()}</p>` : ''}${P.isNew ? sg([['cust', 'お客さまの予約'], ['block', '休憩・予定']], d.kind, 'kind', 'w') : `<div class="row f" style="padding:0"><b class="g" style="font-size:18px">${blk ? esc(d.title) : who(old)}</b>${tag(old)}</div>${sita ? `<div class="row f nks0"><span class="g mut">${sita}</span>${tel ? `<a class="b s" href="tel:${tel}">電話する</a>` : ''}</div>` : ''}${blk ? '' : erabi(old)}`}
 ${blk ? inp('title', '名前', 'maxlength="30" placeholder="休憩"') : P.isNew ? fl('受けた所', sg([['TEL', '電話'], ['TEN', '店頭']], d.src, 'src')) : ''}
-<div class="g2">${inp('date', '日にち', 'type="date" required')}${sel('start', '始まり', times(a, z - STEP))}</div>
+<div class="g2">${inp('date', '日にち', 'type="date" required')}${sel('start', '始まり', hajimari())}</div>
 ${fl('担当', sg(staff().map((s) => [s.id, s.name]), d.staffId, 'staffId'))}
 ${blk ? '' : fl('メニュー', sg([...(gone ? [[old.menuId, old.menuName]] : []), ...ms.map((m) => [m.id, m.name])], d.menuId, 'menuId', 'w') + (Number.isInteger(gaku) ? `<p id="ryokin">料金 <b>${yen(gaku)}</b></p>` : ''))}
 ${fl(`かかる時間<span id="yasumi">${yasumi()}</span>`, `<div class="un">${btn('−30分', 'len', { v: -30 })}<b class="g" style="flex:1;text-align:center" id="when">${end ? `${hm(d.start)}〜${hm(end)}` : '—'}</b>${btn('＋30分', 'len', { v: 30 })}</div>`)}
@@ -405,7 +407,7 @@ const A = {
   nav: (x) => go(x.v), miru: (x) => { if (osareta === x.v) return; shirushi(x.v); deteru = deteru === x.v ? '' : x.v; kaeru(); },
   goday: (x) => go('cal/day/' + x.d), cal: (x) => go(`cal/${R.m}/${x.d}`, true), mode: (x) => go(`cal/${x.v}/${R.d}`, true), who: (x) => { ui.st = x.v; draw(); }, sm: (x) => go('set/staff/' + x.d, true), stab: (x) => go('set/' + x.v, true),
   nktsuki: (x) => go('nyukin/' + x.m, true), nkyomu: () => location.reload(), sktsuki: (x) => go('shukei/' + x.m), skiri: (x) => go('nyukin/' + x.m), skmode: (x) => go('shukei/' + x.v), skpdf: () => kamiDasu.tsukuru(R.m), skokuru: () => kamiDasu.okuru(), skhozon: () => kamiDasu.hozon(), skkesu: () => kamiDasu.tojiru(), sort: (x) => { ui.sort = x.v; draw(); }, krow: (x) => { ui.row = ui.row === x.v ? '' : x.v; draw(); }, qclr: () => { ui.q = ''; draw(); $('#q').focus(); }, cust: (x) => { if (dirty()) { P.leave = true; draw(true); } else go('kar/' + x.id); },
-  new: (x) => { const d = isDate(x.d) ? x.d : today; let s = x.t ? +x.t : null; if (s === null) { const [a, z] = range(), n = Math.ceil(now / STEP) * STEP; s = d === today && n >= a && n < z ? n : a; } open(newBk({ date: d, start: s, staffId: x.s ?? ($('.erabu')?.offsetParent ? $('.erabu .on').dataset.v : null), custId: x.c ?? null })); },
+  new: (x) => { const d = isDate(x.d) ? x.d : today; let s = x.t ? +x.t : null; if (s === null) { const [a, z] = habaOf(S, [d]), n = Math.ceil(now / STEP) * STEP; s = d === today && n >= a && n < z ? n : a; } open(newBk({ date: d, start: s, staffId: x.s ?? ($('.erabu')?.offsetParent ? $('.erabu .on').dataset.v : null), custId: x.c ?? null })); },
   open: (x) => { const b = S.bookings.find((y) => y.id === x.id); if (!b) return toast('この予約は見つかりません。'); if (dirty()) { P.leave = true; return draw(true); } const c = clock(), sugita = b.kind !== 'block' && isDate(b.date) && (b.date < c.today || (b.date === c.today && b.start < c.now)); open({ k: 'bk', moto: motoOf(b), sugita, d: { ...b, kind: b.kind, title: b.title ?? '', q: '', mode: 'find' } }); if ($('.pn [data-a=bstat]')) tomeru(800); }, // 予約の行の2打目で決めない
   bstat: (x) => { if (dirty()) { P.err = '直した所がまだ保存されていません。先に「この内容に変える」を押してください。'; P.force = false; return draw(true); } if (x.v === 'konai') return konaiHiraku(P.d.id, P.moto, 'bk'); A.stat({ id: P.d.id, v: x.v, moto: P.moto }); },
   konayame: () => { const { kara, d: { id } } = P; if (kara === 'bk' && S.bookings.some((b) => b.id === id)) A.open({ id }); else shut(); tomeru(800); }, konakime: () => konaKime(), konamodo: async () => { if (!kona?.o) return; await modosu(kona.id, kona.o, kona.moto); tomeru(800); },
@@ -465,7 +467,7 @@ app.addEventListener('input', (e) => {
   if (P.k === 'kshin') return reji.utta(t.dataset.f, t.value);
   const v = t.dataset.n ? +t.value : t.dataset.kane !== undefined ? raku(t.value) : t.value; if (P.d[t.dataset.f] === v) return;
   P.d[t.dataset.f] = v; clr(); document.querySelectorAll('.pf .err, .pf [data-a=force]').forEach((e) => e.remove()); // 古い断りの釦で、知らせずに入れない（定め＝docs/soredemo.md）
-  if (P.k === 'knao') reji.nao(); else if (P.k === 'khen') reji.hen(); else if (P.k === 'tsukai') ds.utta(t.dataset.f); else if (P.k === 'bk' && t.dataset.f === 'date') bkHi(); else if (P.k === 'pointset') ashiKae(); else if (P.k === 'nyuuchi') nk.utta(t.dataset.f);
+  if (P.k === 'knao') reji.nao(); else if (P.k === 'khen') reji.hen(); else if (P.k === 'tsukai') ds.utta(t.dataset.f); else if (P.k === 'bk' && t.dataset.f === 'date') { bkHi(); $('#f-start').innerHTML = opts_(P.d.start, hajimari()); } else if (P.k === 'pointset') ashiKae(); else if (P.k === 'nyuuchi') nk.utta(t.dataset.f);
   if (t.dataset.f === 'q') $('#res').innerHTML = resHtml(); // 打っている途中の字を消さないよう、結果だけ描き直す
 });
 app.addEventListener('change', (e) => { const t = e.target; if (P && t.tagName === 'SELECT') draw(true); });
