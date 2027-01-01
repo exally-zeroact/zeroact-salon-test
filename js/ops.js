@@ -96,6 +96,12 @@ const menuBun = (st, old, a) => {
   const m = old && old.menuId === a.menuId ? { ...old, id: old.menuId, name: old.menuName } : st.menus.find((x) => x.id === a.menuId && !x.del);
   return m ? { menuId: m.id, menuName: m.name, price: m.price, waitAt: m.waitAt, waitLen: m.waitLen } : null;
 };
+// 新しい予約の窓で選んでいる物を、表に仮に置く枠（定め＝docs/kariwaku.md）。置けない時は null。保存には使わない
+export function kariOf(st, d) {
+  if (!d.staffId || !isDate(d.date) || !Number.isInteger(d.start)) return null;
+  const blk = d.kind === 'block', m = blk ? null : menuBun(st, null, d), kimeta = Number.isInteger(d.len) && d.len > 0;
+  return { kari: true, kind: d.kind, src: blk ? 'BLK' : d.src, date: d.date, start: d.start, len: kimeta ? d.len : STEP, staffId: d.staffId, shimei: !blk && !!d.shimei, waitAt: m?.waitAt ?? 0, waitLen: m?.waitLen ?? 0, na: blk ? '新しい予定' : '新しい予約', ji: `${hm(d.start)}〜${kimeta ? hm(d.start + d.len) : ''}${m ? '　' + m.menuName : ''}` };
+}
 const nenOk = (d) => d >= '2000' && d < '2100';
 // 在る予約を何時まで延ばせるか（定め＝docs/nobasu.md）。null＝今のままで保存が断るか訊く。
 // kagiri＝限り（予約 x・勤務・店・端）の時刻、made＝30分の釦で届く時刻、owari＝今の終わり

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { nobasu, hm, habaOf, konaiMae, motoOf, apply, busy, workOf, num, raku, kaneji, norm, rowOf, addDays, dow, md, isDate, resiOf } from '../js/ops.js';
+import { nobasu, kariOf, hm, habaOf, konaiMae, motoOf, apply, busy, workOf, num, raku, kaneji, norm, rowOf, addDays, dow, md, isDate, resiOf } from '../js/ops.js';
 import { sample } from '../js/sample.js';
 let n = 0; const t = (name, f) => { try { f(); n++; } catch (e) { console.log('✗ ' + name + '\n' + e.message); process.exitCode = 1; } };
 const base = () => ({ v: 1, shop: { name: 'x', open: 600, close: 1200, closedDow: [2], waitDouble: true }, staff: [{ id: 'a', name: '青木', start: 600, end: 1200, offDow: [] }, { id: 'b', name: '佐伯', start: 600, end: 1200, offDow: [1] }],
@@ -216,6 +216,18 @@ t('表と窓の時刻の幅＝店の時間・いつもの勤務・その日の�
   assert.equal(h((c) => { c.shifts[D + '|b'] = { s: '480', e: 1320 }; }), '600-1320'); assert.equal(h((c) => { c.shifts[D + '|b'] = { s: 480 }; c.staff[0].start = null; }), '480-1200'); // 読めない値だけ数えない
   assert.equal(h((c) => { nobi(c); c.bookings = [bk(480, 60)]; }, ['']), '600-1200'); assert.equal(h(() => {}, [D], ['a'], { start: 510, len: 20 }), '510-1200'); assert.equal(h(() => {}, [D], ['a'], { start: 1230, len: 45 }), '600-1290');
   assert.equal(h(yo(0, 30)), '0-1200'); assert.equal(h(yo(1410, 60)), '600-1440'); assert.equal(h(yo(-10, 30)), '0-1200');
+});
+t('新しい予約の仮の枠（定め＝docs/kariwaku.md）', () => {
+  const c = base(), D = { kind: 'cust', src: 'TEL', date: W, start: 810, len: 60, staffId: 'a', menuId: null, shimei: false }, k = (o) => kariOf(c, { ...D, ...o }), g = (o) => { const x = k(o); return x && `${x.src} ${x.start}+${x.len} ${x.waitAt}/${x.waitLen} ${x.na} ${x.ji}`; };
+  c.menus = [{ id: 'cut', name: 'カット', price: 5500, min: 60, waitAt: 0, waitLen: 0 }, { id: 'cc', name: 'カット＋カラー', price: 13200, min: 120, waitAt: 60, waitLen: 30 }, { id: 'x', name: '消した物', price: 1, min: 30, waitAt: 10, waitLen: 10, del: true }];
+  const mae = JSON.stringify(c);
+  assert.equal(g({ menuId: 'cut' }), 'TEL 810+60 0/0 新しい予約 13:30〜14:30　カット');
+  assert.equal(g({ menuId: 'cc', len: 120, src: 'TEN' }), 'TEN 810+120 60/30 新しい予約 13:30〜15:30　カット＋カラー');
+  assert.equal(g({ len: null }), 'TEL 810+30 0/0 新しい予約 13:30〜'); assert.equal(g({ menuId: 'x' }), 'TEL 810+60 0/0 新しい予約 13:30〜14:30');
+  assert.equal(g({ kind: 'block', menuId: 'cc' }), 'BLK 810+60 0/0 新しい予定 13:30〜14:30');
+  for (const o of [{ staffId: null }, { start: null }, { date: '' }, { date: '2027-02-30' }]) assert.equal(k(o), null, JSON.stringify(o));
+  assert.equal(k({ start: 0 }).start, 0); assert.equal(k({ shimei: true }).shimei, true); assert.equal(k({ kind: 'block', shimei: true }).shimei, false);
+  assert.equal(JSON.stringify(c), mae);
 });
 t('何時まで延ばせるか（定め＝docs/nobasu.md）', () => {
   // 担当 10〜19時・店 10〜20時・自分 j は 14:00〜16:00（カット＋カラー＝60分後から30分の待ち）
